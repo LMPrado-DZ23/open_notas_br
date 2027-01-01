@@ -4,6 +4,7 @@ Todo bloco de código do guia roda, na ordem, contra o app inteiro com PostgreSQ
 para todos os pedidos, como a SEFIN é uma só) e a SEFAZ simulada do `/v2`. O comentário antes do bloco diz o que o
 guia promete:
 
+- `bash`: o comando do A1 de teste é executado, e a variável da raiz passa a valer;
 - `python`: o bloco é executado e o nome que ele define é conferido contra o motor;
 - `status=201`: o código HTTP;
 - `guarda=nome` (ou `guarda=nome:campo`): guarda `campo` da resposta (padrão: o próprio `nome`) para os blocos
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import time
 from pathlib import Path
 from typing import Any
@@ -31,10 +33,10 @@ from app.nfse.adapter import SefinMockAdapter
 from app.nfse.errors import ErroSefin, TipoErroFiscal
 from app.nfse.resiliencia import registro_padrao
 from app.webhooks import service as webhooks
+from scripts import gerar_a1_de_teste
 from sqlalchemy import select
 
 from tests.test_emissoes_ramos import cabecalho, criar_tenant
-from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 GUIA = Path(__file__).resolve().parent.parent / "docs" / "integrations" / "brizu.md"
 _BLOCO = re.compile(
@@ -46,6 +48,9 @@ def exemplos(texto: str) -> list[dict[str, Any]]:
     """Os blocos do guia, com o que cada um promete."""
     saida: list[dict[str, Any]] = []
     for achado in _BLOCO.finditer(texto):
+        if achado["lingua"] == "bash":
+            saida.append({"comando": achado["corpo"]})
+            continue
         if achado["lingua"] == "python":
             saida.append({"python": achado["corpo"]})
             continue
@@ -80,6 +85,19 @@ def _preencher(texto: str, guardados: dict[str, str]) -> str:
     for nome, valor in guardados.items():
         texto = texto.replace(f"{{{nome}}}", valor)
     return texto
+
+
+def _rodar(bloco: str, pasta: Path, monkeypatch) -> None:
+    """As duas linhas de `bash` do guia: o comando que gera o A1 e a variável com a raiz dele."""
+    comando, variavel = bloco.splitlines()
+    argumentos = shlex.split(comando)
+    assert argumentos[:3] == ["python", "-m", "scripts.gerar_a1_de_teste"], comando
+    saida = argumentos[-1]
+    assert gerar_a1_de_teste.main([*argumentos[3:-1], str(pasta / saida)]) == 0
+    assert variavel == f'export CERTIFICADO_RAIZES_SINTETICAS_PEM="$(cat {saida}/raiz.pem)"'
+    raiz = (pasta / saida / "raiz.pem").read_text("ascii")
+    monkeypatch.setenv("CERTIFICADO_RAIZES_SINTETICAS_PEM", raiz)
+    get_settings.cache_clear()
 
 
 @pytest.fixture
@@ -143,6 +161,7 @@ async def brizu(cliente, app_teste, sefin, monkeypatch) -> dict[str, Any]:
     dados = await criar_tenant(cliente, "guia-brizu")
     yield dados
     app_teste.dependency_overrides.clear()
+    get_settings.cache_clear()
 
 
 def test_todo_bloco_de_codigo_do_guia_e_executado() -> None:
@@ -177,15 +196,18 @@ async def _entregas(sessao_db) -> list[tuple[dict[str, str], bytes]]:
 
 
 async def test_os_exemplos_do_guia_rodam_contra_o_motor(
-    cliente, brizu, sefin, sessao_db, monkeypatch
+    cliente, brizu, sefin, sessao_db, monkeypatch, tmp_path
 ) -> None:
     texto = GUIA.read_text(encoding="utf-8")
-    guardados: dict[str, str] = {"senha_do_certificado": SENHA.decode()}
+    guardados: dict[str, str] = {}
     bases: dict[str, dict[str, Any]] = {}
     funcoes: dict[str, Any] = {}
     chave = cabecalho(brizu)
 
     for numero, exemplo in enumerate(exemplos(texto), start=1):
+        if "comando" in exemplo:
+            _rodar(exemplo["comando"], tmp_path, monkeypatch)
+            continue
         if "python" in exemplo:
             exec(exemplo["python"], funcoes)  # o código é o do guia versionado
             continue
@@ -197,8 +219,10 @@ async def test_os_exemplos_do_guia_rodam_contra_o_motor(
         cabecalhos = dict(exemplo["cabecalhos"])
         if cabecalhos.get("Content-Type") == "multipart/form-data":
             del cabecalhos["Content-Type"]
-            del corpo["arquivo"]
-            pfx = ("certificado.pfx", gerar_pfx(), "application/x-pkcs12")
+            arquivo = tmp_path / corpo.pop("arquivo").removeprefix("@")
+            pfx = (arquivo.name, arquivo.read_bytes(), "application/x-pkcs12")
+            guardados["senha_do_certificado"] = (arquivo.parent / "senha.txt").read_text("ascii")
+            corpo["senha"] = guardados["senha_do_certificado"]
             envio = {"data": corpo, "files": {"arquivo": pfx}}
         if exemplo["queda"]:
             _derrubar(sefin, monkeypatch, exemplo["queda"])

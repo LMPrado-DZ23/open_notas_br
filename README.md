@@ -661,9 +661,12 @@ DPS montada → assinada → enviada → XML autorizado persistido**.
 ### Experimente agora, sem certificado real
 
 Com `NFSE_ADAPTER=mock` a SEFIN é substituída por um dublê determinístico; todo o
-resto — assinatura, DPS, idempotência, persistência — roda de verdade.
+resto — assinatura, DPS, idempotência, persistência — roda de verdade. Por isso **o certificado A1 continua exigido**:
+para a simulação, gere um de teste com o CNPJ da empresa e faça a instalação confiar na raiz dele.
 
 ```bash
+python -m scripts.gerar_a1_de_teste --cnpj 11222333000181
+export CERTIFICADO_RAIZES_SINTETICAS_PEM="$(cat a1-de-teste/raiz.pem)"
 NFSE_ADAPTER=mock docker compose up -d --build
 ```
 
@@ -680,10 +683,10 @@ curl -s -X PUT localhost:8081/v1/me/config-fiscal \
   -d '{"municipio_ibge":"3550308","uf":"SP","ambiente":"homologacao",
        "codigo_tributacao_nacional":"010701","serie_dps":"1","aliquota_iss":0.05,"simples_nacional":true,"regime_tributario": 1}'
 
-# 3) certificado A1
+# 3) certificado A1 (o de teste gerado acima; a senha está em a1-de-teste/senha.txt)
 curl -s -X POST localhost:8081/v1/me/certificados \
   -H "X-API-Key: $KEY" \
-  -F "arquivo=@meu-certificado.pfx" -F "senha=SUA_SENHA" -F "apelido=meu-a1"
+  -F "arquivo=@a1-de-teste/11222333000181.pfx" -F "senha=$(cat a1-de-teste/senha.txt)" -F "apelido=a1-de-teste"
 
 # 4) emitir
 curl -s -X POST localhost:8081/v1/emissoes \

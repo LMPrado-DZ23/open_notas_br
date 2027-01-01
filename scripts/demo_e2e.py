@@ -5,12 +5,12 @@ Percorre o caminho completo que o critério de go-live exige:
     criar tenant -> configuração fiscal -> upload do A1 -> emitir NFS-e
     -> DANFSe local -> webhook assinado recebido e validado -> apuração -> guia
 
-Uso (com `docker compose up` já rodando e `NFSE_ADAPTER=mock`)::
+Uso: gere o A1 de teste, suba a API confiando na raiz dele e rode::
 
+    python -m scripts.gerar_a1_de_teste --cnpj 11222333000181
+    export CERTIFICADO_RAIZES_SINTETICAS_PEM="$(cat a1-de-teste/raiz.pem)"
+    docker compose up -d --build        # com NFSE_ADAPTER=mock
     python -m scripts.demo_e2e
-
-O certificado usado é **gerado no próprio script**, autoassinado, e existe só em
-memória. Serve para exercitar o fluxo; não é o seu certificado A1.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ import hashlib
 import hmac
 import json
 import os
+import pathlib
 import sys
 import threading
 import time
@@ -47,54 +48,10 @@ def passo(titulo: str) -> None:
     print(f"\n{AMARELO}== {titulo}{ZERAR}")
 
 
-def gerar_pfx_autoassinado() -> tuple[bytes, str]:
-    """Certificado autoassinado com CNPJ no SAN, apenas para demonstração."""
-    import datetime
-
-    from cryptography import x509
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import rsa
-    from cryptography.hazmat.primitives.serialization import pkcs12
-    from cryptography.x509.oid import NameOID
-
-    chave = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    titular = x509.Name(
-        [
-            x509.NameAttribute(NameOID.COUNTRY_NAME, "BR"),
-            x509.NameAttribute(NameOID.ORGANIZATION_NAME, "DEMO E2E LTDA"),
-            x509.NameAttribute(NameOID.COMMON_NAME, "DEMO E2E LTDA:11222333000181"),
-        ]
-    )
-    agora = datetime.datetime.now(datetime.UTC)
-    certificado = (
-        x509.CertificateBuilder()
-        .subject_name(titular)
-        .issuer_name(titular)
-        .public_key(chave.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(agora - datetime.timedelta(days=1))
-        .not_valid_after(agora + datetime.timedelta(days=365))
-        .add_extension(
-            x509.SubjectAlternativeName(
-                [
-                    x509.DirectoryName(
-                        x509.Name([x509.NameAttribute(NameOID.SERIAL_NUMBER, "11222333000181")])
-                    )
-                ]
-            ),
-            critical=False,
-        )
-        .sign(chave, hashes.SHA256())
-    )
-    senha = "senha-demo-e2e"
-    pfx = pkcs12.serialize_key_and_certificates(
-        name=b"demo",
-        key=chave,
-        cert=certificado,
-        cas=None,
-        encryption_algorithm=serialization.BestAvailableEncryption(senha.encode()),
-    )
-    return pfx, senha
+def ler_a1_de_teste() -> tuple[bytes, str]:
+    """O A1 do CNPJ da demo, gerado antes por `scripts/gerar_a1_de_teste.py` (a API precisa confiar na raiz dele)."""
+    pasta = pathlib.Path(os.environ.get("A1_DE_TESTE", "a1-de-teste"))
+    return (pasta / "11222333000181.pfx").read_bytes(), (pasta / "senha.txt").read_text("ascii")
 
 
 class Receptor:
@@ -206,8 +163,8 @@ def main() -> int:
         )
         checar(config.status_code == 200, f"PUT /v1/me/config-fiscal -> {config.status_code}")
 
-        passo("3. Upload do certificado A1 (autoassinado, gerado agora)")
-        pfx, senha = gerar_pfx_autoassinado()
+        passo("3. Upload do certificado A1 de teste")
+        pfx, senha = ler_a1_de_teste()
         certificado = http.post(
             "/v1/me/certificados",
             headers=cabecalho,

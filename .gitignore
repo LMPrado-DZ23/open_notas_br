@@ -32,6 +32,8 @@ coverage.xml
 # --- SEGREDOS: nunca versionar ---
 # Certificados digitais A1 e cadeias
 *.pfx
+# saída de `python -m scripts.gerar_a1_de_teste` (traz a senha)
+a1-de-teste/
 *.p12
 *.pem
 *.key

@@ -5,6 +5,13 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## Não lançado
 
+### Certificado na simulação
+
+* **Mudança de comportamento:** sem A1 ativo, a emissão, a reconciliação e a substituição da `/v1` respondem `422` com
+  `codigo: CERTIFICADO_AUSENTE` e `proxima_acao`, e o cancelamento deixa de responder `409` e passa a esse mesmo `422`.
+* `python -m scripts.gerar_a1_de_teste --cnpj <CNPJ>` gera o A1 de teste da simulação. A documentação que dizia que o
+  mock dispensa certificado foi corrigida, e `scripts/demo_e2e.py` passa a usar o arquivo gerado.
+
 ### O que a integração de um parceiro precisava
 
 * **Mudança de comportamento:** nos atalhos `/v1/integracoes/*`, desfecho desconhecido passa de `422` para `504`

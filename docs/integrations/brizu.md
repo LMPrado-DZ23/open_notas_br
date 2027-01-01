@@ -31,8 +31,8 @@ Este guia roda em simulação. Nenhum envio a governo foi testado por este proje
 
 Depende da empresa, e o motor não resolve sozinho:
 
-- **certificado digital A1** do CNPJ dela (é exigido até na simulação; para desenvolver, serve um autoassinado como o
-  que `scripts/demo_e2e.py` gera);
+- **certificado digital A1** do CNPJ dela. É exigido até na simulação (sem ele, `422 CERTIFICADO_AUSENTE`); para
+  desenvolver, gere um de teste (seção 1);
 - **credenciamento** na SEFAZ da UF para NFC-e e NF-e, e endereços da UF cadastrados pela operação da instalação;
 - **município aderente** ao Emissor Nacional da NFS-e, ou a integração municipal quando não for;
 - **CSC**: só para o QR Code v2 da NFC-e pela rota `/v1`. O `/v2`, usado aqui, monta o QR Code v3, que não usa CSC;
@@ -58,6 +58,18 @@ POST /v1/me/rotacionar-chave
 }
 ```
 
+Na instalação **de teste**, gere o A1 da empresa (no clone do motor). Um certificado autoassinado solto é recusado no
+envio; o comando cria a cadeia de teste, e a instalação só confia nela com a raiz na variável, lida ao subir a API. A
+variável é recusada em produção, e o certificado não vale em órgão algum.
+
+<!-- exemplo: comando -->
+```bash
+python -m scripts.gerar_a1_de_teste --cnpj 11222333000181 --saida a1-de-teste
+export CERTIFICADO_RAIZES_SINTETICAS_PEM="$(cat a1-de-teste/raiz.pem)"
+```
+
+Reinicie a API depois disso. A senha gerada fica em `a1-de-teste/senha.txt`.
+
 Envie o certificado A1 (formulário `multipart/form-data`: o campo `arquivo` é o `.pfx`; `senha` e `apelido` são
 campos de texto):
 
@@ -67,7 +79,7 @@ POST /v1/me/certificados
 Content-Type: multipart/form-data
 
 {
-  "arquivo": "@certificado.pfx",
+  "arquivo": "@a1-de-teste/11222333000181.pfx",
   "senha": "{senha_do_certificado}",
   "apelido": "a1"
 }
