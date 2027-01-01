@@ -1307,7 +1307,7 @@ async def test_emitente_so_com_espaco_nao_separavel_da_venda(
     corpo["emitente"][campo] = "\u00a0\u00a0"
     resposta = await cliente.post(f"/v2/{modelo}/previa", json=corpo, headers=chave_api)
     assert resposta.status_code == 422, resposta.text[:300]
-    assert resposta.json()["errors"][0]["campo"].startswith("emitente")
+    assert resposta.json()["campo"] == "emitente"
 
 
 @pytest.mark.parametrize("modelo", sorted(TRANSPORTES))
