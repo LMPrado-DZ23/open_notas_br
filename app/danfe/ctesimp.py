@@ -21,6 +21,7 @@ from app.danfe.cte import (
     campos_partilha_icms,
 )
 from app.danfe.dacte_simp_desenho import MEDIDAS, desenhar_dacte_simplificado
+from app.danfe.formatos import cep as formatar_cep
 from app.danfe.formatos import moeda
 from notasbr.xml_util import local, parse_seguro
 
@@ -256,7 +257,7 @@ def extrair_dacte_simplificado(xml: bytes | str) -> DadosDacteSimp:
         emitente_municipio_uf=_juntar(
             campo(f"{emit}/enderEmit/xMun"), campo(f"{emit}/enderEmit/UF"), separador="/"
         ),
-        emitente_cep=campo(f"{emit}/enderEmit/CEP"),
+        emitente_cep=formatar_cep(campo(f"{emit}/enderEmit/CEP")),
         emitente_telefone=campo(f"{emit}/enderEmit/fone"),
         tomador_papel=PAPEIS_TOMADOR.get(campo(f"{toma}/toma"), campo(f"{toma}/toma")),
         tomador_nome=campo(f"{toma}/xNome"),
@@ -270,7 +271,7 @@ def extrair_dacte_simplificado(xml: bytes | str) -> DadosDacteSimp:
         ),
         tomador_municipio=campo(f"{toma}/enderToma/xMun"),
         tomador_uf=campo(f"{toma}/enderToma/UF"),
-        tomador_cep=campo(f"{toma}/enderToma/CEP"),
+        tomador_cep=formatar_cep(campo(f"{toma}/enderToma/CEP")),
         tomador_pais=campo(f"{toma}/enderToma/xPais"),
         tomador_telefone=campo(f"{toma}/fone"),
         produto_predominante=campo("infCte/infCarga/proPred"),

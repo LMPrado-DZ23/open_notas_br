@@ -48,6 +48,11 @@ def quantia(valor: str) -> str:
     return como_veio(valor) if numero is None else separadores_br(numero)
 
 
+def cep(valor: str) -> str:
+    """CEP com hífen; o que não são os 8 dígitos do leiaute sai como veio."""
+    return f"{valor[:5]}-{valor[5:]}" if re.fullmatch(r"[0-9]{8}", valor) else valor
+
+
 def competencia(valor: str) -> str:
     """`CompetFat` (AAAAMM) como o "mês/ano" das figuras de fatura."""
     mes = int(valor[4:]) if len(valor) == 6 and valor.isascii() and valor.isdigit() else 0

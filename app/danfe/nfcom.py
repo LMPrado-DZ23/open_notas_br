@@ -35,6 +35,7 @@ from decimal import Decimal
 
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import chave_em_blocos, data_hora_completa, sem_residuo
+from app.danfe.formatos import cep as formatar_cep
 from app.danfe.formatos import (
     decimal_do_xml,
     exigir_decimal,
@@ -166,7 +167,7 @@ def _totais(total) -> list[tuple[str, str]]:
 def _endereco(no) -> str:
     partes = [_valor(no, tag) for tag in ("xLgr", "nro", "xCpl", "xBairro")]
     cidade = " / ".join(filter(None, (_valor(no, "xMun"), _valor(no, "UF"))))
-    return ", ".join(filter(None, [*partes, cidade, _valor(no, "CEP")]))
+    return ", ".join(filter(None, [*partes, cidade, formatar_cep(_valor(no, "CEP"))]))
 
 
 def _data(valor: str) -> str:
