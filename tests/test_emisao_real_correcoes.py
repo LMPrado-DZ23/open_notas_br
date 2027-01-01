@@ -22,7 +22,6 @@ from lxml import etree
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 NSDS = "http://www.w3.org/2000/09/xmldsig#"
-SCHEMAS = raiz_schemas() / "nfse-1.01"
 
 
 @pytest.fixture(scope="module")
@@ -66,7 +65,8 @@ class TestKeyInfoSoComFolha:
         assert verificar(assinada, certificado) is True
 
     def test_dps_assinada_ainda_valida_no_schema(self, certificado) -> None:
-        schema = etree.XMLSchema(etree.parse(str(SCHEMAS / "DPS_v1.01.xsd")))
+        # Homologação sai em 1.02 (ADR 0017).
+        schema = etree.XMLSchema(etree.parse(str(raiz_schemas() / "nfse-1.02" / "DPS_v1.02.xsd")))
         assinada = assinar_dps(dps_de_teste(3), certificado)
         assert schema.validate(etree.fromstring(assinada))
 

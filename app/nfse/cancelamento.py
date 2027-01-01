@@ -42,6 +42,7 @@ from app.nfse import cancelamento_em_voo, evento_em_voo
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
 from app.nfse.adapter import RespostaEvento, SefinAdapter
+from app.nfse.constants import VersaoLeiaute
 from app.nfse.documento_autorizado import DocumentoAutorizado
 from app.nfse.errors import ErroSefin, mensagem_oficial
 from app.nfse.evento import (
@@ -146,14 +147,15 @@ def validar_motivo(c_motivo: str, x_motivo: str) -> None:
         aceitos = ", ".join(sorted(MOTIVOS_CANCELAMENTO))
         raise MotivoInvalido(f"cMotivo deve ser um de {aceitos}; recebeu {c_motivo!r}")
     try:
-        # Pedido descartável, só para a regra do motivo: o ambiente não entra nela, mas o campo não tem
-        # padrão — vai um valor válido da fonte única, e o pedido real usa o ambiente do documento.
+        # Pedido descartável, só para a regra do motivo: ambiente e versão não entram nela, mas os campos não têm
+        # padrão — vão valores válidos, e o pedido real usa o ambiente do documento.
         PedidoCancelamento(
             chave="0" * 50,
             cnpj_autor="0" * 14,
             c_motivo=c_motivo,
             x_motivo=x_motivo,
             ambiente=tp_amb(AmbienteFiscal.HOMOLOGACAO),
+            versao=VersaoLeiaute.V1_02,
         ).validar()
     except ErroDeEvento as exc:
         raise MotivoInvalido(str(exc)) from exc

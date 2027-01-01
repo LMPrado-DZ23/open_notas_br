@@ -32,6 +32,7 @@ from app.nfse.constants import (
     LEIAUTE_NT009,
     SEFIN_HOMOLOGACAO,
     SEFIN_PRODUCAO,
+    VersaoLeiaute,
     host_permitido,
     leiaute,
 )
@@ -47,7 +48,7 @@ from app.nfse.transport import gzip_b64, ungzip_b64
 
 DPS_XML = (
     b'<?xml version="1.0" encoding="UTF-8"?>'
-    b'<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">'
+    b'<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02">'
     b'<infDPS Id="DPS35503081112223330001810000100000000000000001">'
     b"<tpAmb>2</tpAmb></infDPS></DPS>"
 )
@@ -270,7 +271,12 @@ class TestErroSefin:
 # ---------------------------------------------------------------------------
 def cliente_com(handler, **kwargs) -> SefinNacionalClient:
     ambiente = kwargs.pop("ambiente", AmbienteFiscal.HOMOLOGACAO)
-    return SefinNacionalClient(ambiente, transport=httpx.MockTransport(handler), **kwargs)
+    return SefinNacionalClient(
+        ambiente,
+        transport=httpx.MockTransport(handler),
+        versao_leiaute=VersaoLeiaute.V1_02,
+        **kwargs,
+    )
 
 
 class TestClienteEmissao:
@@ -380,6 +386,7 @@ class TestClienteEmissao:
             AmbienteFiscal.HOMOLOGACAO,
             base_url="https://servidor-desconhecido.example.com",
             transport=httpx.MockTransport(handler),
+            versao_leiaute=VersaoLeiaute.V1_02,
         )
         with pytest.raises(ErroSefin) as excinfo:
             cliente.emitir(DPS_XML)
@@ -394,6 +401,7 @@ class TestClienteEmissao:
                 permitir_host_nao_oficial=True,
                 base_url="https://mirror.example",
                 transport=httpx.MockTransport(lambda request: httpx.Response(200)),
+                versao_leiaute=VersaoLeiaute.V1_01,
             )
 
     def test_override_em_ambiente_configurado_como_producao_e_recusado(self, monkeypatch) -> None:
@@ -412,6 +420,7 @@ class TestClienteEmissao:
                 permitir_host_nao_oficial=True,
                 base_url="https://mirror.example",
                 transport=httpx.MockTransport(lambda request: httpx.Response(200)),
+                versao_leiaute=VersaoLeiaute.V1_02,
             )
 
     def test_override_exige_host_exato_da_configuracao(self, monkeypatch) -> None:
@@ -428,13 +437,14 @@ class TestClienteEmissao:
 
         def handler(request: httpx.Request) -> httpx.Response:
             chamadas.append(request.url.host)
-            return httpx.Response(404, json={})
+            return httpx.Response(404, json={"erro": {"codigo": "E2404"}})
 
         cliente = SefinNacionalClient(
             AmbienteFiscal.HOMOLOGACAO,
             base_url="https://mirror.example",
             permitir_host_nao_oficial=True,
             transport=httpx.MockTransport(handler),
+            versao_leiaute=VersaoLeiaute.V1_02,
         )
         assert cliente.consultar_dps("DPS-inexistente") is None
         cliente.fechar()
@@ -458,6 +468,7 @@ class TestClienteEmissao:
             base_url="https://mirror.example",
             permitir_host_nao_oficial=True,
             transport=httpx.MockTransport(handler),
+            versao_leiaute=VersaoLeiaute.V1_02,
         )
         with pytest.raises(ErroSefin) as excinfo:
             cliente.consultar_dps("DPS-inexistente")
@@ -469,13 +480,13 @@ class TestClienteEmissao:
 class TestClienteConsulta:
     def test_consultar_dps_inexistente_devolve_none(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(404, json={"erro": "nao encontrada"})
+            return httpx.Response(404, json={"erro": {"codigo": "E2404", "descricao": "x"}})
 
         with cliente_com(handler) as cliente:
             assert cliente.consultar_dps("DPS-inexistente") is None
 
     def test_consultar_dps_sem_a_chave_nao_e_dps_inexistente(self) -> None:
-        """Só o 404 diz que a DPS não gerou nota: 200 sem `chaveAcesso` não pode liberar um reenvio."""
+        """Só o 404 com `E2404` diz que a DPS não gerou nota: 200 sem `chaveAcesso` não pode liberar um reenvio."""
         with (
             cliente_com(lambda _pedido: httpx.Response(200, json={"tipoAmbiente": 2})) as cliente,
             pytest.raises(ErroSefin) as erro,
@@ -485,7 +496,7 @@ class TestClienteConsulta:
 
     def test_consultar_dps_devolve_chave(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
-            assert str(request.url).endswith("/dps/DPS123")
+            assert str(request.url).endswith("/dps/123")
             return httpx.Response(200, json={"chaveAcesso": "355030"})
 
         with cliente_com(handler) as cliente:
@@ -514,7 +525,7 @@ class TestClienteConsulta:
             return httpx.Response(200, json={"eventoXmlGZipB64": gzip_b64(b"<evento/>")})
 
         with cliente_com(handler) as cliente:
-            resposta = cliente.registrar_evento("355", b"<pedido/>")
+            resposta = cliente.registrar_evento("355", b'<pedRegEvento versao="1.02"/>')
 
         assert capturado["chaves"] == ["pedidoRegistroEventoXmlGZipB64"]
         assert str(capturado["url"]).endswith("/nfse/355/eventos")

@@ -5,7 +5,7 @@ Mesmo critério de `tests/test_integracao_nfe_nfce.py`. `POST /v1/emissoes` com 
 **capturar** os bytes da DPS que saíram para o autorizador.
 
 - **geração**: a DPS que saiu conferida campo a campo contra o pedido e a configuração fiscal, validada no
-  `DPS_v1.01.xsd` oficial carregado pelo teste, e assinada com o certificado de TESTE do tenant (verificação
+  `DPS_v1.02.xsd` oficial carregado pelo teste, e assinada com o certificado de TESTE do tenant (verificação
   independente em `tests/verificacao_xmldsig.py`);
 - **armazenamento**: depois de descartar o pool, a DPS gravada é byte a byte a que saiu e o XML autorizado
   servido por `GET /v1/emissoes/{id}` é byte a byte o gravado; o tenant B recebe 404 para a emissão do A;
@@ -154,7 +154,7 @@ async def test_geracao_da_dps_confere_campo_a_campo_no_xsd_e_na_assinatura(
     assert int(identificador[25:30]) == int(CONFIG["serie_dps"])
     assert int(identificador[30:]) == 1
 
-    assert erros_xsd(dps, "nfse-1.01/DPS_v1.01.xsd") == []
+    assert erros_xsd(dps, "nfse-1.02/DPS_v1.02.xsd") == []
 
     alvo = verificar_assinatura(dps, prestadores["a"]["cert_der"])
     assert alvo.get("Id") == inf.get("Id")

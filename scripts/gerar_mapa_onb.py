@@ -146,7 +146,7 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "123": (ATENDIDO, ""),
     "124": (
         PARCIAL,
-        "a resposta diz a versão da DPS enviada; DV da chave 1.02 sem tabela publicada e endpoint 1.02 da Produção Restrita não publicado",
+        "a resposta diz a versão da DPS enviada; DV da chave 1.02 sem tabela publicada e nenhum documento 1.02 transmitido à Produção Restrita",
     ),
     "125": (FALTA, "sem motor no `/v2`"),
     "126": (ATENDIDO, ""),

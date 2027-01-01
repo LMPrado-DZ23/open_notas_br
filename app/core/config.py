@@ -140,9 +140,9 @@ class Settings(BaseSettings):
     sefin_permitir_host_nao_oficial: bool = False
     #: Hosts/IPs HTTPS exatos autorizados para espelho de homologação, separados por vírgula.
     sefin_hosts_override_allowlist: str = ""
-    #: Leiaute da NFS-e nacional em **produção** a partir de 07/12/2026 (ADR 0017): `1.02` (padrão, endpoints v2)
+    #: Leiaute da NFS-e nacional em **produção** a partir de 08/12/2026, 20h (ADR 0017): `1.02` (padrão, endpoints v2)
     #: ou `1.01` (endpoints antigos, só enquanto o portal os mantiver — data de desligamento não publicada). A
-    #: Produção Restrita só publica o 1.01 e não é afetada por esta chave.
+    #: Produção Restrita trabalha sempre no 1.02 e não é afetada por esta chave.
     nfse_versao_leiaute_producao: Literal["1.01", "1.02"] = "1.02"
     #: Base HTTPS da API do DANFSe no ADN, por ambiente. **Vazia por padrão, e sem ela nada é chamado**: o manual do
     #: ADN v2.1 (seção 1.5.2) dá só a rota relativa `/danfse/{chaveAcesso}` e nenhuma fonte versionada dá a base

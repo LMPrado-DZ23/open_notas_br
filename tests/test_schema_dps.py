@@ -7,7 +7,8 @@ gerada valida, erro de estrutura está descartado antes de qualquer chamada à S
 O que ele **não** prova: aceitação pela SEFIN. Validação de schema é forma; regra
 de negócio (cadastro do município, serviço, alíquota) é outra camada.
 
-Schemas em `src/notasbr/schemas/nfse-1.01/` — ver `ORIGEM.md`.
+Cada DPS valida no XSD da versão dela: homologação sai em 1.02; produção, em 1.01 até 08/12/2026, 20h, e em 1.02 depois
+(ADR 0017). Schemas em `src/notasbr/schemas/nfse-1.01/` e `nfse-1.02/` — ver `ORIGEM.md`.
 """
 
 from __future__ import annotations
@@ -33,15 +34,39 @@ from lxml import etree
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
-SCHEMAS = raiz_schemas() / "nfse-1.01"
+#: Ambiente, emissão e a versão que vale para a data.
+MOMENTOS = {
+    "homologacao": (AmbienteFiscal.HOMOLOGACAO, datetime(2026, 11, 25, 12, tzinfo=FUSO_BR), "1.02"),
+    "producao-antes-da-virada": (
+        AmbienteFiscal.PRODUCAO,
+        datetime(2026, 12, 8, 19, 59, tzinfo=FUSO_BR),
+        "1.01",
+    ),
+    "producao-depois-da-virada": (
+        AmbienteFiscal.PRODUCAO,
+        datetime(2026, 12, 8, 20, 0, tzinfo=FUSO_BR),
+        "1.02",
+    ),
+}
 
 
-@pytest.fixture(scope="module")
-def schema_dps() -> etree.XMLSchema:
-    caminho = raiz_schemas() / "nfse-1.01" / "DPS_v1.01.xsd"
-    if not caminho.is_file():  # pragma: no cover - fixture versionada
-        pytest.fail(f"schema ausente no pacote: {caminho}")
-    return etree.XMLSchema(etree.parse(str(caminho)))
+@pytest.fixture(params=MOMENTOS.values(), ids=MOMENTOS)
+def momento(request) -> tuple[AmbienteFiscal, datetime, str]:
+    return request.param
+
+
+@pytest.fixture
+def quando(momento) -> dict[str, object]:
+    ambiente, dh_emi, _ = momento
+    return {"ambiente": ambiente, "dh_emi": dh_emi}
+
+
+@pytest.fixture
+def schema_dps(momento) -> etree.XMLSchema:
+    versao = momento[2]
+    return etree.XMLSchema(
+        etree.parse(str(raiz_schemas() / f"nfse-{versao}" / f"DPS_v{versao}.xsd"))
+    )
 
 
 @pytest.fixture(scope="module")
@@ -69,25 +94,25 @@ def entrada(cnpj: str = "11222333000181", **extra) -> DpsInput:
 
 
 class TestSchemaDps:
-    def test_dps_gerada_valida(self, schema_dps: etree.XMLSchema) -> None:
-        doc = etree.fromstring(dps_para_bytes(entrada()))
+    def test_dps_gerada_valida(self, schema_dps: etree.XMLSchema, momento, quando) -> None:
+        doc = etree.fromstring(dps_para_bytes(entrada(**quando)))
+        assert doc.get("versao") == momento[2]
         assert schema_dps.validate(doc), [
             f"linha {e.line}: {e.message}" for e in list(schema_dps.error_log)[:5]
         ]
 
-    def test_dps_assinada_valida(self, schema_dps: etree.XMLSchema, certificado) -> None:
+    def test_dps_assinada_valida(self, schema_dps: etree.XMLSchema, quando, certificado) -> None:
         # A versão assinada é a que efetivamente vai à SEFIN: é ela que precisa
         # validar, com o grupo Signature dentro de infDPS.
-        assinada = assinar_dps(dps_para_bytes(entrada()), certificado)
+        assinada = assinar_dps(dps_para_bytes(entrada(**quando)), certificado)
         doc = etree.fromstring(assinada)
         assert schema_dps.validate(doc), [
             f"linha {e.line}: {e.message}" for e in list(schema_dps.error_log)[:5]
         ]
 
-    def test_com_ibscbs_valida(self, schema_dps: etree.XMLSchema, certificado) -> None:
-
+    def test_com_ibscbs_valida(self, schema_dps: etree.XMLSchema, quando, certificado) -> None:
         com_ibs = entrada(
-            ibscbs=Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="101011100")
+            **quando, ibscbs=Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="101011100")
         )
         doc = etree.fromstring(dps_para_bytes(com_ibs))
         assert schema_dps.validate(doc), [
@@ -95,7 +120,7 @@ class TestSchemaDps:
         ]
 
     def test_exportacao_com_endereco_exterior_intermediario_e_comext_valida(
-        self, schema_dps: etree.XMLSchema
+        self, schema_dps: etree.XMLSchema, quando
     ) -> None:
         comercio = ComercioExterior(
             md_prestacao="1",
@@ -123,6 +148,7 @@ class TestSchemaDps:
             ),
         )
         dps = entrada(
+            **quando,
             tomador=tomador,
             intermediario=Tomador(nome="Intermediário sintético", documento="11144477735"),
             c_pais_prestacao="US",
@@ -137,9 +163,9 @@ class TestSchemaDps:
             f"linha {e.line}: {e.message}" for e in list(schema_dps.error_log)[:5]
         ]
 
-    def test_dps_invalida_e_recusada_pelo_schema(self, schema_dps: etree.XMLSchema) -> None:
+    def test_dps_invalida_e_recusada_pelo_schema(self, schema_dps: etree.XMLSchema, quando) -> None:
         """O schema precisa RECUSAR estrutura errada — senão o teste acima é vazio."""
-        doc = etree.fromstring(dps_para_bytes(entrada()))
+        doc = etree.fromstring(dps_para_bytes(entrada(**quando)))
         # Remove o grupo obrigatório de valores.
         ns = doc.nsmap.get(None)
         for elemento in doc.iter(f"{{{ns}}}valores"):
@@ -147,11 +173,11 @@ class TestSchemaDps:
             break
         assert not schema_dps.validate(doc), "schema aceitou DPS sem o grupo valores"
 
-    def test_chave_estrangeira_nao_afeta(self, schema_dps: etree.XMLSchema) -> None:
+    def test_chave_estrangeira_nao_afeta(self, schema_dps: etree.XMLSchema, quando) -> None:
         # CNPJ alfanumérico: o XSD 1.01 usa padrão numérico. Este teste DOCUMENTA a
         # limitação em vez de esconder: se falhar, é o schema que ainda não cobre
         # alfanumérico, não a DPS.
-        alfa = entrada(cnpj="12ABC34501DE35")
+        alfa = entrada(cnpj="12ABC34501DE35", **quando)
         doc = etree.fromstring(dps_para_bytes(alfa))
         valido = schema_dps.validate(doc)
         if not valido:

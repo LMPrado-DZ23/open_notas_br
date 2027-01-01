@@ -309,10 +309,10 @@ async def test_onb_090_leiaute_pela_data_e_pelo_ambiente(cliente, tenant) -> Non
         corpo = await _capacidades(cliente, tenant, **filtros)
         return _modelo(corpo, "nfse-nacional")["leiaute"]["versao"]
 
-    assert await versao() == "1.01"  # a Produção Restrita só tem o 1.01
-    # Início do 1.02 em produção pelo cronograma oficial das releases da NT 009 (DECISOES, 2026-12-23).
-    assert await versao(ambiente="producao", data="2026-12-06") == "1.01"
-    assert await versao(ambiente="producao", data="2026-12-07") == "1.02"
+    assert await versao() == "1.02"  # a Produção Restrita só recebe o 1.02 (ADR 0017)
+    # Início do 1.02 em produção pela notícia das releases da NT 009 (DECISOES, 2026-12-31).
+    assert await versao(ambiente="producao", data="2026-12-07") == "1.01"
+    assert await versao(ambiente="producao", data="2026-12-08") == "1.02"
 
     hoje = _modelo(await _capacidades(cliente, tenant), "nfe")["leiaute"]
     assert (hoje["vigencia"], hoje["pendencia"]) == ("vigente", None)

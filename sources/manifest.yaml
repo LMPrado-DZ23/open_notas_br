@@ -4544,9 +4544,98 @@ fontes:
       Tabela "ADN": API dos contribuintes em https://adn.producaorestrita.nfse.gov.br/contribuintes/docs/index.html
       (produção restrita, Ambiente 1 v1.01) e https://adn.nfse.gov.br/contribuintes/docs/index.html (produção),
       além de https://adn.nfse.gov.br/v2/docs/index.html (Ambiente 2, v1.02, Releases 1, 2 e 3).
+    correcao: >
+      2026-12-31: os rótulos "Ambiente 1 v1.01" e "Ambiente 2 v1.02" são da coluna PRODUÇÃO. A coluna PRODUÇÃO RESTRITA
+      lista endereços sem versão. Ver F-ADN-APIS-ENDERECOS-20261231 e a ADR 0017.
     limitacao: >
       Só endereços. Todos os `/docs` do ADN pedem certificado de cliente: o aperto de mão TLS 1.3 termina, e o
       servidor responde `handshake failure` ao pedido sem certificado (teste de 2026-12-13, Python isolado).
+  - id: F-ADN-APIS-ENDERECOS-20261231
+    requisito: [REQ-19]
+    orgao: cgnfs-e
+    titulo: "APIs - Produção e Produção Restrita (endereços oficiais das APIs da NFS-e)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/apis-prod-restrita-e-producao"
+    arquivo: sources/oficiais/nfse-102-2026-12-31/apis-producao-restrita-e-producao.html
+    bytes: 273407
+    sha256: 5b417529e4add22471338f8a9e84bc045b7c42f6eca8d5e50d1555cb45110132
+    data_acesso: "2026-12-31"
+    versao_declarada: "Modificado em 18/12/2026 16:56"
+    tipo: "HTML, UTF-8, LF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Tabela com as colunas SISTEMA, PRODUÇÃO RESTRITA e PRODUÇÃO, no JSON dentro do HTML. Os rótulos "Ambiente 1 · v1.01" e
+      "Ambiente 2 · v1.02" estão só na coluna PRODUÇÃO. A coluna PRODUÇÃO RESTRITA lista um endereço por serviço, sem versão
+      e sem /v2, na SEFIN e no ADN.
+    limitacao: "Só endereços: não diz qual versão a Produção Restrita recebe. Quem diz da Release 3 é a notícia."
+  - id: F-NFSE-NT009-RELEASES-PRODUCAO
+    requisito: [REQ-24]
+    orgao: cgnfs-e
+    titulo: "Portal da NFS-e, notícia: Releases 1, 2 e 3 da NT 009 disponibilizadas em Ambiente de Produção"
+    url_pagina: "https://www.gov.br/nfse/pt-br/noticias/releases-1-2-e-3-em-producao"
+    arquivo: sources/oficiais/nfse-102-2026-12-31/releases-1-2-e-3-em-producao.html
+    bytes: 274581
+    sha256: 47df2e2479667bdde80eb12161609aece1277a95b67cb4111238015e2b6c7d11
+    data_acesso: "2026-12-31"
+    versao_declarada: "Publicado em 08/12/2026 22:45"
+    tipo: "HTML, UTF-8, LF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Release 3 na Produção Restrita em 07/12/2026; Releases 1, 2 e 3 em produção em 08/12/2026, por volta das 20h; os
+      endpoints v2 aceitam só o leiaute 1.02 e os antigos de produção seguem no 1.01.
+    limitacao: "Não diz desde quando a Produção Restrita recusa o 1.01, nem a data de fim dos endpoints 1.01 de produção."
+  - id: F-ADN-MANUAL-EMISSOR-PUBLICO-1.3
+    requisito: [REQ-19]
+    orgao: cgnfs-e
+    titulo: "Manual dos Municípios, Emissor Público: Guia das APIs (Sefin Nacional), v1.3 (2026-12-14)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual"
+    url_arquivo: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/manual-municipios-emissor-publico-api-adn-snnfs-e-v1-3-20261214.pdf"
+    arquivo: sources/oficiais/nfse-102-2026-12-31/manual-municipios-emissor-publico-api-adn-snnfs-e-v1-3-20261214.pdf
+    bytes: 289263
+    sha256: 0fafb0e86595e9ded0fc61d133cff8b47baba9b95f7acadd1d3fc13eb731166f
+    data_acesso: "2026-12-31"
+    versao_declarada: "1.3 / 14/12/2026"
+    status_coleta: coletado
+    conteudo: >
+      §1.3: identificador da DPS com município (7), tipo de inscrição (1), inscrição (14), série (5) e número (15); o GET /dps/{id} só
+      devolve a chave a prestador, tomador ou intermediário da nota, e o HEAD diz só se a nota foi gerada. §1.4: POST e GET de
+      /nfse/{chaveAcesso}/eventos, com tipo e sequencial. §1.5 e §1.6: Swagger da Produção Restrita em /API/SefinNacional/docs/index;
+      os ambientes 1 (v1.01) e 2 (v1.02) são da produção.
+    limitacao: >
+      Não traz os códigos de erro (E2404 e outros) nem diz qual versão a Produção Restrita recebe. Os links são de documentação, não a base da API.
+  - id: F-ADN-MANUAL-MUNICIPIOS-3.0
+    requisito: [REQ-19]
+    orgao: cgnfs-e
+    titulo: "Manual dos Municípios Conveniados: Guia das APIs do ADN, v3.0 (2026-12-14)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual"
+    url_arquivo: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/manual-municipios-api-adn-snnfse-v3-0-20261214.pdf"
+    arquivo: sources/oficiais/nfse-102-2026-12-31/manual-municipios-api-adn-snnfse-v3-0-20261214.pdf
+    bytes: 330443
+    sha256: c4002d5015bf7a102dbcedd6c1e614c7021999569ab68ca8eef746f2288e8de7
+    data_acesso: "2026-12-31"
+    versao_declarada: "3.0 / 14/12/2026"
+    status_coleta: coletado
+    conteudo: >
+      §1.2: o mesmo identificador de 42 posições em GET e HEAD /dps/{id}. §1.3: eventos por POST /nfse/{chaveAcesso}/eventos. §1.7: em
+      produção, ambiente 1 (v1.01) e ambiente 2 (v1.02) em paralelo; a Produção Restrita (§1.6) tem um endereço só.
+    limitacao: >
+      Não traz os códigos de erro da consulta da DPS.
+  - id: F-ADN-MANUAL-CONTRIBUINTES-1.2
+    requisito: [REQ-19]
+    orgao: cgnfs-e
+    titulo: "Manual dos Contribuintes: Guia das APIs do ADN, v1.2 (2026-12-09)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual"
+    url_arquivo: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/manual-contribuintes-api-adn-snnfse-v1-2-20261209.pdf"
+    arquivo: sources/oficiais/nfse-102-2026-12-31/manual-contribuintes-api-adn-snnfse-v1-2-20261209.pdf
+    bytes: 325060
+    sha256: a020c515f7571749ce2dc1389cf72ae8e2b7624cf78ea3510eef5a7f07a3237e
+    data_acesso: "2026-12-31"
+    versao_declarada: "1.2 / 09/12/2026"
+    status_coleta: coletado
+    conteudo: >
+      GET /NFSe/{ChaveAcesso}/Eventos, com o E2240 (404) quando não há documento. §1.3: em produção, /contribuintes no ambiente 1 (v1.01)
+      e /v2 no ambiente 2 (v1.02); na Produção Restrita, só /contribuintes.
+    limitacao: >
+      É a API do ADN: não descreve a consulta da DPS, que é da Sefin Nacional.
   - id: F-IC-OPENAPI-PROD
     requisito: [EMENDA-02]
     orgao: serpro

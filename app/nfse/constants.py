@@ -2,11 +2,11 @@
 
 Fonte das URLs e das rotas: implementação de referência em Python analisada em
 `docs/REFERENCIAS.md` (seção 1) e, para o leiaute 1.02, a página oficial de endereços das APIs
-(`F-ADN-APIS-ENDERECOS-20261213` em `sources/manifest.yaml`). A URL base continua sobrescrevível por
+(`F-ADN-APIS-ENDERECOS-20261231` em `sources/manifest.yaml`). A URL base continua sobrescrevível por
 variável de ambiente.
 
 A janela temporal abaixo é a informação mais perigosa de errar: produção tem dois leiautes no ar (1.01 nos
-endpoints antigos, 1.02 nos v2) e a Produção Restrita publica só o 1.01 — ver ADR 0017.
+endpoints antigos, 1.02 nos v2) e a Produção Restrita recebe o 1.02 nos endereços de sempre — ver ADR 0017.
 """
 
 from __future__ import annotations
@@ -33,7 +33,8 @@ class VersaoLeiaute(StrEnum):
 
     Cada XSD aceita **uma** família: o `TSVer` de `tiposSimples_v1.01.xsd` casa `1\\.00|1\\.01` e o de
     `tiposSimples_v1.02.xsd` casa só `1\\.02`. Por isso a versão é decidida **por envio**, junto com o
-    endereço que vai recebê-lo (ADR 0017): documento 1.02 só vai aos endpoints v2, e 1.01 só aos antigos.
+    endereço que vai recebê-lo (ADR 0017): em produção, documento 1.02 só vai aos endpoints v2, e 1.01 só aos
+    antigos; na Produção Restrita só sai documento 1.02.
     """
 
     V1_01 = "1.01"
@@ -56,8 +57,10 @@ HOSTS_OFICIAIS = (
     "adn.producaorestrita.nfse.gov.br",
 )
 
-#: URLs da SEFIN Nacional. [CONFIRMADO] na referência; [A VALIDAR] contra
-#: documentação oficial, porque a referência também não cita fonte primária.
+#: URLs da SEFIN Nacional. A de homologação não é a que as fontes oficiais mostram: a página de endereços e o manual do emissor
+#: público v1.3 (`F-ADN-MANUAL-EMISSOR-PUBLICO-1.3`) listam `/API/SefinNacional/docs/index`, que é página de documentação. A
+#: base usada aqui, `/SefinNacional`, respondeu com o envelope de erro da SEFIN em 25/11/2026 (`docs/REFERENCIAS.md`, §11).
+#: A confirmar no primeiro teste real com o 1.02.
 SEFIN_PRODUCAO = "https://sefin.nfse.gov.br/SefinNacional"
 SEFIN_HOMOLOGACAO = "https://sefin.producaorestrita.nfse.gov.br/SefinNacional"
 
@@ -66,17 +69,18 @@ ADN_PRODUCAO = "https://adn.nfse.gov.br"
 ADN_HOMOLOGACAO = "https://adn.producaorestrita.nfse.gov.br"
 
 #: Endpoints do leiaute 1.02 (Releases 1 a 3 da NT 009) em **produção**, "Ambiente 2 · v1.02": a página oficial
-#: "APIs - Prod. Restrita e Produção" (fonte `F-ADN-APIS-ENDERECOS-20261213`, atualizada em 08/12/2026) publica
+#: "APIs - Prod. Restrita e Produção" (fonte `F-ADN-APIS-ENDERECOS-20261231`, modificada em 18/12/2026) publica
 #: o Swagger da SEFIN em `https://sefin.nfse.gov.br/v2/docs/index` e o do ADN em
-#: `https://adn.nfse.gov.br/v2/docs/index.html`. A base é o caminho antes de `/docs`, como em 1.01
-#: (`/SefinNacional/docs` → `/SefinNacional`; `/contribuintes/docs` → `/contribuintes`).
+#: `https://adn.nfse.gov.br/v2/docs/index.html`. A base de produção é o caminho antes de `/docs`, como em 1.01
+#: (`/SefinNacional/docs` → `/SefinNacional`; `/contribuintes/docs` → `/contribuintes`). Na SEFIN de homologação essa regra não
+#: vale (ver `SEFIN_HOMOLOGACAO`).
 SEFIN_PRODUCAO_V2 = "https://sefin.nfse.gov.br/v2"
-#: Prefixo da API dos contribuintes no ADN: `/contribuintes` no leiaute 1.01, `/v2` no 1.02.
+#: Prefixo da API dos contribuintes no ADN: `/v2` no leiaute 1.02 de produção, `/contribuintes` nos demais.
 PREFIXO_ADN_CONTRIBUINTES_V1 = "/contribuintes"
 PREFIXO_ADN_CONTRIBUINTES_V2 = "/v2"
 
 #: Identificador da fonte em `sources/manifest.yaml` (a página fica no repositório, não na imagem de runtime).
-FONTE_ENDERECOS = "F-ADN-APIS-ENDERECOS-20261213"
+FONTE_ENDERECOS = "F-ADN-APIS-ENDERECOS-20261231"
 
 #: Rotas relativas sob `/v2` (`/nfse`, `/dps/{id}`, `/nfse/{chave}/eventos`, `/DFe/{nsu}`): inferidas das de 1.01.
 #: O Swagger v2 exige certificado de cliente ICP-Brasil (o aperto de mão termina em `handshake failure` sem ele,
@@ -88,7 +92,7 @@ PENDENCIA_ROTAS_V2 = (
 
 
 class LeiauteIndisponivel(ValueError):
-    """O par (ambiente, versão do leiaute) não tem endpoint publicado."""
+    """O par (ambiente, versão do leiaute) não tem endpoint cadastrado."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,7 +109,9 @@ class EnderecosNfse:
 
 
 #: Registro dos endpoints da NFS-e nacional por (ambiente, versão). Nenhuma chamada real: só cadastro.
-#: Produção Restrita **não** tem entrada 1.02 — a mesma página lista só "Ambiente 1 · v1.01" para ela.
+#: Na página, os rótulos "Ambiente 1 · v1.01" e "Ambiente 2 · v1.02" são da coluna PRODUÇÃO. A coluna PRODUÇÃO RESTRITA
+#: traz um endereço por serviço, sem versão e sem `/v2`: é nele que o 1.02 é testado. Não há entrada (homologação, 1.01):
+#: nada sai nem é consultado nessa versão lá (`app.nfse.leiaute.versao_no_ambiente`).
 ENDERECOS: dict[tuple[AmbienteFiscal, VersaoLeiaute], EnderecosNfse] = {
     (AmbienteFiscal.PRODUCAO, VersaoLeiaute.V1_01): EnderecosNfse(
         AmbienteFiscal.PRODUCAO,
@@ -115,9 +121,9 @@ ENDERECOS: dict[tuple[AmbienteFiscal, VersaoLeiaute], EnderecosNfse] = {
         PREFIXO_ADN_CONTRIBUINTES_V1,
         FONTE_ENDERECOS,
     ),
-    (AmbienteFiscal.HOMOLOGACAO, VersaoLeiaute.V1_01): EnderecosNfse(
+    (AmbienteFiscal.HOMOLOGACAO, VersaoLeiaute.V1_02): EnderecosNfse(
         AmbienteFiscal.HOMOLOGACAO,
-        VersaoLeiaute.V1_01,
+        VersaoLeiaute.V1_02,
         SEFIN_HOMOLOGACAO,
         ADN_HOMOLOGACAO,
         PREFIXO_ADN_CONTRIBUINTES_V1,
@@ -136,14 +142,14 @@ ENDERECOS: dict[tuple[AmbienteFiscal, VersaoLeiaute], EnderecosNfse] = {
 
 
 def enderecos(ambiente: AmbienteFiscal, versao: VersaoLeiaute) -> EnderecosNfse:
-    """Endpoints do par (ambiente, versão); `LeiauteIndisponivel` se o portal não publica o par."""
+    """Endpoints do par (ambiente, versão); `LeiauteIndisponivel` se o par não está cadastrado."""
     chave = (AmbienteFiscal(ambiente), VersaoLeiaute(versao))
     try:
         return ENDERECOS[chave]
     except KeyError:
         raise LeiauteIndisponivel(
-            f"o portal da NFS-e não publica endpoint do leiaute {chave[1].value} para "
-            f"{chave[0].value} (fonte: {FONTE_ENDERECOS})"
+            f"não há endpoint cadastrado do leiaute {chave[1].value} da NFS-e para {chave[0].value} "
+            f"(ADR 0017; fonte: {FONTE_ENDERECOS})"
         ) from None
 
 
@@ -172,7 +178,7 @@ FUSO_BR = _fuso_brasil()
 # mesmo domínio dos DF-e: vem de ``app.core.ambiente.tp_amb``, sem cópia local.
 
 
-def sefin_url(ambiente: AmbienteFiscal, versao: VersaoLeiaute = VersaoLeiaute.V1_01) -> str:
+def sefin_url(ambiente: AmbienteFiscal, versao: VersaoLeiaute) -> str:
     """URL base da SEFIN Nacional para o ambiente e a versão do leiaute.
 
     `ValueError` fora do enum (nunca homologação por omissão); `LeiauteIndisponivel` para par sem endpoint.
@@ -180,7 +186,7 @@ def sefin_url(ambiente: AmbienteFiscal, versao: VersaoLeiaute = VersaoLeiaute.V1
     return enderecos(ambiente, versao).sefin
 
 
-def adn_url(ambiente: AmbienteFiscal, versao: VersaoLeiaute = VersaoLeiaute.V1_01) -> str:
+def adn_url(ambiente: AmbienteFiscal, versao: VersaoLeiaute) -> str:
     """URL base do ADN para o ambiente e a versão; mesmas recusas de `sefin_url`."""
     return enderecos(ambiente, versao).adn
 
@@ -288,8 +294,9 @@ INICIO_NT009_PRODUCAO = datetime(2026, 12, 1, tzinfo=FUSO_BR)
 
 
 def leiaute(ambiente: AmbienteFiscal, quando: datetime | None = None) -> str:
-    """Identificador do leiaute vigente no ambiente, na data informada.
+    """Estrutura do **1.01** vigente no ambiente, na data informada: a anterior ou a da NT 009.
 
+    Não diz a versão do documento, que é de `app.nfse.leiaute.versao_para_emissao`: o 1.02 é sempre a da NT 009.
     Homologação já está inteira na NT 009. Produção muda em 01/12/2026. Sem data,
     usa agora — e é por isso que o `quando` é explícito no teste: a resposta muda
     de acordo com o dia.

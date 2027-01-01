@@ -1,11 +1,11 @@
 """Versão do leiaute da NFS-e nacional por envio, e o que muda com ela (ADR 0017).
 
-**Por que por envio.** Desde 07/12/2026 a produção tem dois leiautes no ar: o 1.01 nos endpoints antigos
+**Por que por envio.** Desde 08/12/2026 a produção tem dois leiautes no ar: o 1.01 nos endpoints antigos
 (`/SefinNacional`, `/contribuintes`) e o 1.02 nos v2 (`sefin.nfse.gov.br/v2`, `adn.nfse.gov.br/v2`), que aceitam
-**só** documento 1.02 (o `TSVer` de `tiposSimples_v1.02.xsd` casa `1\\.02` e nada mais). A Produção Restrita
-publica só o 1.01 ("Ambiente 1 · v1.01" na página oficial de endereços). Uma constante global de versão
-mandaria documento 1.02 ao endpoint 1.01 ou o contrário — por isso a versão é escolhida junto com o endpoint, e o
-cliente HTTP recusa documento de versão diferente da sua (`app.nfse.adapter`).
+**só** documento 1.02 (o `TSVer` de `tiposSimples_v1.02.xsd` casa `1\\.02` e nada mais). A Produção Restrita tem um
+endereço por serviço, sem versão, e recebe o 1.02 (Release 3 da NT 009 desde 07/12/2026). Uma constante global de
+versão mandaria documento 1.02 ao endpoint 1.01 ou o contrário — por isso a versão é escolhida junto com o endpoint,
+e o cliente HTTP recusa documento de versão diferente da sua (`app.nfse.adapter`).
 
 **O que muda do 1.01 para o 1.02** (diff dos XSD versionados em `src/notasbr/schemas/nfse-1.01` e `nfse-1.02`,
 NT 009 v1.02):
@@ -39,10 +39,9 @@ from notasbr.xml_util import parse_seguro
 
 _XS = "{http://www.w3.org/2001/XMLSchema}"
 
-#: Entrada do leiaute 1.02 (Releases 1 a 3 da NT 009) em produção, pelo cronograma oficial (`F-NFSE-CRONOGRAMA-NT009`).
-#: A página de endereços das APIs (`F-ADN-APIS-ENDERECOS-20261213`) lista os endpoints v2 em produção sem dizer desde
-#: quando: 08/12/2026 é só o "Atualizado em" dela.
-INICIO_V2_PRODUCAO = datetime(2026, 12, 7, tzinfo=FUSO_BR)
+#: Entrada do leiaute 1.02 (Releases 1 a 3 da NT 009) em produção: "foram implantadas na data de hoje, 08/12/2026, por
+#: volta das 20h" (notícia oficial, `F-NFSE-NT009-RELEASES-PRODUCAO`). O cronograma anterior previa 07/12/2026.
+INICIO_V2_PRODUCAO = datetime(2026, 12, 8, 20, tzinfo=FUSO_BR)
 # A data de desligamento dos endpoints 1.01 em produção **não foi publicada**: pendência nomeada no ADR 0017. Não
 # há constante para ela de propósito — inventar uma data desligaria o 1.01 sozinho.
 
@@ -125,7 +124,7 @@ def versao_para_emissao(
 ) -> VersaoLeiaute:
     """Versão do leiaute de uma DPS nova (ADR 0017).
 
-    - Produção Restrita (homologação): 1.01 — é o único leiaute com endpoint publicado para ela.
+    - Produção Restrita (homologação): 1.02 — a Release 3 da NT 009 está lá desde 07/12/2026.
     - Produção antes de `INICIO_V2_PRODUCAO`: 1.01 — não havia endpoint v2.
     - Produção a partir dele: `preferencia_producao`; sem ela, `NFSE_VERSAO_LEIAUTE_PRODUCAO` (padrão 1.02). O
       1.01 só fica como escolha explícita enquanto o portal mantiver os endpoints antigos.
@@ -138,13 +137,24 @@ def versao_para_emissao(
         preferencia_producao = get_settings().nfse_versao_leiaute_producao
     preferida = VersaoLeiaute(preferencia_producao)
     if AmbienteFiscal(ambiente) is AmbienteFiscal.HOMOLOGACAO:
-        return VersaoLeiaute.V1_01
+        return VersaoLeiaute.V1_02
     momento = quando or datetime.now(FUSO_BR)
     if momento.tzinfo is None:
         momento = momento.replace(tzinfo=FUSO_BR)
     if momento < INICIO_V2_PRODUCAO:
         return VersaoLeiaute.V1_01
     return preferida
+
+
+def versao_no_ambiente(ambiente: AmbienteFiscal, do_documento: VersaoLeiaute) -> VersaoLeiaute:
+    """Versão em que o ambiente atende um documento já emitido: a dos eventos e consultas dele, e a do endpoint.
+
+    Produção tem os dois leiautes no ar e segue a versão da nota. A Produção Restrita só trabalha no 1.02, inclusive para
+    nota e tentativa que saíram em 1.01.
+    """
+    if AmbienteFiscal(ambiente) is AmbienteFiscal.HOMOLOGACAO:
+        return VersaoLeiaute.V1_02
+    return do_documento
 
 
 def versao_do_xml(xml: bytes | str | None) -> VersaoLeiaute:
@@ -174,5 +184,6 @@ __all__ = [
     "PerfilLeiaute",
     "perfil",
     "versao_do_xml",
+    "versao_no_ambiente",
     "versao_para_emissao",
 ]

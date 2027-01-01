@@ -309,7 +309,7 @@ def test_onb_031_a_nota_traz_a_dps_enviada(nota, dps, mesma) -> None:
 
 
 def test_onb_031_sem_prestador_nao_ha_prova_e_so_a_simulacao_declarada_dispensa() -> None:
-    chave = _chave_simulada(f"DPS52087072{FILIAL}00001{1:015d}")
+    chave = _chave_simulada(f"DPS52087072{FILIAL}00001{1:015d}", versao=VersaoLeiaute.V1_01)
     prova: dict[str, str | None] = {
         "chave": chave,
         "cStat": "100",
@@ -334,10 +334,10 @@ def test_onb_031_sem_prestador_nao_ha_prova_e_so_a_simulacao_declarada_dispensa(
 def test_chave_do_duble_leva_o_prestador_e_respeita_o_xsd() -> None:
     padrao = perfil(VersaoLeiaute.V1_01)
     for inscricao, na_chave in ((FILIAL, True), ("12ABC34501DE35", False)):
-        chave = _chave_simulada(f"DPS52087072{inscricao}00001{1:015d}")
+        chave = _chave_simulada(f"DPS52087072{inscricao}00001{1:015d}", versao=VersaoLeiaute.V1_01)
         assert padrao.chave_valida(chave)
         assert (chave[9:23] == inscricao) is na_chave
-    assert padrao.chave_valida(_chave_simulada(None))
+    assert padrao.chave_valida(_chave_simulada(None, versao=VersaoLeiaute.V1_01))
 
 
 @pytest.mark.parametrize("versao", ["v1", "v2"])

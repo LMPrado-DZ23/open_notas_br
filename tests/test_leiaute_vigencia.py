@@ -84,9 +84,9 @@ def test_onb_090_ultimo_pacote_da_tabela_e_o_que_o_motor_declara(modelo) -> None
         ("cte", PRODUCAO, date(2026, 12, 13), None),
         ("cte", HOMOLOGACAO, date(2020, 1, 1), "4.00"),
         ("dce", HOMOLOGACAO, date(2024, 10, 29), None),
-        ("nfse-nacional", PRODUCAO, date(2026, 12, 6), "1.01"),
-        ("nfse-nacional", PRODUCAO, date(2026, 12, 7), "1.02"),
-        ("nfse-nacional", HOMOLOGACAO, date(2026, 12, 8), "1.01"),
+        ("nfse-nacional", PRODUCAO, date(2026, 12, 7), "1.01"),
+        ("nfse-nacional", PRODUCAO, date(2026, 12, 8), "1.02"),
+        ("nfse-nacional", HOMOLOGACAO, date(2026, 12, 1), "1.02"),
         ("gtve", PRODUCAO, date(2026, 12, 14), None),
     ],
 )
@@ -141,7 +141,7 @@ async def test_onb_090_capacidades_dizem_o_leiaute_da_data(cliente, tenant_pront
         },
     }
     assert na_data["nfse-nacional"]["producao"]["versao"] == "1.02"
-    assert na_data["nfse-nacional"]["homologacao"]["versao"] == "1.01"
+    assert na_data["nfse-nacional"]["homologacao"]["versao"] == "1.02"
     mdfe = na_data["mdfe"]["producao"]
     assert mdfe["vigente_desde"] is None and mdfe["fonte"] is None
     assert "2022.002" in mdfe["pendencia"]

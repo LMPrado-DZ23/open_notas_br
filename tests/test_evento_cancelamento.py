@@ -16,6 +16,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from app.core.schemas import raiz_schemas
+from app.nfse.constants import VersaoLeiaute
 from app.nfse.evento import (
     MOTIVOS_CANCELAMENTO,
     ErroDeEvento,
@@ -53,6 +54,7 @@ def pedido(**extra) -> PedidoCancelamento:
         "c_motivo": "1",
         "x_motivo": "Cancelamento por erro na emissao do documento",
         "ambiente": "2",
+        "versao": VersaoLeiaute.V1_01,
         "dh_evento": datetime(2026, 11, 25, 16, 30, tzinfo=UTC),
     }
     base.update(extra)
@@ -61,23 +63,25 @@ def pedido(**extra) -> PedidoCancelamento:
 
 class TestIdentificadores:
     def test_id_do_pedido_e_pre_com_59(self) -> None:
-        identificador = id_pedido_evento(CHAVE, "101101")
+        identificador = id_pedido_evento(CHAVE, "101101", versao=VersaoLeiaute.V1_01)
         assert identificador.startswith("PRE")
         assert len(identificador) == 59
-        assert id_pedido_evento(CHAVE, "101101") == identificador  # determinístico
+        assert (
+            id_pedido_evento(CHAVE, "101101", versao=VersaoLeiaute.V1_01) == identificador
+        )  # determinístico
 
     def test_id_do_evento_registrado_e_evt_com_62(self) -> None:
-        identificador = id_evento_registrado(CHAVE, "101101", 1)
+        identificador = id_evento_registrado(CHAVE, "101101", 1, versao=VersaoLeiaute.V1_01)
         assert identificador.startswith("EVT")
         assert len(identificador) == 62
 
     def test_chave_curta_recusada(self) -> None:
         with pytest.raises(ErroDeEvento, match="50 caracteres"):
-            id_pedido_evento("123", "101101")
+            id_pedido_evento("123", "101101", versao=VersaoLeiaute.V1_01)
 
     def test_chave_fora_do_padrao_recusada(self) -> None:
         with pytest.raises(ErroDeEvento, match="padrão do leiaute"):
-            id_pedido_evento("A" * 50, "101101")
+            id_pedido_evento("A" * 50, "101101", versao=VersaoLeiaute.V1_01)
 
 
 class TestValidacaoLocal:

@@ -153,7 +153,7 @@ def test_chave_simulada_do_duble_so_com_digitos_ascii(monkeypatch) -> None:
     import hashlib
 
     monkeypatch.setattr(hashlib, "sha256", _ResumoFalso)
-    chave = _chave_simulada(None)
+    chave = _chave_simulada(None, versao=VersaoLeiaute.V1_01)
     assert chave.isascii() and len(chave) == 50
     assert chave.startswith("13500000")
 
