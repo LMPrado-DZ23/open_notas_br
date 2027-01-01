@@ -850,6 +850,12 @@ def test_combustivel_com_ibs_e_cbs_prontos():
     assert resposta["total_a_pagar_cents"] == 10_210
 
 
+def test_combustivel_com_campo_desconhecido_e_recusado_pelo_leiaute():
+    grupo = {"CST": "620", "cClassTrib": "620001", "gIBSCBSMono": {"vInventado_cents": 1}}
+    pedido = _real(_do_real("61", IBSCBS=grupo), modelo="55", data_emissao=FEVEREIRO.isoformat())
+    assert any("vInventado" in campo for campo in _recusas(pedido))
+
+
 def test_combustivel_com_grupo_errado_e_recusado_pela_regra():
     mono = {"gIBSMonoAdRem": {"gMonoRet": {"vIBSMonoRet_cents": 11}}}
     grupo = {"CST": "620", "cClassTrib": "620006", "gIBSCBSMono": mono}

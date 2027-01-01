@@ -113,6 +113,8 @@ MANTIDOS: dict[str, str] = {
     "nfe/base.py:*=0": AUSENCIA,
     "nfe/pedido.py:*=0": AUSENCIA,
     "contrato_v2/pedido.py:ItemV2In.vDesc_cents=0": AUSENCIA,
+    "contrato_v2/tributos_venda_schemas.py:*DaVendaIn.v*_cents=0": AUSENCIA,
+    "contrato_v2/tributos_venda.py:detalhe.get('regra')=*": TECNICO,
     "contrato_v2/nfse.py:InfDpsIn.tpEmit=1": QUEM_EMITE,
     "nfse/pedido_v2.py:documento.get('tpEmit')=1": QUEM_EMITE,
     "nfe/pedido.py:PedidoNfceIn.*": SO_NFCE,

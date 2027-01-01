@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.contrato_v2.pedido import CalculoIn, ItemV2In
 from app.contrato_v2.tipos import SO_INTEIRO, Estrito
 from app.contrato_v2.tributos_venda_schemas import Cst, Quantidade, RegimeDaVenda, Uf
+from app.core.identificadores import ChaveDeAcesso
 
 
 class CodigosDaDevolucaoIn(Estrito):
@@ -71,9 +72,7 @@ class TributosDaDevolucaoIn(Estrito):
     )
     regime: RegimeDaVenda = Field(description="o de quem emite a devolução")
     data_emissao: date = Field(description="dia do `dhEmi` da devolução, em Brasília")
-    chave_original: str = Field(
-        pattern=r"^[0-9A-Z]{44}$", description="chave de acesso da nota original"
-    )
+    chave_original: ChaveDeAcesso = Field(description="chave de acesso da nota original")
     uf_emitente: Uf
     uf_destino: Uf = Field(description="Estado do cliente ou do fornecedor")
     indFinal: Literal["0", "1"]
