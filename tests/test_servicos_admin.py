@@ -155,15 +155,17 @@ class TestServicoEChaves:
 
     async def test_emissoes_simultaneas_nao_furam_o_teto(self, cliente, pessoa) -> None:
         id_ = (await _criar(cliente, pessoa)).json()["id"]
-        respostas = await asyncio.gather(
-            *(
+        async with obter_sessionmaker()() as sessao:
+            await servicos.emitir_chave(sessao, uuid.UUID(id_), dias_validade=1, ator="teste")
+            pedido = asyncio.create_task(
                 cliente.post(
                     f"/v1/admin/servicos/{id_}/chaves", json={"dias_validade": 1}, headers=pessoa
                 )
-                for _ in range(3)
             )
-        )
-        assert sorted(r.status_code for r in respostas) == [201, 409, 409]
+            await ate_esperar_por(sessao, pedido)
+            await sessao.commit()
+        resposta = await pedido
+        assert resposta.status_code == 409 and resposta.json()["codigo"] == "CHAVES_LIMITE"
 
 
 class TestAdocao:
