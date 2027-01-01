@@ -103,7 +103,7 @@ class TestMutualTLS:
         await transporte.enviar(url=URL, corpo=b"<x/>", timeout_s=10)
 
         assert visto["verify"] is contexto
-        assert visto["cert"] is None
+        assert "cert" not in visto
 
 
 class TestIntegracaoComCliente:
