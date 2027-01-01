@@ -59,6 +59,7 @@ produção e abre **só** estas rotas:
   Qualquer outra rota `/v1/admin/...`, com qualquer método e corpo, responde como caminho que não existe.
 - **Quem cria:** `SUPER_ADMIN` com MFA recente, em `/v1/admin/servicos`. A chave estática não cria. Consumidores que já existiam entram
   no alcance por `POST /v1/admin/servicos/{id}/consumidores`.
+- **`slug` do consumidor:** gere um aleatório por conta, como `painel-7f3k9q2xw8mt`. Não use número em sequência, nome nem documento do cliente.
 - **Troca sem parar:** até 2 chaves em vigor por serviço. Emita a nova, troque no sistema, revogue a antiga.
 - **Chave vazada:** siga `docs/runbooks/admin-producao.md`.
 - **Limites:** `ADMIN_SERVICO_POR_MINUTO` por chave; `ADMIN_SERVICO_RECUSAS_POR_MINUTO` por endereço (IPv6, pela rede /64); `ADMIN_SERVICO_ORIGENS` restringe

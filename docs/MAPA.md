@@ -362,7 +362,7 @@ open_notas_br — motor e microserviço de documentos fiscais.
 
 - Tabelas que usa: `consumidores`, `credenciais_municipais`, `credenciais_nfce`, `credenciais_transportador`, `csrt_tenant`, `dlq`, `frete_credenciais`, `integra_contador_credenciais`, `integra_contador_procuradores`, `invoices`, `tenant_certificates`, `tenants`
 - Chamado pelas rotas de: [app/api/documentacao.py](../app/api/documentacao.py), [app/api/v1/capacidades.py](../app/api/v1/capacidades.py), [app/api/v1/health.py](../app/api/v1/health.py), [app/api/v2/documentos.py](../app/api/v2/documentos.py)
-- Arquivos de teste que o importam: 74
+- Arquivos de teste que o importam: 75
 
 - [__init__.py](../app/__init__.py) — open_notas_br — motor e microserviço de documentos fiscais.
 - [capacidades.py](../app/capacidades.py) — Estado de cada operação fiscal por documento, lido de `data/capacidades.json` (V7 §10.4).
