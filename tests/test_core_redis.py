@@ -11,6 +11,11 @@ import asyncio
 
 import pytest
 from app.core import redis as modulo
+from app.core.config import Settings
+from redis.exceptions import TimeoutError as PrazoEsgotado
+
+#: Lido na importação, antes de `redis_sem_relogio` (`tests/conftest.py`) dar folga a cada teste.
+PRAZO_DA_PRODUCAO = modulo.PRAZO_S
 
 
 class RedisFalso:
@@ -58,6 +63,36 @@ class TestObterRedis:
         segundo = modulo.obter_redis()
 
         assert segundo is not primeiro
+
+
+class TestPrazo:
+    def test_o_da_producao_sao_tres_segundos(self) -> None:
+        assert PRAZO_DA_PRODUCAO == 3.0
+
+    async def test_vale_para_conectar_e_para_responder(self) -> None:
+        opcoes = modulo.obter_redis().connection_pool.connection_kwargs
+
+        assert opcoes["socket_connect_timeout"] == modulo.PRAZO_S == 60.0
+        assert opcoes["socket_timeout"] == modulo.PRAZO_S
+
+    async def test_redis_que_nao_responde_estoura_o_prazo(self, monkeypatch) -> None:
+        async def mudo(leitor: asyncio.StreamReader, escritor: asyncio.StreamWriter) -> None:
+            await leitor.read()  # até o cliente desistir e fechar
+            escritor.close()
+
+        servidor = await asyncio.start_server(mudo, "127.0.0.1", 0)
+        porta = servidor.sockets[0].getsockname()[1]
+        conf = Settings(
+            environment="test", nfse_adapter="mock", redis_url=f"redis://127.0.0.1:{porta}/0"
+        )
+        monkeypatch.setattr(modulo, "get_settings", lambda: conf)
+        monkeypatch.setattr(modulo, "PRAZO_S", 0.2)
+        try:
+            with pytest.raises(PrazoEsgotado):
+                await modulo.obter_redis().get("qualquer")
+        finally:
+            await modulo.fechar_redis()
+            servidor.close()
 
 
 class TestPing:

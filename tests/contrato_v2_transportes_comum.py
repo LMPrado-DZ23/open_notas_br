@@ -240,7 +240,7 @@ async def emitir(cliente, tenant_pronto, modelo: str, corpo: dict[str, Any]):
 async def autorizado(cliente, tenant_pronto, modelo: str, **extra: Any) -> dict[str, Any]:
     resposta = await emitir(cliente, tenant_pronto, modelo, pedido(modelo, **extra))
     assert resposta.status_code == 201, resposta.text
-    assert resposta.json().get("estado") == "autorizado", resposta.text
+    assert resposta.json()["estado"] == "autorizado", resposta.text
     return resposta.json()
 
 
