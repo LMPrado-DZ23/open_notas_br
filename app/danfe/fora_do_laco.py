@@ -253,6 +253,10 @@ class Gerador:
         resultado: T = await self._resultado(pedido, fim, ate)
         return resultado
 
+    async def rodar[T](self, funcao: Callable[..., T], /, *args: Any) -> T:
+        """`gerar` com o nome de quem não desenha PDF: o inventário dos geradores procura por `gerar`."""
+        return await self.gerar(funcao, *args)
+
     async def _resultado(
         self, pedido: Future[tuple[bool, Any]], fim: asyncio.Future[tuple[bool, Any]], ate: float
     ) -> Any:
@@ -305,10 +309,6 @@ class EmThread(Gerador):
             return True, (funcao(*args, **kwargs), [])
         except Exception as exc:
             return False, exc
-
-    async def rodar[T](self, funcao: Callable[..., T], /, *args: Any) -> T:
-        """`funcao(*args)` numa das vagas. Não se chama `gerar`: não desenha PDF."""
-        return await self.gerar(funcao, *args)
 
 
 @lru_cache(maxsize=1)

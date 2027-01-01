@@ -82,7 +82,7 @@ def _calculadora() -> Calculadora:
 
 
 async def no_processo(conta: Conta, corpo: bytes, /) -> bytes:
-    return await _calculadora().gerar(conta, corpo)
+    return await _calculadora().rodar(conta, corpo)
 
 
 #: Por onde vai o pedido grande. A suíte troca por uma thread, para a cobertura valer; o processo tem teste próprio.
@@ -91,9 +91,8 @@ executar: Callable[[Conta, bytes], Awaitable[bytes]] = no_processo
 
 async def responder(conta: Conta, request: Request, pedido: Any) -> Response:
     """`pedido` é o corpo já lido, só para contar os itens: quem o valida é a `conta`."""
-    if not isinstance(
-        pedido, dict
-    ):  # nem objeto, nem JSON: o FastAPI entrega o corpo cru do que não veio como JSON
+    # O que não veio como JSON o FastAPI entrega cru, em bytes.
+    if not isinstance(pedido, dict):
         erro = {"type": "dict_type", "loc": ("body",), "msg": "Input should be a valid dictionary"}
         raise RequestValidationError([erro])
     itens = pedido.get("itens")

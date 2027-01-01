@@ -111,11 +111,11 @@ async def test_o_filho_nao_fica_com_o_ambiente_da_api() -> None:
 async def test_passou_do_prazo_a_recusa_e_repetivel_e_o_filho_acaba() -> None:
     calculadora = calculo.Calculadora(1, 60.0, ocupado=CodigoErro.CALCULO_OCUPADO)
     try:
-        await calculadora.gerar(pdf_de_mentira.pid)
+        await calculadora.rodar(pdf_de_mentira.pid)
         filho = calculadora._livres[0]
         calculadora._prazo_s = 0.01
         with pytest.raises(ErroDeCliente) as recusa:
-            await calculadora.gerar(pdf_de_mentira.sem_fim)
+            await calculadora.rodar(pdf_de_mentira.sem_fim)
         assert recusa.value.codigo is CodigoErro.CALCULO_OCUPADO and recusa.value.retry_after
         assert not calculadora._livres and not filho.processo.is_alive()
     finally:
@@ -124,7 +124,7 @@ async def test_passou_do_prazo_a_recusa_e_repetivel_e_o_filho_acaba() -> None:
 
 async def test_o_defeito_do_calculo_nao_sai_como_defeito_do_pdf() -> None:
     with pytest.raises(RuntimeError, match=r"^o cálculo falhou: SoAqui$"):
-        await calculo._calculadora().gerar(pdf_de_mentira.levantar, "outra")
+        await calculo._calculadora().rodar(pdf_de_mentira.levantar, "outra")
 
 
 async def test_a_empresa_que_enche_a_fila_recebe_503_e_a_outra_calcula(
@@ -141,7 +141,7 @@ async def test_a_empresa_que_enche_a_fila_recebe_503_e_a_outra_calcula(
     grande, sinal = _venda(calculo.ITENS_NA_THREAD + 1), tmp_path / "sinal"
     with contexto.usando(None, uuid.UUID(dela["id"])):
         presa = asyncio.create_task(
-            calculo._calculadora().gerar(pdf_de_mentira.esperar, str(sinal))
+            calculo._calculadora().rodar(pdf_de_mentira.esperar, str(sinal))
         )
     pedir = partial(cliente.post, VENDA, json=grande)
     try:
@@ -170,7 +170,7 @@ async def test_a_empresa_que_enche_a_fila_recebe_503_e_a_outra_calcula(
 
 
 async def test_a_api_que_termina_fecha_os_filhos() -> None:
-    await calculo._calculadora().gerar(pdf_de_mentira.pid)
+    await calculo._calculadora().rodar(pdf_de_mentira.pid)
     filho = calculo._calculadora()._livres[0]
     async with aplicacao.router.lifespan_context(aplicacao):
         pass
