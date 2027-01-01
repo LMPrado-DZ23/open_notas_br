@@ -171,6 +171,10 @@ PARCELAS: dict[str, tuple[dict[str, Any], int]] = {
         0,
     ),
     "vIBS e vCBS": ({"IBSCBS": "gIBSCBS"}, 0),
+    "vIS": (
+        {"IS": {"CSTIS": "000", "cClassTribIS": "000001", "vBCIS_cents": 10_000, "pIS_ppm": 20_000, "vIS_cents": 200}},
+        200,
+    ),
     "vTotIBSMonoItem e vTotCBSMonoItem": (
         {"IBSCBS": {"CST": "620", "cClassTrib": "620002", "gIBSCBSMono": MONO}},
         110 + 228,
@@ -181,7 +185,7 @@ PARCELAS: dict[str, tuple[dict[str, Any], int]] = {
 def _com_parcela(nome: str) -> tuple[dict[str, Any], int]:
     """Nota original de R$ 100,00 com a parcela, e o que o cliente pagou."""
     grupos, soma = copy.deepcopy(PARCELAS[nome])
-    de_2027 = "IBSCBS" in grupos
+    de_2027 = bool({"IBSCBS", "IS"} & set(grupos))
     original = _original(
         "15" if nome == "vICMSMonoReten" else "41",
         quando=MAIO if de_2027 else DEZEMBRO,
@@ -197,7 +201,42 @@ def _com_parcela(nome: str) -> tuple[dict[str, Any], int]:
         assert soma > 0
     else:
         linha |= grupos
+    if "IS" in grupos:
+        ibscbs = linha["IBSCBS"]["gIBSCBS"]
+        soma += ibscbs["vIBS_cents"] + ibscbs["gCBS"]["vCBS_cents"]
     return original, 10_000 + soma
+
+
+#: Os termos das duas fórmulas, e onde cada um é provado acima.
+TERMOS = {
+    "vProd": "vProd", "vDesc": "vDesc", "vICMSDeson": "vICMSDeson", "vICMSST": "vICMSST", "vFCPST": "vFCPST",
+    "vICMSMonoReten": "vICMSMonoReten", "vFrete": "vFrete", "vSeg": "vSeg", "vOutro": "vOutro", "vIPI": "vIPI",
+    "PISST/vPIS": "PISST/vPIS", "COFINSST/vCOFINS": "COFINSST/vCOFINS", "vIBS": "vIBS e vCBS", "vCBS": "vIBS e vCBS", "vIS": "vIS",
+    "vTotIBSMonoItem": "vTotIBSMonoItem e vTotCBSMonoItem", "vTotCBSMonoItem": "vTotIBSMonoItem e vTotCBSMonoItem",
+}  # fmt: skip
+#: Os que a rota recusa: a nota que os tem não é devolvida por aqui, e nada se perde em silêncio.
+RECUSADOS: dict[str, dict[str, Any]] = {
+    "vII": {"II": {"vBC_cents": 1, "vDespAdu_cents": 0, "vII_cents": 1, "vIOF_cents": 0}},
+    "vServ": {"ISSQN": {"vBC_cents": 1, "vAliq_ppm": 50_000, "vISSQN_cents": 1, "cMunFG": "5208707", "cListServ": "14.01",
+                        "indISS": "1", "indIncentivo": "2"}},
+    "vIPIDevol": {"impostoDevol": {"pDevol_ppm": 1_000_000, "IPI": {"vIPIDevol_cents": 1}}},
+}  # fmt: skip
+
+
+def test_toda_parcela_do_vnf_esta_provada_ou_recusada() -> None:
+    from app.nfe import totais
+
+    doc = (totais.valor_item.__doc__ or "") + "vTotIBSMonoItem"
+    assert all(termo in doc for termo in [*TERMOS, *RECUSADOS])
+    assert set(TERMOS.values()) | {"PISST sem somar"} == set(PARCELAS)
+    for termo, grupo in RECUSADOS.items():
+        original, _ = _com_parcela("vProd")
+        original["itens"][0] |= grupo
+        resposta = _devolver(devolucao(original, regime="lucro_real"))
+        assert resposta["situacao"] == "recusado", termo
+        assert (
+            resposta["itens"][0]["recusas"][0]["campo"] == f"itens[1].original.{next(iter(grupo))}"
+        )
 
 
 @pytest.mark.parametrize("como", ["venda", "compra", "compra com PIS", "compra do Simples"])
@@ -400,6 +439,27 @@ def test_outros_grupos_livres_ou_abertos_da_devolucao() -> None:
         try:
             resposta = _devolver(pedido)
         except ValidationError:
+            continue
+        assert resposta["situacao"] in {"recusado", "pendente", "calculado"}, caminho
+
+
+def test_corpo_da_venda_malformado_nunca_quebra() -> None:
+    """Cada campo do cabeçalho e do item, com todos os grupos, trocado por cada forma."""
+    linha = _desonerada()["itens"][0] | {
+        "IPI": {"CST": "50", "cEnq": "999", "pIPI_ppm": 50_000, "vBC_cents": 10_000},
+        "ICMSUFDest": {"metodo": "base_unica", "pICMSUFDest_ppm": 180_000, "pFCPUFDest_ppm": 0},
+        "ISSQN": SERVICO,
+    }
+    cabecalho = _desonerada(
+        **{PIS_COFINS: True, IBS_CBS: True}, vFrete_cents=10, aliquota_cbs_ppm=1
+    )
+    del cabecalho["itens"]
+    pedidos = [({**cabecalho, "itens": [trocada]}, c) for c, trocada in _malformados(linha)]
+    pedidos += [({**trocado, "itens": [linha]}, c) for c, trocado in _malformados(cabecalho)]
+    for pedido, caminho in pedidos:
+        try:
+            resposta = _vender(pedido)
+        except (ValidationError, ErroDeCliente):  # os dois são 422
             continue
         assert resposta["situacao"] in {"recusado", "pendente", "calculado"}, caminho
 

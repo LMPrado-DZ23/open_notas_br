@@ -78,12 +78,13 @@ TRIBUTOS: Final = (
 SO_DA_ORIGEM: Final = frozenset(
     {
         "CFOP", "DFeReferenciado", "DI", "nDPI", "xPed", "nItemPed", "infAdProd", "obsItem", "vItem_cents", "vUnComLiq_dec",
-        "vProdLiq_cents", "impostoDevol",
+        "vProdLiq_cents",
     }
 )  # fmt: skip
 NAO_TRATADOS: Final = {
     "ISSQN": "serviço não se devolve por nota de mercadoria: cancele ou substitua a nota do serviço",
     "II": "devolução de importação não é calculada aqui",
+    "impostoDevol": "a nota original já é uma devolução, e devolução de devolução não é calculada aqui",
     "ICMSPrevistoPagtoAntecip": "pagamento antecipado não é devolvido por esta rota",
 }
 IBS_CBS_TRATADOS: Final = frozenset(
