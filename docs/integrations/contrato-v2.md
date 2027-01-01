@@ -1550,8 +1550,14 @@ emissão é informado por ECONF, nos termos da NT 2024.002 (IN 1.608/2025-GSE, a
 
 - vale para operações com mercadorias em NF-e e NFC-e pagas por meio eletrônico: cartão, PIX e demais do Sistema de
   Pagamentos Brasileiro (arts. 1º e 2º). O MEI está fora (art. 1º, § 2º);
-- a transmissão não integrada está autorizada até 31/12/2026 (art. 6º-A, da IN 1.640/2026-GSE). Integrado é o
-  sistema de pagamento ligado ao emissor: essa ligação é do seu sistema, não desta API;
+- a vinculação é por interligação tecnológica: comunicação direta, imediata e integrada entre o sistema de pagamento e o
+  emissor, sem intervenção manual ou comando externo (art. 1º, § 1º). A ligação é do sistema que integra: o motor recebe o
+  evento por API, sem passo manual, e atender a norma depende também do sistema de pagamento;
+- é vedado usar ou manter, no recinto de atendimento ao público, equipamento que registre ou processe operações com
+  mercadorias sem a vinculação com o documento fiscal (art. 5º);
+- o ECONF de forma não integrada (art. 6º-A, incluído pela IN 1.640/2026-GSE) só era autorizado quando o pagamento vinha
+  depois da emissão da NF-e ou NFC-e, e valeu de 17/07/2026 a 31/12/2026. Está encerrado: em 01/01/2027 a página oficial
+  não trazia prorrogação;
 - início, pela receita bruta de 2024 (IN 1.644/2026-GSE): acima de R$ 4,8 milhões, 01/11/2025 para os CNAE listados na
   norma e 01/06/2026 para os demais; de R$ 360 mil a R$ 4,8 milhões, 01/11/2026; até R$ 360 mil, 01/02/2027.
 
