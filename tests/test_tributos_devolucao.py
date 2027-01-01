@@ -229,6 +229,23 @@ def test_unitario_refeito_quando_o_valor_da_nota_nao_e_o_do_preco() -> None:
     assert "vUnCom_cents" not in linha
 
 
+def test_desconto_nao_cai_numa_parte_sem_valor() -> None:
+    """R$ 0,10 com R$ 0,09 de desconto: a parte de 0,0100 vale zero, e o desconto dela também."""
+    original = _original("41", qCom_dec="1.0000", vUnCom_cents=10, vDesc_cents=9, vFrete_cents=0)
+    pedido = devolucao(original, regime="lucro_real", antes=["0.1050"], agora=["0.0100"])
+    linha = _calcular(pedido)["v2"]["itens"][0]
+    assert (linha["vProd_cents"], linha["vDesc_cents"]) == (0, 0)
+
+
+def test_fcp_da_substituicao_entra_no_dinheiro_e_nao_no_total() -> None:
+    original = _original("10")
+    st = original["itens"][0]["ICMS"]
+    st |= {"vBCFCPST_cents": st["vBCST_cents"], "pFCPST_ppm": 20_000, "vFCPST_cents": 250}
+    resposta = _calcular(devolucao(original, **COMPRA_900))
+    por_fora = st["vICMSST_cents"] + 250
+    assert resposta["valor_a_devolver_cents"] - resposta["valor_da_nota_cents"] == por_fora
+
+
 def test_desconto_de_cem_por_cento_nunca_passa_do_valor_da_parte() -> None:
     original = _original("41", vUnCom_cents=3_337, vFrete_cents=0)
     linha = original["itens"][0]

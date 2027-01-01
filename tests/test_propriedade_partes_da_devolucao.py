@@ -11,6 +11,7 @@ from collections.abc import Callable
 from fractions import Fraction
 from typing import Any
 
+import pytest
 from app.contrato_v2.partes import PartesDoItem
 from app.contrato_v2.tributos_devolucao import calcular
 from app.contrato_v2.tributos_devolucao_schemas import TributosDaDevolucaoIn
@@ -284,13 +285,21 @@ def test_reducao_da_base_e_tributacao_regular(devolvidas, base, reducao, aliquot
         do_estado = (p["vBC_cents"] - p["gRedBC"]["vRedBCIBS_cents"]) * aliquota
         assert abs(p["vIBS_cents"] - round(Fraction(do_estado, 10**6))) <= 1
         assert p["gTribRegular"]["vTribRegCBS_cents"] == p["gCBS"]["vCBS_cents"]
+    exato = Fraction((base - reduzida) * aliquota, 10**6)
+    sobra = max(do_ibs - exato, Fraction(0))
+    base_ate_aqui = imposto_ate_aqui = 0
+    for p in partes:
+        base_ate_aqui += p["vBC_cents"] - p["gRedBC"]["vRedBCIBS_cents"]
+        imposto_ate_aqui += p["vIBS_cents"]
+        assert imposto_ate_aqui == (Fraction(base_ate_aqui * aliquota, 10**6) + sobra) // 1
 
 
-def test_nota_longe_da_propria_conta_e_partida_pelo_valor() -> None:
-    """R$ 1,00 a 10%, com R$ 0,15 de imposto: a alíquota não explica o valor, e a parte sai dele."""
-    dados = {"vBC_cents": 100, "pICMS_ppm": 100_000, "vICMS_cents": 15}
+@pytest.mark.parametrize(("imposto", "esperado"), [(11, [5, 6]), (9, [4, 5]), (15, [7, 8])])
+def test_nota_longe_da_propria_conta_e_partida_pelo_valor(imposto, esperado) -> None:
+    """R$ 1,00 a 10% não dá o imposto da nota, por 1 centavo ou mais: a parte sai do valor dela."""
+    dados = {"vBC_cents": 100, "pICMS_ppm": 100_000, "vICMS_cents": imposto}
     partes = _dividir(dados, 2, [(Fraction(0), Fraction(1)), (Fraction(1), Fraction(2))])
-    assert [p["vICMS_cents"] for p in partes] == [7, 8]
+    assert [p["vICMS_cents"] for p in partes] == esperado
 
 
 def test_total_do_monofasico_que_nao_e_a_soma_e_proporcional() -> None:

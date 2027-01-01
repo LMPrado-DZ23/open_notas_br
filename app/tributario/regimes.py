@@ -1796,14 +1796,10 @@ def _campos_icms(icms: Memoria) -> dict[str, object]:
     }
 
 
-def _grupo_icms(
-    p: ParamIcms, icms: Memoria, por_tributo: dict[str, Memoria], cst: str | None = None
-) -> dict[str, object]:
-    """Grupo do ICMS próprio. Sem `cst`, ele sai da conta (00, 10, 20 ou 70); com ele, vale o informado."""
+def _grupo_icms(p: ParamIcms, icms: Memoria, por_tributo: dict[str, Memoria]) -> dict[str, object]:
     st = por_tributo.get("ICMS_ST")
-    if cst is None:
-        reduzida = bool(icms.reducao_base)
-        cst = ("70" if reduzida else "10") if st else ("20" if reduzida else "00")
+    reduzida = bool(icms.reducao_base)
+    cst = ("70" if reduzida else "10") if st else ("20" if reduzida else "00")
     grupo: dict[str, object] = {"orig": p.origem, "CST": cst, **_campos_icms(icms)}
     # Percentual de FCP zero não vai para o XML (MOC 7.0, Anexo I, N18-10 e N23b, regras 880 e 881): a memória
     # mostra o zero informado, o grupo omite as tags.
