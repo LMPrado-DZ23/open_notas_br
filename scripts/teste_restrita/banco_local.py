@@ -110,7 +110,8 @@ class BancoLocal:
                 "-v",
                 f"{NOME}:/var/lib/postgresql/data",
                 IMAGEM,
-                ambiente={"POSTGRES_PASSWORD": senha},
+                # Fica à vista em `docker inspect`: só cria o banco, e a senha de verdade a substitui abaixo.
+                ambiente={"POSTGRES_PASSWORD": secrets.token_urlsafe(32)},
             )
         self._esperar()
         self._exigir(

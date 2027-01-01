@@ -17,6 +17,7 @@ from typing import Any
 
 import httpx
 from app.core.xml_seguro import ler_xml_externo
+from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant, TenantCertificate
 from app.nfse.constants import SERIE_API_MAX
@@ -45,6 +46,8 @@ ENCERRADA = {
     "emissao": "este roteiro já a tinha substituído",
     "substituicao": "este roteiro já a tinha cancelado",
 }
+#: Faturas que não deixam nota valendo na Produção Restrita. Qualquer outra pode ter uma.
+_SEM_NOTA_VALENDO = (StatusFatura.CANCELADA, StatusFatura.REJEITADA, StatusFatura.ERRO)
 #: Séries altas, sorteadas uma vez: o banco do teste começa do número 1 e não pode repetir uma DPS já enviada (E0014).
 _PRIMEIRA_SERIE = 40_000
 
@@ -119,6 +122,14 @@ async def preparar(
                 )
             _, chave = await tenants.rotacionar_chave(sessao, tenant_id, escopos=escopos)
         else:
+            # O andamento é gravado antes da primeira nota: nota no banco sem andamento é de um teste que o perdeu.
+            aberta = select(Invoice.id).where(Invoice.status.not_in(_SEM_NOTA_VALENDO)).limit(1)
+            if await sessao.scalar(aberta) is not None:
+                raise Parada(
+                    "o banco do teste guarda uma nota de um teste que não terminou, mas a pasta com o andamento dele sumiu. "
+                    'Nada foi enviado agora. Devolva a pasta (veja a Lixeira) ou siga "Recomeçar do zero" no manual',
+                    codigo="SEM_ANDAMENTO",
+                )
             novo = TenantCreate(slug=f"teste-{andamento.emissao[:12]}", nome="Teste")
             tenant, chave, _ = await tenants.criar_tenant(sessao, novo, escopos=escopos)
             tenant_id = tenant.id

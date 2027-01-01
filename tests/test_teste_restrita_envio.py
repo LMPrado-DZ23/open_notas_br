@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 import subprocess
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -27,7 +28,7 @@ from app.nfse.dps import id_dps
 from app.nfse.leiaute import versao_do_xml
 from lxml import etree
 from scripts.teste_restrita import __main__ as roteiro
-from scripts.teste_restrita import banco_local, envio, motor_local, rede_fechada
+from scripts.teste_restrita import banco_local, envio, motor_local, rede_fechada, trava
 from scripts.teste_restrita import relatorio as relatorios
 from scripts.teste_restrita.conversa import Parada
 from scripts.teste_restrita.envio import Andamento, Envio
@@ -39,7 +40,7 @@ from tests.icp_sintetica import PADRAO as ICP_SINTETICA
 from tests.test_fase2_certificado import CNPJ, SENHA, gerar_pfx
 from tests.test_nfse_homologacao_102 import RAIZ, Restrita, _circuitos_limpos, _erro
 from tests.test_nfse_rede_livre import _vencer
-from tests.test_teste_restrita_ensaio import BASE, responder
+from tests.test_teste_restrita_ensaio import BASE, confiar_na_icp_de_teste, responder
 
 __all__ = ["_circuitos_limpos"]
 
@@ -458,12 +459,14 @@ class DockerFalso:
     ) -> None:
         self.comandos: list[tuple[str, ...]] = []
         self.entradas: list[str] = []
+        self.ambientes: list[str] = []
         self.donos = {"container": conteiner, "volume": volume}
         self._recusa = recusa
 
     def __call__(self, *argumentos: str, entrada: str = "", ambiente=None):
         self.comandos.append(argumentos)
         self.entradas.append(entrada)
+        self.ambientes.extend((ambiente or {}).values())
         saida, erro, falhou = "", "", argumentos[0] == self._recusa
         if argumentos[1] == "inspect":
             dono = self.donos[argumentos[0]]
@@ -488,6 +491,8 @@ def test_banco_local_so_no_endereco_local_e_sem_senha_no_comando(existe: bool) -
     senha = url.partition("postgres:")[2].partition("@")[0]
     linha = " ".join(" ".join(comando) for comando in docker.comandos)
     assert senha not in linha and senha in "".join(docker.entradas)
+    # `docker inspect` mostra o ambiente do contêiner: a senha que está lá não é a que vale.
+    assert senha not in "".join(docker.ambientes)
     assert ("127.0.0.1::5432" in linha) is not existe
     rotulo = ("--label", f"{banco_local.ROTULO}={banco_local.VALOR_DO_ROTULO}")
     criados = [c for c in docker.comandos if c[0] == "run" or c[:2] == ("volume", "create")]
@@ -669,6 +674,8 @@ class BancoFalso:
 def comando(monkeypatch, tmp_path, sefin, banco_limpo):
     """`main(["--enviar"])` com as respostas dadas; só o Docker, a raiz da ICP e a SEFIN são de mentira."""
     monkeypatch.setattr(relatorios, "PASTA", tmp_path / "local")
+    monkeypatch.setattr(trava, "ARQUIVO", tmp_path / "teste.lock")
+    confiar_na_icp_de_teste(monkeypatch)
     (tmp_path / "local").mkdir()
     BASE.gravar(tmp_path / "local" / "respostas.json")
     pfx = tmp_path / "a1.pfx"
@@ -760,3 +767,104 @@ async def test_certificado_revogado_para_antes_da_primeira_nota(
     codigo, etapas = await comando("S", "ENVIAR")
     assert (codigo, etapas["Parou aqui"]["codigo"]) == (1, "CERTIFICADO")
     assert sefin.pedidos == [] and await _certificados() == 0
+
+
+# ------------------------------------------------------------------------------------------- uma execução por vez
+
+
+SEGURAR = """
+import sys
+from pathlib import Path
+from scripts.teste_restrita import trava
+trava.ARQUIVO = Path(sys.argv[1])
+with trava.execucao_unica():
+    print("aberta", flush=True)
+    sys.stdin.read()
+"""
+
+
+async def test_segunda_janela_para_antes_de_perguntar_e_a_queda_solta_a_trava(
+    comando, sefin
+) -> None:
+    """A outra janela é outro processo, derrubado sem despedida: o arquivo fica e não pode travar a próxima execução."""
+    outra = subprocess.Popen(
+        [sys.executable, "-c", SEGURAR, str(trava.ARQUIVO)],
+        cwd=relatorios.RAIZ,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert outra.stdout is not None and outra.stdout.readline().strip() == "aberta"
+        codigo, etapas = await comando("S", "ENVIAR")
+        assert (codigo, list(etapas)) == (1, ["Parou aqui"])
+        assert etapas["Parou aqui"]["codigo"] == "JA_ABERTO"
+        assert BancoFalso.passos == [] and sefin.pedidos == []
+    finally:
+        outra.kill()
+        outra.communicate()
+
+    assert trava.ARQUIVO.exists()
+    assert (await comando("S", "ENVIAR"))[0] == 0
+    assert _notas(sefin) == 2
+
+
+async def test_pasta_apagada_com_nota_no_banco_para_antes_de_emitir(comando, sefin) -> None:
+    original, sefin._evento = sefin._evento, lambda *_a: _erro("E0840", "fora do prazo")
+    assert (await comando("S", "ENVIAR"))[0] == 1
+    await dispose_engine()
+    sefin._evento = original
+    (relatorios.PASTA / "andamento.json").unlink()
+
+    for _ in range(2):
+        antes = len(sefin.pedidos)
+        codigo, etapas = await comando("S", "ENVIAR")
+        assert (codigo, etapas["Parou aqui"]["codigo"]) == (1, "SEM_ANDAMENTO")
+        assert "Recomeçar do zero" in etapas["Parou aqui"]["detalhe"]
+        assert len(sefin.pedidos) == antes and _notas(sefin) == 2
+        assert BancoFalso.passos[-1] == "parar"
+        assert await _certificados() == 0
+        await dispose_engine()
+
+
+async def test_banco_que_sobrou_de_um_teste_terminado_nao_impede_outro(
+    rodar, sefin, andamento
+) -> None:
+    """Terminou, e o Docker não apagou o banco: as duas notas estão canceladas, nada fica pendente."""
+    await rodar(andamento)
+    andamento.arquivo.unlink()
+    novo = Andamento(andamento.arquivo, CNPJ, andamento.competencia, BASE.como_dict())
+    assert [e.nome for e in (await rodar(novo)).etapas] == ETAPAS
+    assert _notas(sefin) == 4
+
+
+async def test_a_conferencia_antes_do_envio_roda_com_a_rede_fechada(
+    comando, sefin, monkeypatch
+) -> None:
+    fechada: list[bool] = []
+    ensaiar = roteiro.ensaiar
+
+    def vigiado(*args: object) -> None:
+        fechada.append(rede_fechada._trava.fechada)
+        ensaiar(*args)
+
+    monkeypatch.setattr(roteiro, "ensaiar", vigiado)
+    await comando("S", "")
+    assert fechada == [True]
+    assert sefin.pedidos == []
+
+
+@pytest.mark.parametrize("comecado", [True, False])
+async def test_interrompido_no_meio_avisa_que_a_nota_pode_existir(
+    comando, andamento, monkeypatch, comecado: bool
+) -> None:
+    def interromper(*_args: object) -> None:
+        if comecado:
+            andamento.arquivo = relatorios.PASTA / "andamento.json"
+            andamento.gravar()
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(roteiro, "_transmitir", interromper)
+    _, etapas = await comando("S", "ENVIAR")
+    assert ("pode ter sido emitida" in etapas["Roteiro"]["detalhe"]) is comecado

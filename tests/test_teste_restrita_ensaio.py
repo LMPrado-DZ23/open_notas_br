@@ -5,6 +5,7 @@ from __future__ import annotations
 import _socket
 import builtins
 import json
+import os
 import re
 import socket
 import subprocess
@@ -60,8 +61,23 @@ BASE = Respostas(
 )
 
 
+CONFIGURACAO = roteiro.configuracao_do_motor
+
+
+def confiar_na_icp_de_teste(monkeypatch) -> None:
+    """O roteiro ignora as variáveis do computador, e a raiz sintética da suíte vem por uma delas."""
+    monkeypatch.setattr(
+        roteiro,
+        "configuracao_do_motor",
+        lambda: CONFIGURACAO().model_copy(
+            update={"certificado_raizes_sinteticas_pem": PADRAO.raiz_pem}
+        ),
+    )
+
+
 @pytest.fixture(autouse=True)
 def _pasta_local(tmp_path, monkeypatch):
+    confiar_na_icp_de_teste(monkeypatch)
     monkeypatch.setattr(relatorio, "PASTA", tmp_path / "local")
     (tmp_path / "local").mkdir()
 
@@ -173,6 +189,10 @@ def test_ensaio_inteiro_em_cada_regime_sem_vazar_dado(
     chaves = {substituta.findtext(".//{*}chSubstda"), evento.findtext(".//{*}chNFSe")}
     assert len(chaves) == 2
     visto = capsys.readouterr()
+    # Quem lê só a linha do resultado também fica sabendo o que o ensaio não confere.
+    ressalva = "APROVADO (falta o que só o envio confere: revogação e cadastro)"
+    assert ressalva in visto.out
+    assert ressalva in (pasta / "relatorio.md").read_text(encoding="utf-8")
     publico = "".join(
         [
             (pasta / "relatorio.md").read_text(encoding="utf-8"),
@@ -241,9 +261,13 @@ def test_a_configuracao_do_motor_ignora_ambiente_e_env(monkeypatch, tmp_path) ->
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("NFSE_ADAPTER", "sefin")
     monkeypatch.setenv("ENVIRONMENT", "production")
-    conf = configuracao()
+    conf = CONFIGURACAO()
     assert conf.nfse_adapter == "mock"
     assert not conf.is_production
+    # A suíte a define no ambiente: aceita, um certificado de raiz inventada passaria no ensaio.
+    assert os.environ["CERTIFICADO_RAIZES_SINTETICAS_PEM"]
+    assert conf.certificado_raizes_sinteticas_pem == ""
+    assert os.environ["NFSE_ADAPTER"] == "sefin"
 
 
 # ------------------------------------------------------------------------------------------- produção impossível
@@ -605,11 +629,35 @@ def test_erro_inesperado_nao_leva_o_texto_para_o_relatorio(pfx, monkeypatch, cap
         "11144477735",
         "DPS350950221122233300018100001000000000000001",
         "3518701221122233300018100000000000012701000011A0B17",
+        "11 222 333 0001 81",
+        "11.222.333 / 0001-81",
+        "111 444 777 35",
+        "12 ABC 345 01DE 35",
+        "12abc34501de35",
+        "3518 7012 2112 2233 3000 1810 0000 0000 0012 7010 0001",
+        "3518 7012 212A BC34 501D E350 0000 0000 0012 7010 0001",
+        "nfs3518701221122233300018100000000000012701000011a0b17",
     ],
 )
 def test_identificador_desconhecido_tambem_e_ocultado(texto: str) -> None:
     mascarado = relatorio.Relatorio("x", "y").mascarar(f"a nota {texto} parou")
     assert mascarado == f"a nota {relatorio.OCULTO} parou"
+
+
+@pytest.mark.parametrize(
+    ("texto", "restou"),
+    [
+        ("cpf11144477735 recusado", "[oculto] recusado"),
+        ("José da Conceição & Cia", "[oculto]"),
+        ("JOSE  DA CONCEICAO CIA, ok", "[oculto], ok"),
+        ("jose da conceição\n& cia.", "[oculto]."),
+        ("Josefa da Conceição & Cia", "Josefa da Conceição & Cia"),
+    ],
+)
+def test_mascara_pega_letra_colada_e_nome_escrito_de_outro_jeito(texto: str, restou: str) -> None:
+    registro = relatorio.Relatorio("x", "y")
+    registro.esconder("José da Conceição & Cia", "&")
+    assert registro.mascarar(texto) == restou
 
 
 def test_mascara_poupa_data_codigo_e_palavra_parecida() -> None:

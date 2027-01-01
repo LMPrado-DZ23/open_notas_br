@@ -38,31 +38,40 @@ _PROXIES = frozenset({"http_proxy", "https_proxy", "all_proxy", "no_proxy"})
 
 
 @contextmanager
-def configurado(url_do_banco: str) -> Iterator[Settings]:
-    """Só os valores daqui valem: nem `.env` nem variável do ambiente chegam ao motor. Tudo volta ao sair."""
+def sem_ambiente() -> Iterator[None]:
+    """Nenhuma variável do computador configura o motor. Tudo volta ao sair."""
     antes = dict(os.environ)
-    arquivo = Settings.model_config.get("env_file")
     for nome in antes:
         if nome.lower() in Settings.model_fields or nome.lower() in _PROXIES:
             del os.environ[nome]
-    os.environ.update(
-        ENVIRONMENT="development",
-        NFSE_ADAPTER="sefin",
-        DATABASE_URL=url_do_banco,
-        # Nova a cada execução e só na memória: o certificado selado com ela não abre depois.
-        MASTER_ENCRYPTION_KEY=base64.b64encode(secrets.token_bytes(32)).decode(),
-    )
-    Settings.model_config["env_file"] = None
-    get_settings.cache_clear()
     try:
-        conf = get_settings()
-        conferir(conf)
-        yield conf
+        yield
     finally:
         os.environ.clear()
         os.environ.update(antes)
-        Settings.model_config["env_file"] = arquivo
+
+
+@contextmanager
+def configurado(url_do_banco: str) -> Iterator[Settings]:
+    """Só os valores daqui valem: nem `.env` nem variável do ambiente chegam ao motor. Tudo volta ao sair."""
+    arquivo = Settings.model_config.get("env_file")
+    with sem_ambiente():
+        os.environ.update(
+            ENVIRONMENT="development",
+            NFSE_ADAPTER="sefin",
+            DATABASE_URL=url_do_banco,
+            # Nova a cada execução e só na memória: o certificado selado com ela não abre depois.
+            MASTER_ENCRYPTION_KEY=base64.b64encode(secrets.token_bytes(32)).decode(),
+        )
+        Settings.model_config["env_file"] = None
         get_settings.cache_clear()
+        try:
+            conf = get_settings()
+            conferir(conf)
+            yield conf
+        finally:
+            Settings.model_config["env_file"] = arquivo
+            get_settings.cache_clear()
 
 
 def conferir(conf: Settings) -> None:
@@ -108,7 +117,7 @@ async def rotas() -> AsyncIterator[httpx.AsyncClient]:
 
 
 def pfx_em_memoria(certificado: CertificadoA1) -> tuple[bytes, str]:
-    """O mesmo certificado num PKCS#12 de senha sorteada, para o cofre do motor. Nunca vai a disco."""
+    """O mesmo certificado num PKCS#12 de senha sorteada, para o cofre do motor selar no banco do teste."""
     folha, cadeia, _ = certificado.para_conferencia()
     chave = load_pem_private_key(certificado._key_pem, password=None)
     senha = secrets.token_urlsafe(32)

@@ -685,7 +685,7 @@ Cofre de certificados A1 e assinatura XMLDSig.
 
 - Tabelas que usa: `certificado_usos`, `tenant_certificates`
 - Chamado pelas rotas de: [app/api/v1/certificados.py](../app/api/v1/certificados.py), [app/api/v1/contingencia.py](../app/api/v1/contingencia.py), [app/api/v1/emissoes.py](../app/api/v1/emissoes.py), [app/api/v1/emissoes_substituicao.py](../app/api/v1/emissoes_substituicao.py), [app/api/v1/integracoes.py](../app/api/v1/integracoes.py), [app/api/v1/nfce.py](../app/api/v1/nfce.py), [app/api/v1/nfce_substituicao.py](../app/api/v1/nfce_substituicao.py), [app/api/v1/nfe.py](../app/api/v1/nfe.py), [app/api/v1/nfe_dfe.py](../app/api/v1/nfe_dfe.py), [app/api/v1/nfe_emissao.py](../app/api/v1/nfe_emissao.py), [app/api/v1/nfe_eventos.py](../app/api/v1/nfe_eventos.py), [app/api/v1/nfe_eventos_rtc.py](../app/api/v1/nfe_eventos_rtc.py), [app/api/v1/nfe_inutilizacao.py](../app/api/v1/nfe_inutilizacao.py), [app/api/v1/nfe_manifestacao.py](../app/api/v1/nfe_manifestacao.py), [app/api/v1/nfse_lotes_rps.py](../app/api/v1/nfse_lotes_rps.py), [app/api/v1/nfse_municipal.py](../app/api/v1/nfse_municipal.py), [app/api/v1/transportes.py](../app/api/v1/transportes.py), [app/api/v1/transportes_mdfe_nao_encerrados.py](../app/api/v1/transportes_mdfe_nao_encerrados.py), [app/api/v1/transportes_status.py](../app/api/v1/transportes_status.py), [app/api/v1/transportes_transmissao.py](../app/api/v1/transportes_transmissao.py), [app/api/v2/bpe.py](../app/api/v2/bpe.py), [app/api/v2/dce.py](../app/api/v2/dce.py), [app/api/v2/documentos.py](../app/api/v2/documentos.py), [app/api/v2/nf3e.py](../app/api/v2/nf3e.py), [app/api/v2/nfse.py](../app/api/v2/nfse.py), [app/api/v2/operacoes.py](../app/api/v2/operacoes.py), [app/api/v2/preflight.py](../app/api/v2/preflight.py), [app/api/v2/recebidos.py](../app/api/v2/recebidos.py), [app/api/v2/recebidos_eventos.py](../app/api/v2/recebidos_eventos.py), [app/api/v2/transportes.py](../app/api/v2/transportes.py), [app/api/v2/vinculacao_nfe.py](../app/api/v2/vinculacao_nfe.py)
-- Arquivos de teste que o importam: 149
+- Arquivos de teste que o importam: 150
 
 - [__init__.py](../app/certificates/__init__.py) — Cofre de certificados A1 e assinatura XMLDSig.
 - [cofre.py](../app/certificates/cofre.py) — Cofre do certificado digital A1 (.pfx/.p12).
@@ -1363,7 +1363,7 @@ NFS-e: padrão nacional (DPS) e municipal ABRASF 2.04: emissão, consulta, event
 
 - Tabelas que usa: `credenciais_municipais`, `documentos_v2`, `fiscal_documents`, `invoice_events`, `invoices`, `municipios_nfse`, `nfse_lotes_municipais`, `procuracoes`, `tenant_fiscal_configs`, `tenants`
 - Chamado pelas rotas de: [app/api/v1/credenciais.py](../app/api/v1/credenciais.py), [app/api/v1/emissoes.py](../app/api/v1/emissoes.py), [app/api/v1/emissoes_substituicao.py](../app/api/v1/emissoes_substituicao.py), [app/api/v1/integracoes.py](../app/api/v1/integracoes.py), [app/api/v1/lotes.py](../app/api/v1/lotes.py), [app/api/v1/nfse_lotes_rps.py](../app/api/v1/nfse_lotes_rps.py), [app/api/v1/nfse_municipal.py](../app/api/v1/nfse_municipal.py), [app/api/v1/observabilidade.py](../app/api/v1/observabilidade.py), [app/api/v1/transportes_status.py](../app/api/v1/transportes_status.py), [app/api/v2/documentos.py](../app/api/v2/documentos.py), [app/api/v2/nfse.py](../app/api/v2/nfse.py), [app/api/v2/nfse_municipal.py](../app/api/v2/nfse_municipal.py), [app/api/v2/nfse_municipal_lotes.py](../app/api/v2/nfse_municipal_lotes.py), [app/api/v2/pendentes.py](../app/api/v2/pendentes.py), [app/api/v2/preflight.py](../app/api/v2/preflight.py), [app/api/v2/vendas.py](../app/api/v2/vendas.py)
-- Arquivos de teste que o importam: 126
+- Arquivos de teste que o importam: 127
 
 - [__init__.py](../app/nfse/__init__.py) — NFS-e: padrão nacional (DPS) e municipal ABRASF 2.04: emissão, consulta, eventos e substituição.
 - [adapter.py](../app/nfse/adapter.py) — Adapter da SEFIN Nacional (emissão, consulta, eventos) e do ADN (distribuição).
@@ -1822,12 +1822,14 @@ Catálogo de regras.
 - [__init__.py](../scripts/teste_restrita/__init__.py) — Roteiro guiado da NFS-e nacional 1.02 para a pessoa dona: ensaio com o certificado dela, sem enviar nada.
 - [__main__.py](../scripts/teste_restrita/__main__.py) — Entrada do roteiro: `python -m scripts.teste_restrita` ensaia com o certificado da pessoa, sem enviar nada.
 - [banco_local.py](../scripts/teste_restrita/banco_local.py) — O banco do próprio roteiro: um PostgreSQL em contêiner, só no endereço local, ligado e apagado por ele.
-- [certificado.py](../scripts/teste_restrita/certificado.py) — O certificado da pessoa dona: do repositório do Windows ou de um arquivo .pfx, sempre só em memória.
+- [certificado.py](../scripts/teste_restrita/certificado.py) — O certificado da pessoa dona: do repositório do Windows ou de um arquivo .pfx, lido para a memória.
 - [conversa.py](../scripts/teste_restrita/conversa.py) — Perguntas na tela do roteiro de teste: repete até a resposta servir e nunca mostra a senha.
 - [dados.py](../scripts/teste_restrita/dados.py) — As respostas da pessoa e o pedido de NFS-e que sai delas, no mesmo contrato do `/v2/nfse-nacional`.
 - [ensaio.py](../scripts/teste_restrita/ensaio.py) — Ensaio: o caminho inteiro da NFS-e 1.02 com o certificado de verdade, sem enviar nada a ninguém.
 - [envio.py](../scripts/teste_restrita/envio.py) — Envio à Produção Restrita: emitir, consultar, baixar XML e PDF, substituir e cancelar, pela API `/v2` do motor.
 - [motor_local.py](../scripts/teste_restrita/motor_local.py) — O motor dentro do próprio roteiro: configuração fixa em homologação, tabelas criadas e as rotas sem abrir porta.
-- [rede_fechada.py](../scripts/teste_restrita/rede_fechada.py) — Rede fechada de verdade: enquanto dura o ensaio, o processo não cria socket, não resolve nome nem abre programa.
+- [partida.py](../scripts/teste_restrita/partida.py) — Primeiro passo do comando da pessoa: só a biblioteca padrão, para reconhecer uma instalação incompleta.
+- [rede_fechada.py](../scripts/teste_restrita/rede_fechada.py) — Rede fechada: enquanto dura o ensaio, o Python deste processo não cria socket, não resolve nome nem abre programa.
 - [relatorio.py](../scripts/teste_restrita/relatorio.py) — Relatório do roteiro em Markdown e JSON, sem dado que identifique a empresa, o cliente ou a nota.
 - [repositorio_windows.py](../scripts/teste_restrita/repositorio_windows.py) — Leitura do repositório de certificados do usuário do Windows, só para este roteiro.
+- [trava.py](../scripts/teste_restrita/trava.py) — Uma execução do envio por vez neste computador.

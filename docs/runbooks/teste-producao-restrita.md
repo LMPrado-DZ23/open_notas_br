@@ -13,7 +13,8 @@ scripts\teste-restrita.cmd
 ```
 
 O computador precisa do `uv` (o roteiro avisa se faltar; instala com `winget install astral-sh.uv`). Na primeira vez, o
-`uv` baixa as bibliotecas do projeto pela internet, antes de o ensaio começar. O ensaio não usa Docker nem banco.
+`uv` baixa as bibliotecas do projeto pela internet, antes de o ensaio começar. Se a internet cair, ele tenta três vezes e
+explica; rodar de novo retoma o download. O ensaio não usa Docker nem banco.
 
 ## Enviar à Produção Restrita
 
@@ -35,8 +36,15 @@ primeira recusa ele para e mostra o código do sistema nacional.
   emitir a nota de novo. Se a resposta não veio, pede para esperar 10 minutos.
 - **O Docker dos outros fica intacto:** o roteiro marca o que cria e só liga, altera ou apaga o que tem a marca dele. Se
   achar outro contêiner ou volume com o mesmo nome, ele para.
+- **Uma janela por vez.** Com o envio aberto em uma, a segunda para antes de perguntar qualquer coisa.
 - **Não apague** a pasta `teste-restrita-local` nem o contêiner `teste-restrita-notasbr` com um teste pela metade: sem
-  eles o roteiro não sabe se a nota existe.
+  eles o roteiro não sabe continuar. Se faltar um dos dois, ele para antes de enviar.
+
+### Recomeçar do zero
+
+Só se a pasta ou o banco do teste se perdeu e não volta. A nota anterior fica no ambiente de teste do governo, sem valor
+fiscal, e o próximo teste emite outra. No Docker Desktop, apague o contêiner `teste-restrita-notasbr` e, em *Volumes*, o
+volume de mesmo nome. Depois apague o arquivo `teste-restrita-local\andamento.json`, se ainda existir, e rode o comando.
 
 ## Tenha em mãos
 
@@ -61,6 +69,8 @@ quem concorda, como o seu próprio CPF. Nos outros casos, o cliente pode ficar e
 - **Arquivo `.pfx`:** a senha é digitada sem aparecer na tela e não é guardada.
 - **No envio**, ele entra no banco do teste cifrado com uma chave que só existe na memória, e é apagado no fim, também
   quando algo falha. Se o computador desligar no meio, a chave se perde, e a próxima execução apaga o que restou.
+- **A cada conexão do envio**, a chave privada passa por um arquivo temporário, porque o Python só a carrega de um arquivo.
+  Ela vai cifrada com uma senha sorteada que só existe na memória, e o arquivo é apagado em seguida.
 - Faltando 30 dias ou menos para vencer, o roteiro avisa. Vencido, ele para.
 
 ## O que fica no computador
@@ -68,7 +78,8 @@ quem concorda, como o seu próprio CPF. Nos outros casos, o cliente pode ficar e
 A pasta `teste-restrita-local`, que o git ignora, guarda as respostas e, em cada execução, os XMLs, o PDF e o relatório.
 
 - `relatorio.md` e `relatorio.json` podem ser mostrados: não têm CNPJ, CPF, nome, chave, senha nem XML.
-- **O resto tem dados da empresa e do cliente:** não publique nem mande a estranhos. Apague a pasta quando quiser.
+- **O resto tem dados da empresa e do cliente:** não publique nem mande a estranhos. Apague a pasta
+  quando quiser, **desde que não haja um envio pela metade** (enquanto há, existe nela o arquivo `andamento.json`).
 
 ## O que só o envio prova
 

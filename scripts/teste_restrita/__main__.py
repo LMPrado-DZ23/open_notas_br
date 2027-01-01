@@ -39,6 +39,7 @@ from scripts.teste_restrita.envio import (
 )
 from scripts.teste_restrita.rede_fechada import RedeFechada, rede_fechada, sem_producao
 from scripts.teste_restrita.relatorio import Relatorio
+from scripts.teste_restrita.trava import execucao_unica
 
 PALAVRA = "ENVIAR"
 PRECISA_TER = """Antes de começar, tenha em mãos:
@@ -51,8 +52,9 @@ PRECISA_TER = """Antes de começar, tenha em mãos:
 
 
 def configuracao_do_motor() -> Settings:
-    """Sem ler `.env`: ambiente de desenvolvimento, autorizador de mentira e nenhum host real."""
-    return Settings(_env_file=None, environment="development", nfse_adapter="mock")
+    """Sem `.env` nem variável do computador: ambiente de desenvolvimento, autorizador de mentira, nenhum host real."""
+    with motor_local.sem_ambiente():
+        return Settings(_env_file=None, environment="development", nfse_adapter="mock")
 
 
 def explicar(erro: Exception) -> tuple[str, str]:
@@ -123,10 +125,20 @@ def ensaio(relatorio: Relatorio, pasta: Path) -> None:
         _esconder_respostas(relatorio, respostas)
         dizer(f"\nEnsaio: {_resumo(respostas)}. Nada será enviado.\n")
         ensaiar(respostas, certificado, conf, relatorio, pasta)
-    relatorio.anotar("Rede fechada", "PASSOU", detalhe="nenhuma conexão foi tentada")
+    relatorio.anotar(
+        "Rede fechada",
+        "PASSOU",
+        detalhe="o programa não tentou abrir conexão, procurar endereço nem abrir outro programa",
+    )
 
 
 def envio(relatorio: Relatorio, pasta: Path) -> None:
+    # Antes de ler o andamento: com duas janelas, a segunda emitiria outro par de notas por cima da primeira.
+    with execucao_unica():
+        _enviar(relatorio, pasta)
+
+
+def _enviar(relatorio: Relatorio, pasta: Path) -> None:
     banco = BancoLocal()
     banco.conferir()
     conf = configuracao_do_motor()
@@ -223,16 +235,21 @@ def main(argumentos: list[str] | None = None) -> int:
         dizer("ENSAIO DA NFS-e NACIONAL 1.02: usa o seu certificado e NÃO envia nada a ninguém.\n")
     dizer(PRECISA_TER + "\n")
     modo = "envio à Produção Restrita" if enviar else "ensaio, sem envio"
-    relatorio = Relatorio(modo, relatorios.versao_do_motor())
+    ressalva = "" if enviar else " (falta o que só o envio confere: revogação e cadastro)"
+    relatorio = Relatorio(modo, relatorios.versao_do_motor(), ressalva)
     pasta = relatorios.nova_pasta("envio" if enviar else "ensaio")
     # A biblioteca de assinatura registra o XML em nível de depuração: o roteiro não escreve log nenhum.
     logging.disable(logging.CRITICAL)
     try:
         (envio if enviar else ensaio)(relatorio, pasta)
     except (KeyboardInterrupt, EOFError):
-        relatorio.anotar(
-            "Roteiro", "FALHOU", codigo="CANCELADO", detalhe="interrompido pela pessoa"
-        )
+        detalhe = "interrompido pela pessoa"
+        if enviar and (relatorios.PASTA / "andamento.json").exists():
+            detalhe += (
+                ". A nota de teste pode ter sido emitida: rode o mesmo comando, que pergunta ao sistema e continua sem "
+                "repetir"
+            )
+        relatorio.anotar("Roteiro", "FALHOU", codigo="CANCELADO", detalhe=detalhe)
     except Exception as erro:
         codigo, explicacao = explicar(erro)
         relatorio.anotar("Parou aqui", "FALHOU", codigo=codigo, detalhe=explicacao)
@@ -246,7 +263,7 @@ def main(argumentos: list[str] | None = None) -> int:
     dizer(
         "Os XMLs, o PDF e as respostas da mesma pasta têm dados da empresa: não publique nem mande a estranhos."
     )
-    return 0 if relatorio.resultado == "APROVADO" else 1
+    return 1 if relatorio.reprovado else 0
 
 
 if __name__ == "__main__":

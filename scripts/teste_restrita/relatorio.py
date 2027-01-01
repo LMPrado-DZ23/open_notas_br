@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -15,10 +16,21 @@ RAIZ = Path(__file__).resolve().parents[2]
 #: XML, PDF, respostas e relatórios ficam só aqui; a pasta está no `.gitignore`.
 PASTA = RAIZ / "teste-restrita-local"
 OCULTO = "[oculto]"
-#: CPF, CNPJ (também o alfanumérico), chave, `Id` de DPS e de evento, com ou sem pontuação.
+#: CPF, CNPJ (também o alfanumérico), chave, `Id` de DPS e de evento: com pontuação, espaço ou letras coladas.
 _IDENTIFICADORES = re.compile(
-    r"\b(?:DPS|NFS|PRE)?[0-9A-Z]{2}[0-9A-Z./-]{8,}[0-9]{2}\b|\b[0-9]{3}\.?[0-9]{3}\.?[0-9]{3}-?[0-9]{2}\b"
+    r"""
+    \b\d{4}\s(?:[0-9A-Z]{4}\s){9,}[0-9A-Z]{2,4}\b                                  # chave em grupos de quatro
+    | \b[0-9A-Z]{2}[0-9A-Z./-]{8,}[0-9]{2}\b                                      # sem espaço no meio
+    | (?<!\d)\d(?:[\s./-]{0,3}\d){10,}                                        # 11 dígitos ou mais, separados ou não
+    | \b[0-9A-Z]{2}\s[0-9A-Z]{3}\s[0-9A-Z]{3}\s?[/\s]\s?[0-9A-Z]{4}[\s-]\d{2}\b  # CNPJ alfanumérico com espaços
+    """,
+    re.VERBOSE | re.IGNORECASE,
 )
+
+
+def _sem_acento(texto: str) -> str:
+    """Um caractere para cada caractere: as posições valem no texto original."""
+    return "".join(unicodedata.normalize("NFD", letra)[0] for letra in texto)
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +47,8 @@ class Etapa:
 class Relatorio:
     modo: str
     versao_do_motor: str
+    #: O que um "APROVADO" deste modo não cobre, dito na mesma linha.
+    ressalva: str = ""
     segredos: set[str] = field(default_factory=set, repr=False)
     etapas: list[Etapa] = field(default_factory=list)
 
@@ -44,9 +58,17 @@ class Relatorio:
 
     def mascarar(self, texto: str) -> str:
         for segredo in sorted(self.segredos, key=len, reverse=True):
-            # Entre não alfanuméricos: a inscrição "12" não pode apagar o "12" de "1200".
-            padrao = rf"(?<![^\W_]){re.escape(segredo)}(?![^\W_])"
-            texto = re.sub(padrao, OCULTO, texto, flags=re.IGNORECASE)
+            # O mesmo nome com outro acento, caixa, espaço ou pontuação. As bordas ficam: a inscrição "12" não pode apagar
+            # o "12" de "1200".
+            partes = [
+                re.escape(parte) for parte in re.split(r"[\W_]+", _sem_acento(segredo)) if parte
+            ]
+            if not partes:
+                continue
+            padrao = rf"(?<![^\W_]){r'[\W_]*'.join(partes)}(?![^\W_])"
+            # A busca é na cópia sem acento, do mesmo tamanho; de trás para a frente, as posições continuam valendo.
+            for achado in reversed(list(re.finditer(padrao, _sem_acento(texto), re.IGNORECASE))):
+                texto = texto[: achado.start()] + OCULTO + texto[achado.end() :]
         return _IDENTIFICADORES.sub(OCULTO, texto)
 
     def anotar(
@@ -60,8 +82,12 @@ class Relatorio:
         return etapa
 
     @property
+    def reprovado(self) -> bool:
+        return any(etapa.resultado == "FALHOU" for etapa in self.etapas)
+
+    @property
     def resultado(self) -> str:
-        return "REPROVADO" if any(e.resultado == "FALHOU" for e in self.etapas) else "APROVADO"
+        return "REPROVADO" if self.reprovado else f"APROVADO{self.ressalva}"
 
     def gravar(self, pasta: Path) -> Path:
         dados = {

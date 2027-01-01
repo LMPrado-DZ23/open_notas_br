@@ -1,4 +1,4 @@
-"""O certificado da pessoa dona: do repositório do Windows ou de um arquivo .pfx, sempre só em memória."""
+"""O certificado da pessoa dona: do repositório do Windows ou de um arquivo .pfx, lido para a memória."""
 
 from __future__ import annotations
 

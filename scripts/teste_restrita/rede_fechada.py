@@ -1,7 +1,11 @@
-"""Rede fechada de verdade: enquanto dura o ensaio, o processo não cria socket, não resolve nome nem abre programa.
+"""Rede fechada: enquanto dura o ensaio, o Python deste processo não cria socket, não resolve nome nem abre programa.
 
 A trava é um gancho de auditoria do Python (`sys.addaudithook`), que o interpretador consulta dentro da própria criação
-do socket: vale para qualquer biblioteca e não há como contornar trocando a função de conexão.
+do socket: vale para toda biblioteca que usa o `socket` do Python, e trocar a função de conexão não a contorna.
+
+Não cobre o que não passa por esses eventos: biblioteca nativa chamada por `ctypes`, o HTTP próprio da libxml2, arquivo em
+pasta de rede (UNC) nem envio por conexão aberta antes do bloco. O ensaio não usa nenhum deles; contra código hostil, a
+trava não protege.
 """
 
 from __future__ import annotations
