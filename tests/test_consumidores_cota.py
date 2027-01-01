@@ -28,6 +28,8 @@ from app.core.ratelimit import ArmazenamentoRedis
 from app.core.redis import obter_redis
 from app.db.models.auditoria import AuditoriaEvento
 from httpx import ASGITransport, AsyncClient
+from redis.asyncio import Redis
+from redis.asyncio.client import Pipeline
 from sqlalchemy import select
 
 from tests.consumidor_comum import (
@@ -465,25 +467,43 @@ class TestCotaDeEmissaoPorConsumidor:
         assert await _contagem(f"{PREFIXO_REDIS}rl:emissao:{tenant}") == 1
 
 
-@pytest.fixture
-async def redis_dedicado(monkeypatch):
-    """Banco lógico só deste teste: o inventário enxerga apenas as chaves que ele mesmo provocou."""
-    from app.core import redis as modulo
+#: Comandos que só leem: a chave deles pode ser de outro.
+SO_LEEM = frozenset({"GET", "MGET", "EXISTS", "TTL", "PTTL", "SCAN", "PING"})
 
-    base = Settings().redis_url.rsplit("/", 1)[0]
-    conf = Settings(environment="test", nfse_adapter="mock", redis_url=f"{base}/7")
-    monkeypatch.setattr(modulo, "get_settings", lambda: conf)
-    monkeypatch.setattr(modulo, "_redis", None)
-    monkeypatch.setattr(modulo, "_loop", None)
-    await modulo.obter_redis().flushdb()
-    yield modulo.obter_redis()
-    await modulo.obter_redis().flushdb()
-    await modulo.fechar_redis()
+
+@pytest.fixture
+async def chaves_gravadas(monkeypatch):
+    """As chaves que este teste gravou e que existem agora; ao fim, só elas são apagadas.
+
+    Cada argumento de texto dos comandos de gravação é candidato, e vale o que existir como chave no Redis: o inventário não
+    lê nem apaga o que é de outro processo no mesmo servidor.
+    """
+    candidatas: set[str] = set()
+
+    def anotar(classe: type) -> None:
+        original = classe.execute_command
+
+        def executar(self, *args, **opcoes):
+            if str(args[0]).upper() not in SO_LEEM:
+                candidatas.update(a for a in args[1:] if isinstance(a, str))
+            return original(self, *args, **opcoes)
+
+        monkeypatch.setattr(classe, "execute_command", executar)
+
+    anotar(Redis)
+    anotar(Pipeline)
+
+    async def existentes() -> list[str]:
+        return [chave for chave in sorted(candidatas) if await obter_redis().exists(chave)]
+
+    yield existentes
+    for chave in await existentes():
+        await obter_redis().delete(chave)
 
 
 class TestInventarioDoCache:
     async def test_toda_chave_ligada_a_consumidor_ou_tenant_leva_o_identificador(
-        self, redis_dedicado, app_limitado
+        self, chaves_gravadas, app_limitado
     ) -> None:
         a = await criar_consumidor(app_limitado, f"inv-a-{uuid.uuid4().hex[:6]}")
         b = await criar_consumidor(app_limitado, f"inv-b-{uuid.uuid4().hex[:6]}")
@@ -499,7 +519,7 @@ class TestInventarioDoCache:
         await app_limitado.get("/v1/me", headers={"X-API-Key": "nb_falsa_0000000000"})
         await app_limitado.get("/version")
 
-        chaves = sorted([chave async for chave in redis_dedicado.scan_iter(match="*")])
+        chaves = await chaves_gravadas()
         identificadores = {a["id"], b["id"], tenant_a["id"], tenant_b["id"]}
         sem_dono = [
             chave

@@ -9,12 +9,17 @@
 
 O `vTotDFe` dos outros documentos não tem aviso do total: desde a NT 2027.001 v1.00 (p. 3 e regra 365) ele só soma IBS e CBS a partir da incidência.
 
+E `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: a NFS-e nacional de ME/EPP ou de não optante cuja DPS saiu com 0,00 por esfera
+porque o pedido não trouxe os tributos aproximados (Lei 12.741/2012). Este olha também o pedido gravado, porque um 0,00
+informado pelo cliente não é falta de dado.
+
 O aviso sai do XML gravado, então a emissão, a consulta e a repetição da mesma chave respondem igual.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -36,6 +41,12 @@ CODIGO_TOTAL = "TOTAL_COM_CBS_IBS_DE_TESTE"
 CODIGO_CBS_ZERO = "CBS_ZERO_SEM_REGRA"
 CODIGO_SEM_GTRIBSN = "SIMPLES_SEM_GTRIBSN"
 CODIGO_REGRA_ADIADA = "SIMPLES_REGRA_ADIADA"
+CODIGO_SEM_TRIBUTOS = "TRIBUTOS_APROXIMADOS_NAO_INFORMADOS"
+#: `totTrib/pTotTrib` da DPS com as três esferas em zero.
+_RE_TRIBUTOS_ZERADOS = re.compile(
+    r"<pTotTrib>\s*"
+    + r"\s*".join(rf"<pTotTrib{ente}>0(?:\.0+)?</pTotTrib{ente}>" for ente in ("Fed", "Est", "Mun"))
+)
 #: Cabeçalho com o código, nas rotas que devolvem só o XML (o corpo é o documento assinado).
 CABECALHO = "X-Aviso"
 #: O cabeçalho no OpenAPI das rotas que o emitem (`responses[200]["headers"]`).
@@ -137,7 +148,8 @@ class ComAvisos(BaseModel):
             "cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do "
             "Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, "
             "BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o "
-            "documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a "
+            "documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu "
+            "com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a "
             "autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. "
             "`OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra "
             "tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
@@ -295,6 +307,34 @@ def avisos_do_xml(xml: str | None) -> list[AvisoOut]:
     ]
 
 
+def aviso_sem_tributos(xml: str | None, pedido: Mapping[str, Any] | None) -> list[AvisoOut]:
+    """O aviso da DPS que saiu com 0,00 por falta do dado; `pedido` é o `payload` da fatura.
+
+    Não há como omitir: `totTrib` é obrigatório e é uma escolha sem ramo vazio no XSD (1.01 e 1.02), e o Anexo I v1.02
+    veda o `indTotTrib` à ME/EPP (E0712) e ao não optante (E0713).
+    """
+    if xml is None or _RE_TRIBUTOS_ZERADOS.search(xml) is None:
+        return []
+    documento = ((pedido or {}).get("dps") or {}).get("documento") or {}
+    informado = ((documento.get("valores") or {}).get("trib") or {}).get("totTrib") or {}
+    if informado.get("pTotTrib"):
+        return []
+    return [
+        AvisoOut(
+            codigo=CODIGO_SEM_TRIBUTOS,
+            mensagem=(
+                "a NFS-e saiu com os tributos aproximados em 0,00 (federal, estadual e municipal) porque o pedido não os "
+                "informou e o leiaute não permite omitir: a nota diz ao consumidor que a carga é zero. Informe, no /v2, "
+                "documento.valores.trib.totTrib (vTotTrib, pTotTrib ou, na ME/EPP, pTotTribSN_ppm); no /v1, a ME/EPP grava "
+                "p_tot_trib_sn na configuração fiscal"
+            ),
+            fonte=(
+                "Lei 12.741/2012, art. 1º; XSD da DPS, totTrib obrigatório; Anexo I v1.02 da NFS-e, E0712 e E0713"
+            ),
+        )
+    ]
+
+
 def cabecalho_do_xml(xml: str | None) -> dict[str, str]:
     """`X-Aviso` com os códigos, para a resposta que é o próprio XML; vazio sem aviso."""
     avisos = avisos_do_xml(xml)
@@ -307,9 +347,11 @@ __all__ = [
     "CODIGO_CBS_ZERO",
     "CODIGO_REGRA_ADIADA",
     "CODIGO_SEM_GTRIBSN",
+    "CODIGO_SEM_TRIBUTOS",
     "CODIGO_TOTAL",
     "AvisoOut",
     "ComAvisos",
+    "aviso_sem_tributos",
     "avisos_do_xml",
     "cabecalho_do_xml",
     "ressalva_do_vnftot",

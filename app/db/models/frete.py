@@ -50,3 +50,18 @@ class FreteCredencial(Base, MixinId, MixinTimestamps):
     )
     #: Última renovação bem-sucedida, para diagnóstico.
     renovado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FreteAutorizacao(Base):
+    """O pedido de autorização em aberto da empresa: um só, o último. O retorno do provedor o consome.
+
+    Guarda só hashes: do `state` entregue e da chave que o pediu.
+    """
+
+    __tablename__ = "frete_autorizacoes"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), primary_key=True
+    )
+    estado_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    chave_hash: Mapped[str] = mapped_column(String(64), nullable=False)

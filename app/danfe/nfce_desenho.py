@@ -39,6 +39,7 @@ from app.danfe.comum import (
     desenhar_qr,
     em_contingencia_offline,
     epec_registrado,
+    frase_dos_tributos,
     protocolo_com_data,
     qr_para_imagem,
 )
@@ -345,9 +346,7 @@ def _desenhar(bobina: _Bobina, dados: DadosCupom) -> None:
     for mensagem in (dados.informacoes_fisco, *dados.alertas):
         bobina.texto(mensagem)
     if dados.valor_tributos:
-        bobina.texto(
-            f"Tributos Totais Incidentes (Lei Federal 12.741/2012): R$ {dados.valor_tributos}"
-        )
+        bobina.texto(frase_dos_tributos(dados.valor_tributos))
     bobina.texto(dados.informacoes_adicionais)
 
 

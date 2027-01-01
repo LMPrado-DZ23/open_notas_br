@@ -322,6 +322,17 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # O passo acima é pulado quando um teste falha, e o JUnit (tempo de cada teste, falha e log) se perdia. O nome fica
+      # fora de `parte-*`, que o job final baixa, e leva a tentativa: a nova não apaga a prova da anterior.
+      - name: Guardar o JUnit da parte que falhou
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-falha-${{ matrix.parte }}-${{ github.run_attempt }}
+          path: junit-parte-${{ matrix.parte }}.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
   testes-e-lint:
     name: Testes e lint
     needs: [checagens, testes]

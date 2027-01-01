@@ -145,6 +145,21 @@ testes.append(
     )
 )
 
+# EmpresaSemAutorizador
+testes.append(
+    caso(
+        [('opennotas_circuito_empresas_paradas{circuito="sefaz:GO:producao:55:status"}', "1x15")],
+        "11m",
+        "EmpresaSemAutorizador",
+        [
+            {
+                "severity": "warning",
+                "extra": {"componente": "sefin", "circuito": "sefaz:GO:producao:55:status"},
+            }
+        ],
+    )
+)
+
 # EmissaoSemNenhumaAutorizada
 testes.append(
     caso(

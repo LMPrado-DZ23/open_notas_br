@@ -59,6 +59,7 @@ from app.nfe.transporte import TransporteSOAP
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.competencia import CAMPO, ErroCompetencia, conferir_mes, data_da_nota, mes
 from app.nfse.schemas import EmissaoIn
+from app.tributario.aviso_total_dfe import AvisoOut, aviso_sem_tributos
 
 router = APIRouter(tags=["vendas"])
 
@@ -82,6 +83,12 @@ class DocumentoDaVendaOut(BaseModel):
     invoice_id: str | None = Field(
         default=None,
         description="só na NFS-e: o id das rotas `/v1/emissoes/{invoice_id}` (PDF, substituição, cancelamento)",
+    )
+    avisos: list[AvisoOut] = Field(
+        default_factory=list,
+        description=(
+            "não impedem a emissão. Na NFS-e, `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`, como em `/v1/emissoes`"
+        ),
     )
 
 
@@ -251,6 +258,7 @@ async def _documento(db: AsyncSession, tenant: Tenant, venda: Venda) -> Document
     if venda.modelo is None:
         return None
     invoice_id: str | None = None
+    avisos: list[AvisoOut] = []
     if venda.modelo == "nfse":
         invoice = (
             await db.scalars(
@@ -264,6 +272,7 @@ async def _documento(db: AsyncSession, tenant: Tenant, venda: Venda) -> Document
         estado: str = invoice.status.value
         referencia = invoice.idempotency_key
         invoice_id = str(invoice.id)
+        avisos = aviso_sem_tributos(fiscal.xml_autorizado if fiscal else None, invoice.payload)
     else:
         registro = (
             await db.scalars(
@@ -285,6 +294,7 @@ async def _documento(db: AsyncSession, tenant: Tenant, venda: Venda) -> Document
         numero=int(fiscal.numero) if fiscal and fiscal.numero else None,
         serie=int(fiscal.serie) if fiscal and fiscal.serie else None,
         invoice_id=invoice_id,
+        avisos=avisos,
     )
 
 
