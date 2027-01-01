@@ -44,6 +44,7 @@ from app.core.xml_seguro import ler_xml_externo
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import EmThread, gerar_pdf
+from app.danfe.marca_dagua import SituacaoImpressa
 from app.danfe.nfce_desenho import DESCRICAO_DA_LARGURA, LarguraDaBobina
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.danfse.service import ErroDanfse, gerar_do_xml
@@ -90,23 +91,24 @@ async def _montar[T](funcao: Callable[[], T]) -> T:
     return await _montagens().rodar(copy_context().run, funcao)
 
 
-async def _pdf(
+#: A prévia não é um documento que se possa buscar de novo.
+SEM_CACHE = {"Cache-Control": "no-store"}
+
+
+async def _desenhar(
     db: AsyncSession, funcao: Callable[..., bytes], /, *args: Any, **kwargs: Any
-) -> Response:
-    """O PDF pelas mesmas vagas dos impressos, sem cache: a prévia não é um documento que se possa buscar de novo.
+) -> bytes:
+    """O PDF pelas mesmas vagas dos impressos.
 
     A sessão é encerrada antes: o desenho não segura transação, trava nem conexão.
     """
     await db.close()
     try:
-        pdf = await gerar_pdf(funcao, *args, **kwargs)
+        return await gerar_pdf(funcao, *args, **kwargs)
     except (ErroRepresentacao, ErroDanfse) as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
         ) from exc
-    return Response(
-        content=pdf, media_type="application/pdf", headers={"Cache-Control": "no-store"}
-    )
 
 
 # ---------------------------------------------------------------------------- NFS-e nacional
@@ -189,15 +191,16 @@ async def previa_nfse(
         db, tenant.id, informado, cnpj=_cnpj_do_emitente(dps), grupo=grupo
     )
     xml = nfse_da_dps(dps, chave, versao, emitente_do_papel=emitente).decode()
-    logo = await logo_do_emitente(db, tenant.id, xml)
-    return await _pdf(
+    pdf = await _desenhar(
         db,
         gerar_do_xml,
         xml,
+        situacao=SituacaoImpressa.VIGENTE,
         simulacao=True,
         previa=True,
-        logo=logo,
+        logo=await logo_do_emitente(db, tenant.id, xml),
     )
+    return Response(content=pdf, media_type="application/pdf", headers=SEM_CACHE)
 
 
 # ---------------------------------------------------------------------------- CT-e e MDF-e
@@ -238,17 +241,18 @@ def _rota_de_transporte(doc: transportes._Doc) -> None:
         impresso = await _montar(lambda: para_impresso(assinar()))
         registrar_representacoes()
         tipo, formato = doc.representacao
-        logo = await logo_do_emitente(db, tenant.id, impresso)
-        return await _pdf(
+        pdf = await _desenhar(
             db,
             gerar_representacao,
             tipo,
             xml_do_impresso(doc.codigo, impresso),
             formato=formato,
+            situacao=SituacaoImpressa.VIGENTE,
             simulacao=True,
             previa=True,
-            logo=logo,
+            logo=await logo_do_emitente(db, tenant.id, impresso),
         )
+        return Response(content=pdf, media_type="application/pdf", headers=SEM_CACHE)
 
 
 for _doc in transportes.DOCUMENTOS:
@@ -325,18 +329,19 @@ async def previa_nfe(
 
     impresso = await _montar(_documento)
     registrar_representacoes()
-    logo = await logo_do_emitente(db, tenant.id, impresso)
-    return await _pdf(
+    pdf = await _desenhar(
         db,
         gerar_representacao,
         "nfce" if codigo == "65" else "nfe",
         xml_do_impresso(codigo, impresso),
         formato=representacao,
+        situacao=SituacaoImpressa.VIGENTE,
         simulacao=True,
         previa=True,
         largura_mm=int(largura or 80),
-        logo=logo,
+        logo=await logo_do_emitente(db, tenant.id, impresso),
     )
+    return Response(content=pdf, media_type="application/pdf", headers=SEM_CACHE)
 
 
 __all__ = ["router"]
