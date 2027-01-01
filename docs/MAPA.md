@@ -926,7 +926,7 @@ Representações impressas de documentos fiscais.
 
 - Tabelas que usa: `documentos_recebidos`, `documentos_v2`, `fiscal_documents`, `invoice_events`, `invoices`, `nfe_eventos`
 - Chamado pelas rotas de: [app/api/v1/bpe.py](../app/api/v1/bpe.py), [app/api/v1/bpe_variantes.py](../app/api/v1/bpe_variantes.py), [app/api/v1/contingencia.py](../app/api/v1/contingencia.py), [app/api/v1/dce.py](../app/api/v1/dce.py), [app/api/v1/emissoes.py](../app/api/v1/emissoes.py), [app/api/v1/logos.py](../app/api/v1/logos.py), [app/api/v1/nf3e.py](../app/api/v1/nf3e.py), [app/api/v1/nfe_danfe.py](../app/api/v1/nfe_danfe.py), [app/api/v1/representacoes.py](../app/api/v1/representacoes.py), [app/api/v2/bpe.py](../app/api/v2/bpe.py), [app/api/v2/dce.py](../app/api/v2/dce.py), [app/api/v2/nf3e.py](../app/api/v2/nf3e.py), [app/api/v2/nfse.py](../app/api/v2/nfse.py), [app/api/v2/previa.py](../app/api/v2/previa.py), [app/api/v2/recebidos.py](../app/api/v2/recebidos.py), [app/api/v2/representacao.py](../app/api/v2/representacao.py), [app/api/v2/transportes.py](../app/api/v2/transportes.py)
-- Arquivos de teste que o importam: 93
+- Arquivos de teste que o importam: 94
 
 - [__init__.py](../app/danfe/__init__.py) — Representações impressas de documentos fiscais.
 - [a4.py](../app/danfe/a4.py) — Dados do DANFE A4, lidos do XML autorizado da NF-e. O desenho está em `app.danfe.a4_desenho`.
