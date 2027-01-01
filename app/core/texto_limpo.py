@@ -53,6 +53,8 @@ def campo_invalido(valor: Any, raiz: str) -> str | None:
 
     Percorre com pilha, não com recursão; mais de `PROFUNDIDADE_MAXIMA` níveis é `ProfundidadeExcedida`. Nome de campo inválido é dito pelo objeto que o contém.
     """
+    if _limpo(valor):
+        return None
     pilha: list[tuple[Any, Elo, int]] = [(valor, (None, raiz), 0)]
     while pilha:
         atual, elo, nivel = pilha.pop()
@@ -69,6 +71,28 @@ def campo_invalido(valor: Any, raiz: str) -> str | None:
         elif isinstance(atual, list):
             pilha.extend((atual[i], (elo, i), nivel + 1) for i in range(len(atual) - 1, -1, -1))
     return None
+
+
+def _limpo(valor: Any) -> bool:
+    """Nenhum texto inválido e profundidade dentro do limite. É o caso de quase todo corpo, e um de 990 itens tem dezenas de
+    milhares de campos: todos os textos são conferidos de uma vez, e o caminho só é montado para o que tem erro."""
+    textos: list[str] = []
+    nivel: list[Any] = [[valor]]
+    for _ in range(PROFUNDIDADE_MAXIMA + 1):
+        seguinte: list[Any] = []
+        for atual in nivel:
+            if isinstance(atual, dict):
+                textos.extend(atual)
+                atual = atual.values()
+            for filho in atual:
+                if isinstance(filho, str):
+                    textos.append(filho)
+                elif isinstance(filho, dict | list):
+                    seguinte.append(filho)
+        if not seguinte:
+            return not texto_invalido("".join(textos))
+        nivel = seguinte
+    return False
 
 
 def _escrito(elo: Elo) -> str:

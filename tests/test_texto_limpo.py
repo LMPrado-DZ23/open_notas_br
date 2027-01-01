@@ -163,6 +163,16 @@ class TestConferencia:
         with pytest.raises(ProfundidadeExcedida):
             campo_invalido({"a": fundo}, "corpo")
 
+    @pytest.mark.parametrize("folha", ["ok", 1, None, {}, []])
+    def test_profundidade_maxima_do_corpo_limpo(self, folha: Any) -> None:
+        niveis = PROFUNDIDADE_MAXIMA - isinstance(folha, dict | list)
+        fundo: Any = folha
+        for _ in range(niveis):
+            fundo = [fundo, {"lado": "ok"}] if fundo is not folha else [fundo]
+        assert campo_invalido(fundo, "corpo") is None
+        with pytest.raises(ProfundidadeExcedida):
+            campo_invalido([fundo], "corpo")
+
 
 class TestInventario:
     async def test_toda_rota_recusa_antes_de_credencial_e_de_banco(
