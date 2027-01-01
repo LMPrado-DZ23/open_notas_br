@@ -64,7 +64,7 @@ class TributosDaVendaOut(BaseModel):
     summary="Tributos da venda inteira, prontos para o pedido /v2 da NF-e e da NFC-e",
     responses={
         422: {
-            "description": "PEDIDO_INVALIDO: formato, desconto maior que a venda frete sem mercadoria, item sem valor ou total que não cabe no leiaute (com `motivo`)"
+            "description": "PEDIDO_INVALIDO: formato, desconto maior que a venda, frete sem mercadoria, item sem valor ou total que não cabe no leiaute (com `motivo`)"
         }
     },
 )

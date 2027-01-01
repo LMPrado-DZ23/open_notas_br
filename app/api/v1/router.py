@@ -69,6 +69,7 @@ from app.api.v1 import (
     transportes_tomador,
     transportes_transmissao,
     tributario,
+    tributario_devolucao,
     tributario_venda,
     vinculos,
 )
@@ -119,6 +120,7 @@ router.include_router(nfe_eventos.router)
 router.include_router(nfe_inutilizacao.router)
 router.include_router(tributario.router)
 router.include_router(tributario_venda.router)
+router.include_router(tributario_devolucao.router)
 router.include_router(nfe_recibo.router)
 router.include_router(nfe_emissao.router)
 router.include_router(auditoria.router)

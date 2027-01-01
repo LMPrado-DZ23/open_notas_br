@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import date
 from decimal import Decimal
 from typing import Any, Final, cast
 
@@ -1126,19 +1127,27 @@ def _conferir(c: _Conta, item_v2: Mapping[str, Any]) -> dict[str, object] | None
     if c.item.ICMSUFDest is None and regras_cfop.falta_icms_uf_dest(ctx, det):
         for campo in ("metodo", "pICMSUFDest_ppm", "pFCPUFDest_ppm"):
             c.falta(f"ICMSUFDest.{campo}")
-    for detalhes in erros.itens.values():
-        for detalhe in detalhes:
-            recebido = detalhe.get("recebido")
-            if c.aberto and recebido is None:
-                continue
-            tag = str(detalhe.get("tag") or detalhe.get("campo")).replace("/", ".")
-            c.recusa(
-                f"ICMS.{tag}" if tag in {"CST", "CSOSN"} else tag.removeprefix(f"itens[{c.n}]."),
-                str(detalhe.get("regra") or "formato do pedido /v2"),
-                esperado=detalhe.get("esperado"),
-                recebido=recebido,
-            )
+    for recusa in recusas_do_item(erros, c.n):
+        if not (c.aberto and recusa.recebido is None):
+            c.recusas.append(recusa)
     return det
+
+
+def recusas_do_item(erros: _Coletor, n: int) -> list[RecusaDaVendaOut]:
+    """O que a `/v2` recusaria no item, com o caminho do campo no pedido."""
+    recusas = []
+    for detalhe in (d for detalhes in erros.itens.values() for d in detalhes):
+        tag = str(detalhe.get("tag") or detalhe.get("campo")).replace("/", ".")
+        campo = f"ICMS.{tag}" if tag in {"CST", "CSOSN"} else tag.removeprefix(f"itens[{n}].")
+        recusas.append(
+            RecusaDaVendaOut(
+                campo=f"itens[{n}].{campo}",
+                regra=str(detalhe.get("regra") or "formato do pedido /v2"),
+                esperado=detalhe.get("esperado"),
+                recebido=detalhe.get("recebido"),
+            )
+        )
+    return recusas
 
 
 def _avisos_do_item(c: _Conta) -> None:
@@ -1201,7 +1210,7 @@ def _com_unidade(arvore: Mapping[str, object]) -> dict[str, Any]:
     return saida
 
 
-def _situacao(pendente: bool, recusado: bool) -> Situacao:
+def situacao_de(pendente: bool, recusado: bool) -> Situacao:
     return "recusado" if recusado else "pendente" if pendente else "calculado"
 
 
@@ -1260,7 +1269,7 @@ def calcular(venda: TributosDaVendaIn) -> VendaCalculada:
     abertos = [c for c, _, _ in contas if c.aberto]
     pronto = None if abertos else _fechar(venda, contas)
     return VendaCalculada(
-        situacao=_situacao(bool(abertos), any(c.recusas for c in abertos)),
+        situacao=situacao_de(bool(abertos), any(c.recusas for c in abertos)),
         crt=cab.crt,
         v2=pronto[0] if pronto else None,
         valor_das_mercadorias_cents=mercadorias,
@@ -1271,7 +1280,7 @@ def calcular(venda: TributosDaVendaIn) -> VendaCalculada:
         itens=tuple(
             ItemCalculado(
                 item=c.n,
-                situacao=_situacao(c.aberto, bool(c.recusas)),
+                situacao=situacao_de(c.aberto, bool(c.recusas)),
                 v2=None if c.aberto else item_v2,
                 memoria=tuple(c.linhas),
                 pendencias=tuple(c.pendencias),
@@ -1288,17 +1297,35 @@ def _fechar(
     venda: TributosDaVendaIn,
     contas: Sequence[tuple[_Conta, dict[str, Any], dict[str, object] | None]],
 ) -> tuple[ProntoParaV2Out, AcrescimosOut, int, str | None]:
-    """Soma a nota pelo mesmo `app.nfe.totais` da emissão."""
-    dets = [det for _, _, det in contas if det is not None]
-    devidos = incidencia.ha_incidencia(venda.data_emissao) and any(
-        "IBSCBS" in c.grupos for c, _, _ in contas
+    itens = [(item_v2, det) for _, item_v2, det in contas if det is not None]
+    total, acrescimos, a_pagar = somar(itens, venda.data_emissao)
+    return (
+        ProntoParaV2Out(
+            emitente=_emitente(contas),
+            itens=[item_v2 for item_v2, _ in itens],
+            total=total,
+            calculo=CalculoIn(id=_identificador(venda), motor=MOTOR, arredondamento=ARREDONDAMENTO),
+        ),
+        acrescimos,
+        a_pagar,
+        _sem_cobranca(venda),
     )
+
+
+def somar(
+    itens: Sequence[tuple[dict[str, Any], dict[str, object]]], data_emissao: date
+) -> tuple[dict[str, Any], AcrescimosOut, int]:
+    """O `total` do pedido, o que os tributos somam ao preço e o valor da nota, pelo mesmo `app.nfe.totais` da emissão.
+
+    `itens`: o item do pedido e a árvore dele. Os dois recebem o `vItem` quando o IBS e a CBS são devidos."""
+    dets = [det for _, det in itens]
+    devidos = incidencia.ha_incidencia(data_emissao) and any("IBSCBS" in item for item, _ in itens)
     if devidos:
-        for (_, item_v2, _), det in zip(contas, dets, strict=True):
+        for item_v2, det in itens:
             v_item = totais.valor_item(det, com_ibs_cbs=True)
             det["vItem"] = v_item
             item_v2["vItem_cents"] = int(v_item.scaleb(2))
-    grupo = totais.calcular(dets, issqn={"dCompet": venda.data_emissao.isoformat()}).grupo
+    grupo = totais.calcular(dets, issqn={"dCompet": data_emissao.isoformat()}).grupo
     icms_tot = cast("Mapping[str, object]", grupo["ICMSTot"])
     resto = {tag: valor for tag, valor in grupo.items() if tag != "ICMSTot"}
     total = {**_com_unidade(icms_tot), **_com_unidade(resto)}
@@ -1319,17 +1346,7 @@ def _fechar(
         ),
     }
     cents = {campo: int(cast("Decimal", valor or ZERO).scaleb(2)) for campo, valor in somam.items()}
-    return (
-        ProntoParaV2Out(
-            emitente=_emitente(contas),
-            itens=[item_v2 for _, item_v2, _ in contas],
-            total=total,
-            calculo=CalculoIn(id=_identificador(venda), motor=MOTOR, arredondamento=ARREDONDAMENTO),
-        ),
-        AcrescimosOut(**cents, soma_cents=sum(cents.values())),
-        a_pagar,
-        _sem_cobranca(venda),
-    )
+    return total, AcrescimosOut(**cents, soma_cents=sum(cents.values())), a_pagar
 
 
 def _emitente(contas: Sequence[tuple[_Conta, object, object]]) -> dict[str, str]:
@@ -1344,4 +1361,13 @@ def _soma(arvore: object, *caminhos: tuple[str, str]) -> Decimal:
     return sum((v for v in valores if isinstance(v, Decimal)), ZERO)
 
 
-__all__ = ["ARREDONDAMENTO", "MOTOR", "VendaCalculada", "calcular", "ratear"]
+__all__ = [
+    "ARREDONDAMENTO",
+    "MOTOR",
+    "VendaCalculada",
+    "calcular",
+    "ratear",
+    "recusas_do_item",
+    "situacao_de",
+    "somar",
+]
