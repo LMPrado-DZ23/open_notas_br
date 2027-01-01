@@ -56,7 +56,8 @@ def gerar_do_xml(
     except XmlInvalido as exc:
         raise ErroDanfse("o XML autorizado guardado é ilegível: não há DANFSe a gerar") from exc
     if previa:
-        dados = replace(dados, qr_code_url=URL_QR_PREVIA)
+        # Não é nota de ambiente algum: o campo sai com o traço da NT 008 para campo sem informação.
+        dados = replace(dados, qr_code_url=URL_QR_PREVIA, tipo_ambiente="")
     with (
         com_momento_do_xml(xml),
         com_situacao(situacao),

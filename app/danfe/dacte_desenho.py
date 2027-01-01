@@ -482,8 +482,10 @@ class _Dacte:
         protocolo = protocolo_com_data(d.protocolo, d.data_autorizacao)
         self._rotulado(x + 70, topo + 48.5, 130, 7.5, "Protocolo de Autorização de Uso", protocolo)
         # Tipos, globalizado e CFOP.
-        self._rotulado(x, topo + 30, 35, 9, "TIPO DO CT-e", d.tipo_cte, corpo=6.5)
-        self._rotulado(x + 35, topo + 30, 35, 9, "TIPO DO SERVIÇO", d.tipo_servico, corpo=6.5)
+        # Sem o indicador (CT-e OS e Simplificado) os tipos vão até o CFOP, como na figura 6.1: nada fica sem quadro.
+        tipos = 9 if self.modelo.globalizado else 17
+        self._rotulado(x, topo + 30, 35, tipos, "TIPO DO CT-e", d.tipo_cte, corpo=6.5)
+        self._rotulado(x + 35, topo + 30, 35, tipos, "TIPO DO SERVIÇO", d.tipo_servico, corpo=6.5)
         if self.modelo.globalizado:
             marca = self.modelo.globalizado
             self._rotulado(x, topo + 39, 70, 8, "INDICADOR DO CT-E GLOBALIZADO", marca)
