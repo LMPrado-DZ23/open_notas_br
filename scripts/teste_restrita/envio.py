@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import secrets
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from pathlib import Path
@@ -17,8 +17,10 @@ from typing import Any
 
 import httpx
 from app.core.xml_seguro import ler_xml_externo
+from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant, TenantCertificate
 from app.nfse.constants import SERIE_API_MAX
+from app.nfse.dps import extrair_id, id_dps
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -38,6 +40,11 @@ from scripts.teste_restrita.relatorio import Relatorio
 DOCUMENTOS = "/v2/nfse-nacional/documentos"
 INCERTOS = frozenset({"processando", "situacao_incerta"})
 SEM_NOTA = frozenset({"rejeitado", "erro_envio"})
+#: Só valem na retomada, e só quando a operação gravada é a deste roteiro (`_encerrada_pelo_roteiro`).
+ENCERRADA = {
+    "emissao": "este roteiro já a tinha substituído",
+    "substituicao": "este roteiro já a tinha cancelado",
+}
 #: Séries altas, sorteadas uma vez: o banco do teste começa do número 1 e não pode repetir uma DPS já enviada (E0014).
 _PRIMEIRA_SERIE = 40_000
 
@@ -151,6 +158,22 @@ async def apagar_certificados(sessoes: async_sessionmaker[AsyncSession]) -> None
         await sessao.commit()
 
 
+def dps_assinada(sessoes: async_sessionmaker[AsyncSession]) -> Callable[[str], Awaitable[str]]:
+    """O `Id` da DPS que o motor assinou para a referência: a prova de qual nota é a esperada."""
+    from app.api.v2.nfse import MODELO, chave_da_fatura
+
+    async def identificador(referencia: str) -> str:
+        async with sessoes() as sessao:
+            xml = await sessao.scalar(
+                select(FiscalDocument.xml_assinado)
+                .join(Invoice, Invoice.id == FiscalDocument.invoice_id)
+                .where(Invoice.idempotency_key == chave_da_fatura(MODELO, referencia))
+            )
+        return extrair_id((xml or "").encode()) or ""
+
+    return identificador
+
+
 # ------------------------------------------------------------------------------------------- etapas
 
 
@@ -205,6 +228,7 @@ class Envio:
     relatorio: Relatorio
     pasta: Path
     consultar: Callable[[str], bytes]
+    dps_assinada: Callable[[str], Awaitable[str]]
 
     async def executar(self) -> None:
         api = _Api(self.cliente, self.chave_de_api)
@@ -216,11 +240,10 @@ class Envio:
             "",
             {"ambiente": AMBIENTE.value, **self._pedido(andamento.emissao, DESCRICAO)},
         )
-        self._anotar_nota("Emissão", nota, await self._baixar(api, andamento.emissao, "nota"))
+        self._anotar_nota("Emissão", nota, await self._baixar(api, nota, andamento.emissao, "nota"))
 
         xml = self.consultar(str(nota["chave"]))
-        if self._chave(xml) != nota["chave"]:
-            raise Parada("a consulta devolveu outra nota", codigo="CONSULTA")
+        await self._conferir_identidade(xml, nota, andamento.emissao)
         exigir_homologacao(xml)
         self.relatorio.anotar(
             "Consulta",
@@ -244,15 +267,17 @@ class Envio:
                 **self._pedido(andamento.substituicao, DESCRICAO_SUBSTITUTA),
             },
         )
-        if (substituta.get("substituicao") or {}).get("situacao") == "a_confirmar":
-            substituta = await api.pedir(f"/{andamento.substituicao}/reconsultar") or substituta
         original = await api.ler(f"/{andamento.emissao}")
+        if original is not None and original["estado"] != "cancelado":
+            # A SEFIN cancela a antiga ao aceitar a substituta; a prova disso se busca pela substituta.
+            await api.pedir(f"/{andamento.substituicao}/reconsultar")
+            original = await api.ler(f"/{andamento.emissao}")
         if original is None or original["estado"] != "cancelado":
             raise self._incerto("a substituta existe, mas a SEFIN não confirmou o fim da primeira")
         self._anotar_nota(
             "Substituição",
             substituta,
-            await self._baixar(api, andamento.substituicao, "nota-substituta"),
+            await self._baixar(api, substituta, andamento.substituicao, "nota-substituta"),
             extra="; a primeira nota ficou cancelada",
         )
         await self._cancelar(api)
@@ -286,9 +311,57 @@ class Envio:
             raise Parada(
                 f"{nome} recusada: {motivo}. Nenhuma nota foi gerada nesta etapa", codigo=codigo
             )
-        return nota | {"ja_existia": ja_existia}
+        if nota["estado"] == "autorizado":
+            retomada = "continuou de uma execução anterior" if ja_existia else ""
+        elif ja_existia and await self._encerrada_pelo_roteiro(api, etapa, nota["estado"]):
+            retomada = f"continuou de uma execução anterior: {ENCERRADA[etapa]}"
+        else:
+            raise Parada(
+                f"{nome}: a nota está em um estado que o roteiro não esperava ({nota['estado']}). "
+                "Nada mais será enviado; peça ajuda com este relatório",
+                codigo="ESTADO",
+            )
+        return nota | {"retomada": retomada}
 
-    async def _baixar(self, api: _Api, referencia: str, nome: str) -> bytes:
+    async def _encerrada_pelo_roteiro(self, api: _Api, etapa: str, estado: str) -> bool:
+        """A nota saiu de `autorizado` por uma operação que este andamento gravou, e não por outra pessoa ou sistema."""
+        andamento = self.andamento
+        if etapa == "emissao":
+            substituta = await api.ler(f"/{andamento.substituicao}")
+            return (
+                estado == "cancelado"
+                and substituta is not None
+                and substituta["estado"] not in SEM_NOTA
+            )
+        eventos: Any = await api.ler(f"/{andamento.substituicao}/eventos")
+        do_evento = {"cancelado": "registrado", "cancelamento_pendente": "situacao_incerta"}
+        return any(
+            evento["idempotencia"] == andamento.cancelamento
+            and evento["estado"] == do_evento.get(estado)
+            for evento in eventos or []
+        )
+
+    async def _conferir_identidade(self, xml: bytes, nota: dict[str, Any], referencia: str) -> None:
+        """A nota recebida é a da chave informada e nasceu da DPS que o motor assinou para esta etapa."""
+        andamento = self.andamento
+        assinada = await self.dps_assinada(referencia)
+        # Cidade, CNPJ e série deste teste; os 15 dígitos finais são o número da DPS.
+        deste_teste = id_dps(
+            andamento.as_respostas().municipio, andamento.cnpj, andamento.serie, 0
+        )[:-15]
+        recebida = ler_xml_externo(xml).find(".//{*}infDPS")
+        if (
+            self._chave(xml) != nota["chave"]
+            or not assinada.startswith(deste_teste)
+            or recebida is None
+            or recebida.get("Id") != assinada
+        ):
+            raise Parada(
+                "a nota recebida não é a que o roteiro emitiu. Nada mais será enviado; peça ajuda com este relatório",
+                codigo="NOTA_TROCADA",
+            )
+
+    async def _baixar(self, api: _Api, nota: dict[str, Any], referencia: str, nome: str) -> bytes:
         xml = await api.arquivo(f"/{referencia}/xml")
         (self.pasta / f"{nome}.xml").write_bytes(xml)
         (self.pasta / f"{nome}.pdf").write_bytes(await api.arquivo(f"/{referencia}/pdf"))
@@ -297,10 +370,11 @@ class Envio:
         enviada = ler_xml_externo(xml).find(".//{*}DPS")
         if enviada is None or enviada.get("versao") != LEIAUTE.value:
             raise Parada(f"a DPS enviada não está no leiaute {LEIAUTE.value}", codigo="LEIAUTE")
+        await self._conferir_identidade(xml, nota, referencia)
         return xml
 
     def _anotar_nota(self, nome: str, nota: dict[str, Any], xml: bytes, *, extra: str = "") -> None:
-        retomada = "; continuou de uma execução anterior" if nota["ja_existia"] else ""
+        retomada = f"; {nota['retomada']}" if nota["retomada"] else ""
         self.relatorio.anotar(
             nome,
             "PASSOU",
@@ -368,4 +442,4 @@ def _recusa(rejeicao: dict[str, Any] | None) -> tuple[str, str]:
     return str(dados.get("cStat") or "RECUSA"), str(dados.get("xMotivo") or "sem motivo informado")
 
 
-__all__ = ["Andamento", "Envio", "apagar_certificados", "preparar"]
+__all__ = ["Andamento", "Envio", "apagar_certificados", "dps_assinada", "preparar"]

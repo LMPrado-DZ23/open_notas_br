@@ -23,6 +23,7 @@ from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import TenantCertificate, TenantFiscalConfig
 from app.db.session import dispose_engine, obter_sessionmaker
 from app.nfse import adapter as modulo_adapter
+from app.nfse.dps import id_dps
 from app.nfse.leiaute import versao_do_xml
 from lxml import etree
 from scripts.teste_restrita import __main__ as roteiro
@@ -88,7 +89,8 @@ def rodar(cliente, sefin, tmp_path):
         try:
             chave = await envio.preparar(sessoes, relido, pfx, SENHA.decode())
             consultar = motor_local.consulta_na_sefin(certificado, _conf())
-            await Envio(cliente, chave, relido, relatorio, pasta, consultar).executar()
+            assinada = envio.dps_assinada(sessoes)
+            await Envio(cliente, chave, relido, relatorio, pasta, consultar, assinada).executar()
         finally:
             await envio.apagar_certificados(sessoes)
         relatorio.pasta = pasta  # type: ignore[attr-defined]
@@ -148,8 +150,11 @@ async def test_fluxo_inteiro_em_homologacao_no_102(rodar, sefin, andamento, regi
 async def test_rodar_de_novo_depois_do_fim_nao_envia_nada(rodar, sefin, andamento) -> None:
     await rodar(andamento)
     envios = len([1 for metodo, _ in sefin.pedidos if metodo == "POST"])
-    await rodar(andamento)
+    relatorio = await rodar(andamento)
     assert len([1 for metodo, _ in sefin.pedidos if metodo == "POST"]) == envios == 3
+    detalhes = {etapa.nome: etapa.detalhe for etapa in relatorio.etapas}
+    assert "este roteiro já a tinha substituído" in detalhes["Emissão"]
+    assert "este roteiro já a tinha cancelado" in detalhes["Substituição"]
     assert await _certificados() == 0
 
 
@@ -267,9 +272,17 @@ async def test_a_configuracao_gravada_e_sempre_homologacao(rodar, andamento) -> 
     assert 40_000 <= int(config.serie_dps) <= 49_999
 
 
+def _envio(andamento: Andamento, pasta, identificador: str = "") -> Envio:
+    async def assinada(_referencia: str) -> str:
+        return identificador
+
+    relatorio = Relatorio("envio", "")
+    return Envio(None, "", andamento, relatorio, pasta, lambda _chave: b"", assinada)
+
+
 NOTA = (
-    '<NFSe versao="{nota}"><infNFSe Id="NFS1"><cStat>100</cStat>'
-    '<DPS versao="{dps}"><infDPS><tpAmb>{ambiente}</tpAmb></infDPS></DPS></infNFSe></NFSe>'
+    '<NFSe versao="{nota}"><infNFSe Id="NFS{chave}"><cStat>100</cStat>'
+    '<DPS versao="{dps}"><infDPS Id="{id_dps}"><tpAmb>{ambiente}</tpAmb></infDPS></DPS></infNFSe></NFSe>'
 )
 
 
@@ -280,6 +293,8 @@ NOTA = (
         ({"ambiente": "1"}, "AMBIENTE"),
         ({"nota": "1.01"}, "LEIAUTE"),
         ({"dps": "1.01"}, "LEIAUTE"),
+        ({"chave": "2"}, "NOTA_TROCADA"),
+        ({"id_dps": "outra"}, "NOTA_TROCADA"),
     ],
 )
 async def test_nota_autorizada_em_producao_ou_noutro_leiaute_para(
@@ -287,26 +302,115 @@ async def test_nota_autorizada_em_producao_ou_noutro_leiaute_para(
 ) -> None:
     """Direto na conferência: o motor já recusa essas notas antes, e o roteiro não depende disso."""
 
-    async def arquivo(_caminho: str) -> bytes:
-        return NOTA.format(**{"nota": "1.02", "dps": "1.02", "ambiente": "2", **trocado}).encode()
+    esperado = id_dps(BASE.municipio, CNPJ, andamento.serie, 1)
+    campos = {"nota": "1.02", "dps": "1.02", "ambiente": "2", "chave": "1", "id_dps": esperado}
 
+    async def arquivo(_caminho: str) -> bytes:
+        return NOTA.format(**{**campos, **trocado}).encode()
+
+    conduzir = _envio(andamento, tmp_path, esperado)
     api = SimpleNamespace(arquivo=arquivo)
-    conduzir = Envio(None, "", andamento, Relatorio("envio", ""), tmp_path, lambda _chave: b"")
     if not codigo:
-        assert await conduzir._baixar(api, "r", "nota")
+        assert await conduzir._baixar(api, {"chave": "1"}, "r", "nota")
         return
     with pytest.raises(Parada) as parada:
-        await conduzir._baixar(api, "r", "nota")
+        await conduzir._baixar(api, {"chave": "1"}, "r", "nota")
     assert parada.value.codigo == codigo
 
 
 async def test_consulta_que_devolve_outra_nota_para(rodar, sefin, andamento, monkeypatch) -> None:
-    outra = NOTA.format(nota="1.02", dps="1.02", ambiente="2").encode()
+    outra = NOTA.format(nota="1.02", dps="1.02", ambiente="2", chave="1", id_dps="x").encode()
     monkeypatch.setattr(motor_local, "consulta_na_sefin", lambda *_a: lambda _chave: outra)
     with pytest.raises(Parada) as parada:
         await rodar(andamento)
-    assert parada.value.codigo == "CONSULTA"
+    assert parada.value.codigo == "NOTA_TROCADA"
     assert len(sefin.dps) == 1
+
+
+async def test_dps_assinada_de_outra_empresa_ou_serie_para(andamento, tmp_path) -> None:
+    """A DPS do banco também é conferida: cidade, CNPJ e série são os deste teste."""
+    alheia = id_dps(BASE.municipio, CNPJ, 1, 1)
+    xml = NOTA.format(nota="1.02", dps="1.02", ambiente="2", chave="1", id_dps=alheia).encode()
+    with pytest.raises(Parada) as parada:
+        await _envio(andamento, tmp_path, alheia)._conferir_identidade(xml, {"chave": "1"}, "r")
+    assert parada.value.codigo == "NOTA_TROCADA"
+
+
+@pytest.mark.parametrize(
+    ("etapa", "estado", "existia", "operacao", "aceita"),
+    [
+        ("emissao", "autorizado", False, None, True),
+        ("emissao", "autorizado", True, None, True),
+        ("emissao", "cancelado", False, None, False),
+        ("emissao", "cancelado", True, None, False),
+        ("emissao", "cancelado", True, "rejeitado", False),
+        ("emissao", "cancelado", True, "autorizado", True),
+        ("emissao", "cancelado", True, "cancelado", True),
+        ("emissao", "cancelamento_pendente", True, "autorizado", False),
+        ("substituicao", "cancelado", True, None, False),
+        ("substituicao", "cancelado", True, "situacao_incerta", False),
+        ("substituicao", "cancelado", True, "registrado", True),
+        ("substituicao", "cancelado", False, "registrado", False),
+        ("substituicao", "cancelamento_pendente", True, "situacao_incerta", True),
+        ("substituicao", "cancelamento_pendente", True, None, False),
+        ("emissao", "denegado", False, None, False),
+        ("substituicao", "estado_novo", True, "registrado", False),
+    ],
+)
+async def test_so_estado_previsto_segue_adiante(
+    andamento, tmp_path, etapa: str, estado: str, existia: bool, operacao: str | None, aceita: bool
+) -> None:
+    referencia = getattr(andamento, etapa)
+    nota = {"estado": estado, "chave": "1"}
+    respostas: dict[str, object] = {f"/{referencia}": nota if existia else None}
+    if etapa == "emissao":
+        respostas[f"/{andamento.substituicao}"] = operacao and {"estado": operacao}
+    else:
+        de_outro = {"idempotencia": "de-outro", "estado": "registrado"}
+        proprio = {"idempotencia": andamento.cancelamento, "estado": operacao}
+        respostas[f"/{referencia}/eventos"] = [de_outro, *([proprio] if operacao else [])]
+
+    async def ler(caminho: str) -> object:
+        return respostas[caminho]
+
+    async def pedir(*_args: object, **_campos: object) -> object:
+        assert not existia, "nota que já existe não pode ser pedida de novo"
+        return nota
+
+    conduzir = _envio(andamento, tmp_path)
+    chamada = conduzir._nota(
+        SimpleNamespace(ler=ler, pedir=pedir), "Nota", etapa, "", {"referencia": referencia}
+    )
+    if aceita:
+        assert (await chamada)["estado"] == estado
+        return
+    with pytest.raises(Parada) as parada:
+        await chamada
+    assert parada.value.codigo == "ESTADO"
+    assert getattr(andamento, etapa) == referencia
+
+
+async def test_fim_da_primeira_sem_prova_e_perguntado_pela_substituta(
+    rodar, andamento, monkeypatch
+) -> None:
+    """A SEFIN aceitou a substituta e a antiga ainda aparece ativa: a reconsulta da substituta traz a prova."""
+    ler, pedir, perguntadas = envio._Api.ler, envio._Api.pedir, []
+
+    async def ler_sem_prova(self: envio._Api, caminho: str) -> dict[str, object] | None:
+        nota = await ler(self, caminho)
+        if nota is not None and caminho == f"/{andamento.emissao}" and not perguntadas:
+            nota["estado"] = "autorizado"
+        return nota
+
+    async def anotar(self: envio._Api, caminho: str, *args: object, **campos: object) -> object:
+        if caminho.endswith("/reconsultar"):
+            perguntadas.append(caminho)
+        return await pedir(self, caminho, *args, **campos)
+
+    monkeypatch.setattr(envio._Api, "ler", ler_sem_prova)
+    monkeypatch.setattr(envio._Api, "pedir", anotar)
+    assert [e.nome for e in (await rodar(andamento)).etapas] == ETAPAS
+    assert perguntadas == [f"/{andamento.substituicao}/reconsultar"]
 
 
 @pytest.mark.parametrize(
@@ -347,26 +451,37 @@ def test_trava_de_producao_deixa_passar_a_homologacao_e_o_banco() -> None:
 
 
 class DockerFalso:
-    def __init__(self, *, existe: bool = False, recusa: str = "") -> None:
+    """Guarda o que existe e de quem é: `None` não existe, `True` tem o rótulo do roteiro, `False` é de outro."""
+
+    def __init__(
+        self, *, conteiner: bool | None = None, volume: bool | None = None, recusa: str = ""
+    ) -> None:
         self.comandos: list[tuple[str, ...]] = []
         self.entradas: list[str] = []
-        self.ambientes: list[dict[str, str]] = []
-        self._existe, self._recusa = existe, recusa
+        self.donos = {"container": conteiner, "volume": volume}
+        self._recusa = recusa
 
     def __call__(self, *argumentos: str, entrada: str = "", ambiente=None):
         self.comandos.append(argumentos)
         self.entradas.append(entrada)
-        self.ambientes.append(ambiente or {})
-        falhou = argumentos[0] == self._recusa or (
-            argumentos[:2] == ("container", "inspect") and not self._existe
-        )
-        saida = "127.0.0.1:54321\n" if argumentos[0] == "port" else ""
-        return subprocess.CompletedProcess(argumentos, int(falhou), saida, "")
+        saida, erro, falhou = "", "", argumentos[0] == self._recusa
+        if argumentos[1] == "inspect":
+            dono = self.donos[argumentos[0]]
+            erro = "daemon is busy" if falhou else f"Error: No such {argumentos[0]}: x"
+            falhou = falhou or dono is None
+            saida = f"{banco_local.VALOR_DO_ROTULO}\n" if dono else "\n"
+        elif argumentos[0] == "port":
+            saida = "127.0.0.1:54321\n"
+        return subprocess.CompletedProcess(argumentos, int(falhou), saida, erro)
+
+    @property
+    def mudancas(self) -> list[tuple[str, ...]]:
+        return [c for c in self.comandos if c[0] != "info" and c[1] != "inspect"]
 
 
 @pytest.mark.parametrize("existe", [True, False])
 def test_banco_local_so_no_endereco_local_e_sem_senha_no_comando(existe: bool) -> None:
-    docker = DockerFalso(existe=existe)
+    docker = DockerFalso(conteiner=existe or None, volume=existe or None)
     banco = banco_local.BancoLocal(docker, lambda _s: None)
     url = banco.ligar()
     assert url.endswith("@127.0.0.1:54321/postgres")
@@ -374,13 +489,57 @@ def test_banco_local_so_no_endereco_local_e_sem_senha_no_comando(existe: bool) -
     linha = " ".join(" ".join(comando) for comando in docker.comandos)
     assert senha not in linha and senha in "".join(docker.entradas)
     assert ("127.0.0.1::5432" in linha) is not existe
+    rotulo = ("--label", f"{banco_local.ROTULO}={banco_local.VALOR_DO_ROTULO}")
+    criados = [c for c in docker.comandos if c[0] == "run" or c[:2] == ("volume", "create")]
+    assert len(criados) == (0 if existe else 2)
+    assert all(" ".join(rotulo) in " ".join(comando) for comando in criados)
+
+    docker.donos = {"container": True, "volume": True}
     banco.desligar(apagar=False)
-    assert docker.comandos[-1] == ("stop", banco_local.NOME)
+    assert docker.mudancas[-1] == ("stop", banco_local.NOME)
     banco.desligar(apagar=True)
-    assert docker.comandos[-2:] == [
+    assert docker.mudancas[-2:] == [
         ("rm", "-f", banco_local.NOME),
         ("volume", "rm", banco_local.NOME),
     ]
+
+
+@pytest.mark.parametrize(
+    ("conteiner", "volume"), [(False, None), (False, True), (None, False), (True, False)]
+)
+@pytest.mark.parametrize("acao", ["conferir", "ligar", "parar", "apagar"])
+def test_conteiner_ou_volume_sem_o_rotulo_nao_e_tocado(
+    conteiner: bool | None, volume: bool | None, acao: str
+) -> None:
+    docker = DockerFalso(conteiner=conteiner, volume=volume)
+    banco = banco_local.BancoLocal(docker, lambda _s: None)
+    acoes = {
+        "conferir": banco.conferir,
+        "ligar": banco.ligar,
+        "parar": lambda: banco.desligar(apagar=False),
+        "apagar": lambda: banco.desligar(apagar=True),
+    }
+    with pytest.raises(Parada, match="não foi criado por este roteiro") as parada:
+        acoes[acao]()
+    assert parada.value.codigo == "DOCKER_ALHEIO"
+    assert docker.mudancas == []
+
+
+@pytest.mark.parametrize("tipo", ["container", "volume"])
+def test_docker_que_nao_responde_de_quem_e_nao_vale_como_inexistente(tipo: str) -> None:
+    """`volume create` num nome já usado responde sucesso: supor que não existe seria usar o dos outros."""
+    docker = DockerFalso(recusa=tipo)
+    with pytest.raises(Parada) as parada:
+        banco_local.BancoLocal(docker, lambda _s: None).ligar()
+    assert parada.value.codigo == "DOCKER"
+    banco_local.BancoLocal(docker).desligar(apagar=True)
+    assert docker.mudancas == []
+
+
+def test_desligar_sem_nada_criado_nao_faz_nada() -> None:
+    docker = DockerFalso()
+    banco_local.BancoLocal(docker).desligar(apagar=True)
+    assert docker.mudancas == []
 
 
 def test_sem_docker_explica_o_que_falta() -> None:
@@ -394,7 +553,7 @@ def test_sem_docker_explica_o_que_falta() -> None:
     with pytest.raises(Parada, match="recusou"):
         banco_local.BancoLocal(DockerFalso(recusa="run")).ligar()
     with pytest.raises(Parada, match="não ficou pronto"):
-        banco_local.BancoLocal(DockerFalso(existe=True, recusa="exec"), lambda _s: None).ligar()
+        banco_local.BancoLocal(DockerFalso(recusa="exec"), lambda _s: None).ligar()
 
 
 def test_o_docker_nao_recebe_os_segredos_do_processo(monkeypatch) -> None:

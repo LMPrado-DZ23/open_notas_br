@@ -33,6 +33,8 @@ primeira recusa ele para e mostra o código do sistema nacional.
 - **Produção não é opção:** o ambiente é fixo, e o roteiro confere o endereço, a configuração e cada XML.
 - **Caiu no meio?** Rode o mesmo comando com o mesmo certificado. Ele pergunta ao sistema o que já existe e continua, sem
   emitir a nota de novo. Se a resposta não veio, pede para esperar 10 minutos.
+- **O Docker dos outros fica intacto:** o roteiro marca o que cria e só liga, altera ou apaga o que tem a marca dele. Se
+  achar outro contêiner ou volume com o mesmo nome, ele para.
 - **Não apague** a pasta `teste-restrita-local` nem o contêiner `teste-restrita-notasbr` com um teste pela metade: sem
   eles o roteiro não sabe se a nota existe.
 

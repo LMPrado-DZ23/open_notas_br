@@ -30,7 +30,13 @@ from scripts.teste_restrita.banco_local import BancoLocal
 from scripts.teste_restrita.conversa import Parada, dizer, perguntar, sim_ou_nao
 from scripts.teste_restrita.dados import REGIMES, Respostas, coletar
 from scripts.teste_restrita.ensaio import ensaiar
-from scripts.teste_restrita.envio import Andamento, Envio, apagar_certificados, preparar
+from scripts.teste_restrita.envio import (
+    Andamento,
+    Envio,
+    apagar_certificados,
+    dps_assinada,
+    preparar,
+)
 from scripts.teste_restrita.rede_fechada import RedeFechada, rede_fechada, sem_producao
 from scripts.teste_restrita.relatorio import Relatorio
 
@@ -180,7 +186,9 @@ def _transmitir(
                     else f"a lista do emissor não respondeu ({conferido.motivo}); o teste continua",
                 )
                 consultar = motor_local.consulta_na_sefin(certificado, motor)
-                await Envio(cliente, chave, andamento, relatorio, pasta, consultar).executar()
+                await Envio(
+                    cliente, chave, andamento, relatorio, pasta, consultar, dps_assinada(sessoes)
+                ).executar()
             finally:
                 await apagar_certificados(sessoes)
 

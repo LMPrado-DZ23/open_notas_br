@@ -13,6 +13,9 @@ from scripts.teste_restrita.conversa import Parada
 NOME = "teste-restrita-notasbr"
 #: A mesma do `docker-compose.yml`.
 IMAGEM = "postgres:16-alpine"
+#: Marca do que o roteiro criou: sem ela, contêiner ou volume de mesmo nome é de outra pessoa ou programa.
+ROTULO = "br.notasbr.criado-por"
+VALOR_DO_ROTULO = "roteiro-teste-restrita"
 ESPERA_S = 90
 #: Segredos do processo que o Docker não precisa receber.
 _FORA_DO_DOCKER = ("MASTER_ENCRYPTION_KEY", "DATABASE_URL")
@@ -53,11 +56,43 @@ class BancoLocal:
                 "Abra o Docker Desktop, espere ele ficar pronto e rode de novo",
                 codigo="DOCKER",
             )
+        self._existentes()
+
+    def _existentes(self) -> tuple[bool, bool]:
+        """Se o contêiner e o volume existem. Os dois são conferidos antes de qualquer mudança em um deles."""
+        return self._do_roteiro("container", ".Config.Labels"), self._do_roteiro(
+            "volume", ".Labels"
+        )
+
+    def _do_roteiro(self, tipo: str, rotulos: str) -> bool:
+        achado = self._executar(
+            tipo, "inspect", "--format", f'{{{{index {rotulos} "{ROTULO}"}}}}', NOME
+        )
+        if achado.returncode != 0:
+            if "no such" in achado.stderr.lower():
+                return False
+            # Supor que não existe seria usar o dos outros: `volume create` num nome já usado responde sucesso.
+            raise Parada(
+                "o Docker não respondeu de quem é o banco do teste. Nada foi alterado; espere um minuto e rode de novo",
+                codigo="DOCKER",
+            )
+        if achado.stdout.strip() != VALOR_DO_ROTULO:
+            nome = "contêiner" if tipo == "container" else "volume"
+            raise Parada(
+                f"já existe no Docker um {nome} chamado {NOME} que não foi criado por este roteiro. Nada nele foi "
+                "alterado; renomeie-o ou peça ajuda, e rode de novo",
+                codigo="DOCKER_ALHEIO",
+            )
+        return True
 
     def ligar(self) -> str:
         """Liga (ou cria) o contêiner e devolve o endereço, com uma senha nova a cada execução."""
         senha = secrets.token_urlsafe(32)
-        if self._executar("container", "inspect", NOME).returncode == 0:
+        rotulo = f"{ROTULO}={VALOR_DO_ROTULO}"
+        conteiner, volume = self._existentes()
+        if not volume:
+            self._exigir("volume", "create", "--label", rotulo, NOME)
+        if conteiner:
             self._exigir("start", NOME)
         else:
             # Só o nome da variável vai na linha de comando; o valor vai pelo ambiente.
@@ -66,6 +101,8 @@ class BancoLocal:
                 "-d",
                 "--name",
                 NOME,
+                "--label",
+                rotulo,
                 "-e",
                 "POSTGRES_PASSWORD",
                 "-p",
@@ -93,11 +130,16 @@ class BancoLocal:
 
     def desligar(self, *, apagar: bool) -> None:
         """Para o contêiner; com `apagar`, some com ele e com os dados (o teste terminou)."""
-        if apagar:
-            self._executar("rm", "-f", NOME)
+        try:
+            conteiner, volume = self._existentes()
+        except Parada as parada:
+            if parada.codigo != "DOCKER":
+                raise
+            return  # Sem saber de quem é, fica como está; o resultado das notas não muda por isso.
+        if conteiner:
+            self._executar(*(("rm", "-f") if apagar else ("stop",)), NOME)
+        if volume and apagar:
             self._executar("volume", "rm", NOME)
-        else:
-            self._executar("stop", NOME)
 
     def _esperar(self) -> None:
         for _ in range(ESPERA_S):
