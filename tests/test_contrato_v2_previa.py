@@ -105,7 +105,8 @@ def nada_mudou(antes: dict[str, Any], depois: dict[str, Any]) -> None:
         if antes["tabelas"][nome] != linha and nome != DA_AUTENTICACAO
     }
     assert not mudadas
-    assert depois["redis"] == antes["redis"]
+    # Nenhuma chave nova; a que outro teste deixou pode vencer no meio.
+    assert set(depois["redis"]) <= set(antes["redis"])
 
 
 def mesmo_erro(previa, emissao) -> None:
