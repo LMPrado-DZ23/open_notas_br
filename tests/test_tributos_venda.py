@@ -584,7 +584,10 @@ def test_diferimento_do_icms_e_do_fcp():
 
 def test_cst_90_com_valores_e_desoneracao_deduzida():
     deson = {"vICMSDeson_cents": 500, "motDesICMS": "9", "indDeduzDeson": "1"}
-    resposta = _um("90", pICMS_ppm=180_000, pFCP_ppm=0, **deson)
+    linha = _do_real("90", ICMS=icms("90", pICMS_ppm=180_000, pFCP_ppm=0, **deson))
+    escolhas = {"excluir_desonerado_pis_cofins": True, "excluir_desonerado_ibs_cbs": True}
+    pedido = _real(linha, modelo="55", indFinal="0", indIEDest="1", **escolhas)
+    resposta = _aceita(pedido)
     assert resposta["v2"]["itens"][0]["ICMS"]["vICMS_cents"] == 1_800
     assert resposta["total_a_pagar_cents"] == 9_500
 

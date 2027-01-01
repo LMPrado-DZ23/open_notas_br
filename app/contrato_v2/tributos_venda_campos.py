@@ -125,6 +125,10 @@ O_QUE_FALTA: Final[dict[str, str]] = {
     "cadastro do cliente.",
     "simples_regime_regular": "Falta dizer se a empresa escolheu pagar o IBS e a CBS fora do Simples. Quem sabe é o contador.",
     "excluir_icms_pis_cofins": f"Falta dizer se o ICMS sai da base do PIS e da COFINS no Lucro Presumido. {CONTADOR}",
+    "excluir_desonerado_pis_cofins": "O ICMS desonerado foi descontado do preço, e nenhuma fonte oficial do motor diz se ele "
+    "sai também da base do PIS e da COFINS: pergunte ao contador e informe true (sai) ou false (não sai).",
+    "excluir_desonerado_ibs_cbs": "O ICMS desonerado foi descontado do preço, e as fontes oficiais não dizem com clareza se ele "
+    "sai também da base do IBS e da CBS: pergunte ao contador e informe true (sai) ou false (não sai).",
     "aliquota_cbs_ppm": f"Falta a alíquota da CBS do ano, que o motor ainda não tem. {CONTADOR}",
 }  # fmt: skip
 

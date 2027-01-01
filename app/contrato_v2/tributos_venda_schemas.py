@@ -1,7 +1,7 @@
 """Pedido e resposta de `POST /v1/tributario/venda/calcular`: os nomes e as unidades são os do pedido `/v2`.
 
 Nos grupos do item entram só os campos que a loja informa. O que o motor calcula (`vBC`, `vICMS`, `vPIS`...) não existe aqui:
-mandá-lo é erro de formato. Que campo cada código pede está em `app.contrato_v2.tributos_venda.CAMPOS_DO_ICMS`.
+mandá-lo é erro de formato. Que campo cada código pede está em `app.contrato_v2.tributos_venda_campos.CAMPOS_DO_ICMS`.
 """
 
 from __future__ import annotations
@@ -190,6 +190,13 @@ class TributosDaVendaIn(Estrito):
         default=None, description="opção do art. 41, §3º, da LC 214/2025; pedida desde 2027"
     )
     excluir_icms_pis_cofins: bool | None = Field(default=None, description="Lucro Presumido")
+    excluir_desonerado_pis_cofins: bool | None = Field(
+        default=None,
+        description="com `indDeduzDeson` 1: o ICMS desonerado que saiu do preço sai também da base do PIS e da COFINS?",
+    )
+    excluir_desonerado_ibs_cbs: bool | None = Field(
+        default=None, description="a mesma pergunta, para a base do IBS e da CBS"
+    )
     aliquota_cbs_ppm: Ppm | None = Field(default=None, description="CBS de 2028, já reduzida")
     itens: list[ItemDaVendaIn] = Field(min_length=1, max_length=990)
 

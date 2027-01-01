@@ -216,12 +216,9 @@ class _Cabecalho:
     #: O que falta no cabeçalho, pela ordem em que os itens pediram.
     pendencias: dict[str, PendenciaDaVendaOut] = field(default_factory=dict)
 
-    def falta(self, campo: str) -> None:
+    def falta(self, campo: str, motivo: str = "CAMPO_NAO_INFORMADO") -> None:
         self.pendencias.setdefault(
-            campo,
-            PendenciaDaVendaOut(
-                campo=campo, motivo="CAMPO_NAO_INFORMADO", detalhe=O_QUE_FALTA[campo]
-            ),
+            campo, PendenciaDaVendaOut(campo=campo, motivo=motivo, detalhe=O_QUE_FALTA[campo])
         )
 
     @property
@@ -291,9 +288,9 @@ class _Conta:
     def aberto(self) -> bool:
         return bool(self.pendencias or self.recusas or self.espera_a_venda)
 
-    def falta_na_venda(self, campo: str) -> None:
+    def falta_na_venda(self, campo: str, motivo: str = "CAMPO_NAO_INFORMADO") -> None:
         self.espera_a_venda = True
-        self.cab.falta(campo)
+        self.cab.falta(campo, motivo)
 
     def falta(self, campo: str, motivo: str = "CAMPO_NAO_INFORMADO", detalhe: str = "") -> None:
         caminho = f"itens[{self.n}].{campo}"
@@ -652,6 +649,13 @@ def _monofasico(c: _Conta, codigo: str) -> dict[str, Any]:
     texto = p.adRemICMS_dec or (None if tabela is None else str(tabela.adRemICMS))
     if texto is None:
         return {}  # produto fora da tabela: a regra N12-100 recusa o CST
+    if tabela is not None and Decimal(texto) != tabela.adRemICMS:
+        c.aviso(
+            "ADREM_DIFERENTE_DA_TABELA",
+            f"o ICMS por unidade informado, {texto}, não é o da tabela nacional na data, {tabela.adRemICMS}: confira antes de "
+            "emitir",
+            "tabela de combustíveis do ICMS monofásico, Portal da NF-e",
+        )
     quantidade = Decimal(p.qBCMono_dec or 0)
     valor = q(quantidade * Decimal(texto))
     memoria = Memoria(
@@ -691,6 +695,44 @@ def _monofasico(c: _Conta, codigo: str) -> dict[str, Any]:
 
 
 # ----------------------------------------------------------------------------------- DIFAL, ISSQN, PIS e COFINS
+
+#: O que cada base tem e o que não tem nas fontes versionadas sobre o ICMS desonerado deduzido do preço (`indDeduzDeson` 1).
+SEM_FONTE_DO_DESONERADO: Final = {
+    "excluir_desonerado_pis_cofins": (
+        "as Leis 10.637/2002 e 10.833/2003, art. 1º, §3º, V, a, e a Lei 9.718/1998, art. 3º, §2º, I, excluem o desconto "
+        "incondicional, e a NT 2023.004 v1.20 diz que o desonerado deduz do valor do item: nenhuma diz que ele é desconto "
+        "incondicional",
+        "norma ou solução de consulta da Receita Federal sobre o ICMS desonerado na base do PIS e da COFINS",
+    ),
+    "excluir_desonerado_ibs_cbs": (
+        "a LC 214/2025, art. 12, §3º, chama de desconto incondicional a parcela que reduz o preço no documento, mas a única "
+        "fórmula oficial da base (NT 2025.002 v1.53, UB16-10) não subtraía o desonerado, e saiu sem substituta na v1.60",
+        "regra da base do IBS e da CBS que trate do ICMS desonerado",
+    ),
+}
+
+
+def _sem_o_desonerado(
+    c: _Conta, pergunta: str, *tributos: str
+) -> tuple[Operacao, tuple[str, ...]] | None:
+    """A operação de onde sai a base e o passo que a explica. `None`, com a linha pendente, se falta a resposta da loja."""
+    p = c.item.ICMS
+    if p is None or p.indDeduzDeson != "1" or not p.vICMSDeson_cents:
+        return c.op, ()
+    valor = _reais(p.vICMSDeson_cents)
+    escolha: bool | None = getattr(c.cab.venda, pergunta)
+    if escolha is None:
+        motivo = "ICMS_DESONERADO_NA_BASE_SEM_FONTE"
+        c.falta_na_venda(pergunta, motivo)
+        fundamento, falta = SEM_FONTE_DO_DESONERADO[pergunta]
+        c.linhas += [regimes._pendente(t, motivo, fundamento, falta) for t in tributos]
+        return None
+    passo = (
+        f"ICMS desonerado de {valor}, já fora do preço: {'sai' if escolha else 'não sai'} da base ({pergunta}, informado pela "
+        "loja)"
+    )
+    desconto = c.op.desconto_incondicional + (valor if escolha else ZERO)
+    return replace(c.op, desconto_incondicional=desconto), (passo,)
 
 
 def _difal(c: _Conta) -> None:
@@ -741,6 +783,12 @@ def _issqn(c: _Conta) -> None:
     c.linhas.append(memoria)
     c.grupos["ISSQN"] = regimes._grupo_issqn(parametros, memoria)
     if p.vISSRet_cents:
+        devido = regimes._cents(memoria.valor)
+        if p.vISSRet_cents > devido:
+            regra = "o ISS retido é parte do ISS do item, e não passa dele"
+            c.recusa(
+                "ISSQN.vISSRet_cents", regra, esperado=f"até {devido}", recebido=p.vISSRet_cents
+            )
         c.grupos["ISSQN"]["vISSRet_cents"] = p.vISSRet_cents
 
 
@@ -827,13 +875,14 @@ def _contribuicao(c: _Conta, sigla: str, p: ContribuicaoDaVendaIn, cst: str) -> 
     excluir = True if real else c.cab.venda.excluir_icms_pis_cofins
     if excluir is None and c.icms is not None:
         c.falta_na_venda("excluir_icms_pis_cofins")
-    if c.aberto:
+    operacao = _sem_o_desonerado(c, "excluir_desonerado_pis_cofins", sigla)
+    if operacao is None or c.aberto:
         return  # a base depende do ICMS, que ficou aberto, ou da escolha acima
     informada = None if aliquota is None else _pct(aliquota)
     memoria = regimes._pis_cofins(
         sigla,
         c.cab.regime.do_calculo,
-        c.op,
+        operacao[0],
         ParamPisCofins(informada, informada, excluir_icms=bool(excluir) and c.icms is not None),
         c.icms,
     )
@@ -845,7 +894,7 @@ def _contribuicao(c: _Conta, sigla: str, p: ContribuicaoDaVendaIn, cst: str) -> 
             recebido="maior",
         )
         return
-    c.linhas.append(memoria)
+    c.linhas.append(replace(memoria, passos=(*operacao[1], *memoria.passos)))
     c.grupos[sigla] = regimes._grupo_pis_cofins(memoria, cst)
 
 
@@ -926,8 +975,11 @@ def _ibs_cbs(c: _Conta) -> None:
             f"operação sem tributação. Confira se a classificação do produto está certa. {CADASTRO}",
         )
         return
-    if not c.aberto:
-        _conta_do_ibs_e_da_cbs(c, grupo, classe, com_reducao=cst.reducao_aliquota, so_ibs=so_ibs)
+    operacao = _sem_o_desonerado(c, "excluir_desonerado_ibs_cbs", "IBS", "CBS")
+    if operacao is not None and not c.aberto:
+        _conta_do_ibs_e_da_cbs(
+            c, grupo, classe, operacao, com_reducao=cst.reducao_aliquota, so_ibs=so_ibs
+        )
 
 
 def _sem_grupo_do_simples(c: _Conta, fora: tuple[Memoria, Memoria]) -> None:
@@ -950,6 +1002,7 @@ def _conta_do_ibs_e_da_cbs(
     c: _Conta,
     grupo: dict[str, Any],
     classe: tabelas.ClassTrib,
+    operacao: tuple[Operacao, tuple[str, ...]],
     *,
     com_reducao: bool,
     so_ibs: bool,
@@ -965,7 +1018,7 @@ def _conta_do_ibs_e_da_cbs(
     simples = c.cab.crt == "1"
     ibs, cbs = regimes._ibs_cbs(
         Regime.SIMPLES_NACIONAL if simples else c.cab.regime.do_calculo,
-        c.op,
+        operacao[0],
         ParamIbsCbs(
             venda.data_emissao,
             aliquota_cbs=None if venda.aliquota_cbs_ppm is None else _pct(venda.aliquota_cbs_ppm),
@@ -982,6 +1035,7 @@ def _conta_do_ibs_e_da_cbs(
     if cbs.motivo == "CBS_SEM_ALIQUOTA_FIXADA_EM_LEI":
         c.falta_na_venda("aliquota_cbs_ppm")
         return
+    ibs, cbs = (replace(linha, passos=(*operacao[1], *linha.passos)) for linha in (ibs, cbs))
     conta = regimes._grupo_ibs_cbs(ibs, cbs)["gIBSCBS"]
     assert isinstance(conta, dict) and ibs.base is not None
     if com_reducao:
@@ -1044,6 +1098,10 @@ CFOP_SEM_COBRANCA: Final = frozenset(
     }
 )
 
+#: Remessa com fim específico de exportação: a Tabela CFOP a marca como remessa, mas é venda a comercial exportadora (Lei
+#: 10.637/2002, art. 5º, III).
+CFOP_REMESSA_VENDIDA: Final = frozenset({"5501", "5502", "6501", "6502"})
+
 
 def _sem_cobranca(venda: TributosDaVendaIn) -> str | None:
     """A razão pela qual a nota não tem o que pagar, ou `None`. A NFC-e não aceita `tPag` 90 (MOC 7.0, Anexo I, YA02, 899):
@@ -1059,10 +1117,13 @@ def _sem_cobranca(venda: TributosDaVendaIn) -> str | None:
         return "a loja informou nota sem pagamento" if venda.sem_pagamento else None
     if all(
         item.CFOP in CFOP_SEM_COBRANCA
-        or 1
-        in (
-            tabela_cfop.indicador(item.CFOP, "indRemes"),
-            tabela_cfop.indicador(item.CFOP, "indRetor"),
+        or (
+            item.CFOP not in CFOP_REMESSA_VENDIDA
+            and 1
+            in (
+                tabela_cfop.indicador(item.CFOP, "indRemes"),
+                tabela_cfop.indicador(item.CFOP, "indRetor"),
+            )
         )
         for item in venda.itens
     ):
@@ -1128,9 +1189,8 @@ def _conferir(c: _Conta, item_v2: Mapping[str, Any]) -> dict[str, object] | None
     if c.item.ICMSUFDest is None and regras_cfop.falta_icms_uf_dest(ctx, det):
         for campo in ("metodo", "pICMSUFDest_ppm", "pFCPUFDest_ppm"):
             c.falta(f"ICMSUFDest.{campo}")
-    for recusa in recusas_do_item(erros, c.n):
-        if not (c.aberto and recusa.recebido is None):
-            c.recusas.append(recusa)
+    aberto = c.aberto  # antes das recusas: a primeira não esconde as outras
+    c.recusas += [r for r in recusas_do_item(erros, c.n) if not (aberto and r.recebido is None)]
     return det
 
 
@@ -1269,6 +1329,15 @@ def calcular(venda: TributosDaVendaIn) -> VendaCalculada:
     ]
     abertos = [c for c, _, _ in contas if c.aberto]
     pronto = None if abertos else _fechar(venda, contas)
+    if pronto and venda.aliquota_cbs_ppm is not None and not _usou_a_cbs_informada(contas):
+        avisos.append(
+            AvisoDaVendaOut(
+                codigo="ALIQUOTA_CBS_NAO_USADA",
+                mensagem="aliquota_cbs_ppm não entrou em conta nenhuma: em 2026 a alíquota é a da lei, e sem CBS no item não há "
+                "o que calcular",
+                fonte="LC 214/2025, arts. 346 e 347",
+            )
+        )
     return VendaCalculada(
         situacao=situacao_de(bool(abertos), any(c.recusas for c in abertos)),
         crt=cab.crt,
@@ -1291,6 +1360,13 @@ def calcular(venda: TributosDaVendaIn) -> VendaCalculada:
         ),
         pendencias=tuple(cab.pendencias.values()),
         avisos=tuple(avisos),
+    )
+
+
+def _usou_a_cbs_informada(contas: Sequence[tuple[_Conta, object, object]]) -> bool:
+    """A conta só lê a alíquota informada em 2027 e 2028 (`regimes._ibs_cbs`)."""
+    return contas[0][0].cab.venda.data_emissao.year in (2027, 2028) and any(
+        linha.tributo == "CBS" and linha.calculado for c, _, _ in contas for linha in c.linhas
     )
 
 
