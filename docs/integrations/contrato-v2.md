@@ -1150,6 +1150,36 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `cMotivo` | string | sim |
 | `xMotivo` | string ou null | não |
 
+### `NfseNacionalPreviaV2In` — `POST /v2/nfse-nacional/previa`
+
+O corpo obsoleto da emissão, mais `emitente_do_papel`, que a emissão não tem..
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `ajuste_bc` | AjusteBCIn ou null | não |
+| `atividade_evento` | AtividadeEventoIn ou null | não |
+| `obra` | ObraIn ou null | não |
+| `imovel` | ImovelIn ou null | não |
+| `bens_moveis` | lista de BemMovelIn ou null | não |
+| `condominios` | CondominiosIn ou null | não |
+| `idempotency_key` | null | não |
+| `valor` | number ou string | sim |
+| `descricao` | string | sim |
+| `competencia` | string ou null | não |
+| `data_competencia` | string ou null | não |
+| `tomador_documento` | string ou null | não |
+| `tomador_nome` | string ou null | não |
+| `tomador_email` | string ou null | não |
+| `referencia_externa` | string ou null | não |
+| `origem` | OrigemFatura | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `municipio_ibge` | string ou null | não |
+| `prestador_cnpj` | string ou null | não |
+| `referencia` | string | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `substitui_referencia` | string ou null | não |
+| `emitente_do_papel` | EmitenteDoPapelIn ou null | não |
+
 ### `ConfigurarDistribuicaoIn` — `POST /v2/recebidos/configurar`
 
 | Campo | Tipo | Obrigatório |
