@@ -880,13 +880,26 @@ class TestCorteDuranteOPedido:
             rota = "/v1/fretes/oauth/callback"
             return (await cliente.get(rota, params={"code": "c", "state": state})).status_code
 
-        antes = frete.gerar_estado(_id(cenario))
+        async def pedir() -> str:
+            tenant = await sessao_db.get_one(Tenant, _id(cenario), populate_existing=True)
+            state = await frete.abrir_pedido(sessao_db, tenant)
+            await sessao_db.commit()
+            return state
+
+        antes = await pedir()
         await _so_cortar(cenario)
         assert await retornar(antes) == 400
         assert await sessao_db.scalar(text("select count(*) from frete_credenciais")) == 0
         agora = time.time()
         monkeypatch.setattr(frete.time, "time", lambda: agora + 2)
-        assert await retornar(frete.gerar_estado(_id(cenario))) == 200
+        assert await retornar(await pedir()) == 400, "a chave cortada não pede mais nada"
+        nova = await cliente.post(
+            f"/v1/consumidor/tenants/{cenario['tenant']['id']}/rotacionar-chave",
+            json={},
+            headers=cenario["dono"]["cab"],
+        )
+        assert nova.status_code == 200, nova.text
+        assert await retornar(await pedir()) == 200
 
     @pytest.mark.parametrize("o_que", ["criar", "trocar"])
     async def test_chave_pedida_pelo_dono_cai_com_o_corte(
@@ -1237,8 +1250,23 @@ class TestCredencialDeConsumidorDuranteOPedido:
             vazada = await _outra_nbc(cliente, cenario["dono"])
             corpo = {"nome": "nova", "escopos": ["leitura"], "dias_validade": 1}
 
-            async def revogar(credencial: str = vazada["id"], vez: int = rodada) -> int:
-                await asyncio.sleep(0.01 * (vez % 6))
+            nasceu = asyncio.Event()
+
+            async def criar_empresa(
+                slug: str = f"nova-{rodada}",
+                cab: dict[str, str] = vazada["cab"],
+                fim: asyncio.Event = nasceu,
+            ) -> Any:
+                corpo = {"slug": slug, "nome": "Nova"}
+                resposta = await cliente.post("/v1/consumidor/tenants", json=corpo, headers=cab)
+                fim.set()
+                return resposta
+
+            async def revogar(
+                credencial: str = vazada["id"], vez: int = rodada, fim: asyncio.Event = nasceu
+            ) -> int:
+                # Em duas das rodadas a revogação vem depois da empresa criada, qualquer que seja a carga da máquina.
+                await (fim.wait() if vez % 6 == 5 else asyncio.sleep(0.01 * (vez % 6)))
                 resposta = await cliente.delete(
                     f"/v1/consumidor/credenciais/{credencial}", headers=mestra["cab"]
                 )
@@ -1254,11 +1282,7 @@ class TestCredencialDeConsumidorDuranteOPedido:
                     for _ in range(3)
                 ),
                 cliente.post(f"{base}/rotacionar-chave", json={}, headers=vazada["cab"]),
-                cliente.post(
-                    "/v1/consumidor/tenants",
-                    json={"slug": f"nova-{rodada}", "nome": "Nova"},
-                    headers=vazada["cab"],
-                ),
+                criar_empresa(),
             )
             situacoes = [r.status_code for r in feitos]
             assert set(situacoes) <= {200, 201, 401, 409, 422}, [r.text for r in feitos]

@@ -10,6 +10,8 @@ cobertura aqui não é vaidade de métrica.
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from app.certificates import service as certificados
 from app.core.config import get_settings
@@ -127,8 +129,6 @@ class TestRotacao:
         assert (await tenants.autenticar(sessao_db, chave_nova)).id == tenant.id
 
     async def test_rotacionar_tenant_inexistente(self, sessao_db) -> None:
-        import uuid
-
         with pytest.raises(tenants.ErroDeTenant, match="não encontrado"):
             await tenants.rotacionar_chave(sessao_db, uuid.uuid4())
 
@@ -149,9 +149,10 @@ class TestObterEContar:
         )
         await sessao_db.commit()
 
-        assert (await repo.por_slug(sessao_db, "busca")).id == tenant.id
+        assert (await repo.por_slug(sessao_db, tenant.consumidor_id, "busca")).id == tenant.id
         assert (await repo.por_id(sessao_db, tenant.id)).slug == "busca"
-        assert await repo.por_slug(sessao_db, "nao-existe") is None
+        assert await repo.por_slug(sessao_db, tenant.consumidor_id, "nao-existe") is None
+        assert await repo.por_slug(sessao_db, uuid.uuid4(), "busca") is None
 
     async def test_repo_criar_direto(self, sessao_db) -> None:
         tenant = await repo.criar(
@@ -279,8 +280,6 @@ class TestCertificados:
         assert await certificados.ativo(sessao_db, tenant.id) is None
 
     async def test_por_id_inexistente_levanta(self, sessao_db) -> None:
-        import uuid
-
         tenant = await self._tenant(sessao_db)
         with pytest.raises(certificados.CertificadoNaoEncontrado):
             await certificados.por_id(sessao_db, tenant.id, uuid.uuid4())
