@@ -308,23 +308,22 @@ async def test_transporte_com_campos_nas_tags(cliente, chave_api, modelo) -> Non
         "ambiente": "homologacao",
     }
     resposta = await cliente.post(f"/v2/{modelo}/previa", json=corpo, headers=chave_api)
-    conferir_chave(conferir_papel(resposta), contrato_v2_transportes_comum.CODIGO[modelo])
+    escrito = conferir_papel(resposta)
+    conferir_chave(escrito, contrato_v2_transportes_comum.CODIGO[modelo])
+    if modelo == "mdfe":
+        # O texto é o do documento real; só o conteúdo do QR Code é o da prévia.
+        assert "Consulte em https://dfe-portal.svrs.rs.gov.br/mdfe/qrCode" in escrito
+        assert "previa.invalid" not in escrito
 
 
 # ---------------------------------------------------------------------------- NFS-e
 
 
-@pytest.fixture
-async def com_config(cliente, app_teste, chave_api) -> dict[str, str]:
-    """Configuração fiscal do município, ainda sem certificado."""
-    app_teste.dependency_overrides[get_settings] = lambda: Settings(
-        environment="test", nfse_adapter="sefin"
-    )
+async def configurar_municipio(cliente, cabecalho: dict[str, str], **regime: Any) -> None:
     dono = await cliente.put(
         "/v1/me/config-fiscal",
         json={
-            "simples_nacional": False,
-            "regime_tributario": 3,
+            **regime,
             "municipio_ibge": contrato_v2_nfse_comum.MUNICIPIO,
             "regime_inicio": "2020-01-01",
             "uf": "SP",
@@ -334,9 +333,18 @@ async def com_config(cliente, app_teste, chave_api) -> dict[str, str]:
             "aliquota_iss": 0.05,
             "cnpj_prestador": contrato_v2_nfse_comum.CNPJ,
         },
-        headers=chave_api,
+        headers=cabecalho,
     )
     assert dono.status_code == 200, dono.text
+
+
+@pytest.fixture
+async def com_config(cliente, app_teste, chave_api) -> dict[str, str]:
+    """Configuração fiscal do município, ainda sem certificado."""
+    app_teste.dependency_overrides[get_settings] = lambda: Settings(
+        environment="test", nfse_adapter="sefin"
+    )
+    await configurar_municipio(cliente, chave_api, simples_nacional=False, regime_tributario=3)
     return chave_api
 
 
@@ -380,6 +388,23 @@ async def test_nfse_sem_certificado_e_sem_gravar(cliente, sessao_db, com_config,
     # A descrição nacional do código é da SEFIN: o papel não a inventa.
     assert "Código de tributação nacional" not in escrito
     nada_mudou(antes, await retrato(sessao_db))
+
+
+async def test_nfse_nao_se_diz_de_producao_e_mostra_o_iss_que_o_pedido_declara(
+    cliente, com_config
+) -> None:
+    """NT 008: `tpAmb` sem valor sai como traço. A alíquota vem do pedido, quando a emissão a leva."""
+    await configurar_municipio(cliente, com_config, simples_nacional=True, regime_tributario=1)
+    corpo = nota(
+        emitente__regTrib={"opSimpNac": "3", "regApTribSN": "2", "regEspTrib": "0"},
+        documento__valores__trib__tribMun__pAliq_ppm=20000,
+        documento__valores__trib__totTrib={"pTotTribSN_ppm": 60000},
+    )
+    resposta = await cliente.post("/v2/nfse-nacional/previa", json=corpo, headers=com_config)
+    escrito = " ".join(conferir_papel(resposta).split())
+    assert "Tipo de Ambiente: -" in escrito
+    assert "Produção" not in escrito
+    assert "2,00%" in escrito and "R$ 3,01" in escrito
 
 
 async def test_nfse_chave_com_mes_00_e_qr_da_previa(cliente, com_config, monkeypatch) -> None:

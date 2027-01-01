@@ -12,7 +12,7 @@ IDENTIFICAÇÃO DO EMITENTE
 Transportadora Exemplo LTDA
 CNPJ/CPF 11.222.333/0001-81 IE 111111111111
 Rua Exemplo, 100, Centro
-Sao Paulo/SP CEP 01001000
+Sao Paulo/SP CEP 01001-000
 TELEFONE 1155556666
 DACTE
 Documento Auxiliar do Conhecimento
@@ -172,7 +172,7 @@ IDENTIFICAÇÃO DO EMITENTE
 Transportadora Exemplo LTDA
 CNPJ/CPF 11.222.333/0001-81 IE 111111111111
 Rua Exemplo, 100, Centro
-Sao Paulo/SP CEP 01001000
+Sao Paulo/SP CEP 01001-000
 TELEFONE 1155556666
 DACTE
 Documento Auxiliar do Conhecimento

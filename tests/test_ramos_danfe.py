@@ -16,13 +16,13 @@ Tudo é sintético e local: nenhum documento real, nenhuma chamada de rede.
 
 from __future__ import annotations
 
-import re
 from dataclasses import replace
 from io import BytesIO
 from xml.etree import ElementTree as ET
 
 from app.danfe.a4 import extrair_danfe_a4
 from app.danfe.a4_desenho import gerar_danfe_a4
+from app.danfe.avisos_do_impresso import coletar
 from app.danfe.cte import extrair_dacte, gerar_dacte
 from app.danfe.etiquetas import extrair_etiquetas, gerar_etiquetas
 from app.danfe.mdfe import extrair_damdfe, gerar_damdfe
@@ -72,15 +72,15 @@ def _documento_minimo(raiz: str, ns: str) -> bytes:
 # ----------------------------------------------------------------------
 class TestDanfeSimplificado:
     def test_sem_corpo_nao_inventa_chave_e_o_pdf_avisa(self) -> None:
-        """Sem `infNFe` não há chave: o PDF sai com o aviso de campos ausentes, não com código
+        """Sem `infNFe` não há chave: a resposta leva o aviso de campos ausentes e o PDF sai sem código
         de barras — imprimir um código vazio confundiria a conferência."""
         dados = extrair_nfe(_documento_minimo("NFe", NS_NFE))
 
         assert dados.chave == ""
         assert "chave" in dados.ausentes
-        texto = texto_do_pdf(gerar_danfe_simplificado(dados))
-        assert "Campos não encontrados no XML" in texto
-        assert "chave" in texto
+        with coletar() as avisados:
+            texto = texto_do_pdf(gerar_danfe_simplificado(dados))
+        assert "chave" in avisados and "Campos não encontrados" not in texto
 
     def test_emitente_sem_nome_conta_como_ausente(self) -> None:
         """`<xNome/>` vazio é ausência, não texto vazio: entra na lista de ausentes."""
@@ -99,9 +99,10 @@ class TestDanfeA4:
 
         assert dados.chave == ""
         assert "chave" in dados.ausentes
-        texto = texto_do_pdf(gerar_danfe_a4(dados))
+        with coletar() as avisados:
+            texto = texto_do_pdf(gerar_danfe_a4(dados))
         assert "CHAVE DE ACESSO" in texto
-        assert re.search(r"Campos não encontrados no XML: .*\bchave\b", texto)
+        assert "chave" in avisados and "Campos não encontrados" not in texto
 
     def test_numero_vazio_conta_como_ausente(self) -> None:
         dados = extrair_danfe_a4(_esvaziar(nfe(), "NFe/infNFe/ide/nNF"))

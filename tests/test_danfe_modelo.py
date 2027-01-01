@@ -14,6 +14,7 @@ import pytest
 from app.danfe import base
 from app.danfe.a4 import TOTAIS_RTC, DadosDanfeA4, ItemNfe, Local, Volume, extrair_danfe_a4
 from app.danfe.a4_desenho import COLUNAS, gerar_danfe_a4
+from app.danfe.avisos_do_impresso import coletar
 from app.danfe.comum import InfoContingencia, dados_de_contingencia
 from app.danfe.quadros import Folha
 from lxml import etree
@@ -589,10 +590,12 @@ def test_epec_sem_a_autorizacao_nao_mostra_protocolo_de_uso() -> None:
     assert "891 01/01/2026" in texto and "AUTORIZAÇÃO DE USO" not in texto
 
 
-def test_o_que_falta_no_xml_e_listado_e_nada_e_suposto() -> None:
-    (pagina,) = ler_paginas(gerar_danfe_a4(DadosDanfeA4(ausentes=["numero", "valor_total"])))
+def test_o_que_falta_no_xml_vai_na_resposta_e_nada_e_suposto() -> None:
+    with coletar() as avisados:
+        (pagina,) = ler_paginas(gerar_danfe_a4(DadosDanfeA4(ausentes=["numero", "valor_total"])))
     escrito = _escrito(pagina)
-    assert "Campos não encontrados no XML: numero, valor_total" in escrito
+    assert avisados == ["numero", "valor_total"]
+    assert not any("Campos não encontrados" in t for t in escrito)
     assert not any("A VALIDAR" in t for t in escrito)
 
 

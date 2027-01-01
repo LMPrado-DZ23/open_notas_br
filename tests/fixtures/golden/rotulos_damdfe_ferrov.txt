@@ -3,8 +3,8 @@ título = DAMDFE 35250111222333000181580010000000771876543212
 barras = 35250111222333000181580010000000771876543212
 Transportadora Exemplo LTDA 18
 Transportadora Exemplo LTDA 18 = Rua Exemplo 19, 20, Centro 21
-Rua Exemplo 19, 20, Centro 21 = Sao Paulo 23 / SP CEP 00241000
-Sao Paulo 23 / SP CEP 00241000 = CNPJ/CPF: 00.162.333/0001-81 IE: 001711111111
+Rua Exemplo 19, 20, Centro 21 = Sao Paulo 23 / SP CEP 00241-000
+Sao Paulo 23 / SP CEP 00241-000 = CNPJ/CPF: 00.162.333/0001-81 IE: 001711111111
 CNPJ/CPF: 00.162.333/0001-81 IE: 001711111111 = DAMDFE - Documento Auxiliar de Manifesto Eletrônico de Documentos Fiscais
 Modelo
 Série

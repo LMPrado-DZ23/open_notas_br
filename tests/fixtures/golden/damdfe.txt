@@ -1,7 +1,7 @@
 === página 1 ===
 Transportadora Exemplo LTDA
 Rua Exemplo, 100, Centro
-Sao Paulo / SP CEP 01001000
+Sao Paulo / SP CEP 01001-000
 CNPJ/CPF: 11.222.333/0001-81 IE: 111111111111 RNTRC 12345678
 DAMDFE - Documento Auxiliar de Manifesto Eletrônico de Documentos Fiscais
 Modelo
