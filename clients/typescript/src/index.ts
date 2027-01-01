@@ -720,6 +720,8 @@ export interface Venda {
     chave: string | null;
     numero: number | null;
     serie: number | null;
+    /** Na NFS-e, `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`; não impede a emissão. */
+    avisos: AvisoDeDocumento[];
   } | null;
 }
 

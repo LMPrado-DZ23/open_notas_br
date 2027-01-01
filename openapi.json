@@ -60417,6 +60417,14 @@
               }
             ],
             "title": "Serie"
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. Na NFS-e, `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`, como em `/v1/emissoes`"
           }
         },
         "type": "object",
