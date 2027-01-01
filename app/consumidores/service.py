@@ -337,8 +337,7 @@ async def tenants_com_leitura(
         VinculoConsumidor.delegacao.is_(None),
     ).order_by(Tenant.created_at, Tenant.id)
     if tenant_id is not None:
-        # Uma empresa só não tem página: o `deslocamento` não muda a resposta, nem o 404.
-        consulta, deslocamento = consulta.where(Tenant.id == tenant_id), 0
+        consulta = consulta.where(Tenant.id == tenant_id)
     linhas = (await sessao.execute(consulta.limit(limite).offset(deslocamento))).all()
     if tenant_id is not None and not linhas:
         raise RecursoNaoEncontrado("tenant não encontrado")

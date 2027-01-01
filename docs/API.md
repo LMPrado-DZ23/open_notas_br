@@ -6515,9 +6515,21 @@ Documentos por mês das empresas do consumidor (dono ou vinculado com leitura)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `tenant_id` | query | não | string | Só esta empresa |
 | `limite` | query | não | integer | Empresas por página |
 | `deslocamento` | query | não | integer |  |
+| `de` | query | não | string | Primeiro mês, AAAA-MM; padrão: o mesmo de `ate` |
+| `ate` | query | não | string | Último mês, inclusive; padrão: o mês corrente em Brasília |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/tenants/{tenant_id}/uso/documentos`
+
+Documentos por mês de uma empresa do consumidor (dono ou vinculado com leitura)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
 | `de` | query | não | string | Primeiro mês, AAAA-MM; padrão: o mesmo de `ate` |
 | `ate` | query | não | string | Último mês, inclusive; padrão: o mês corrente em Brasília |
 

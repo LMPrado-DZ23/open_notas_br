@@ -662,6 +662,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 
 - `GET /v1/me/uso/documentos`: Documentos da empresa por mês, modelo, direção, ambiente e estado
 - `GET /v1/consumidor/uso/documentos`: Documentos por mês das empresas do consumidor (dono ou vinculado com leitura)
+- `GET /v1/consumidor/tenants/{tenant_id}/uso/documentos`: Documentos por mês de uma empresa do consumidor (dono ou vinculado com leitura)
 
 ## vendas
 

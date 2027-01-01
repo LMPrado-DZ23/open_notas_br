@@ -94,6 +94,18 @@ def _periodo(
     return primeiro, ultimo
 
 
+async def _uso_de(
+    db: AsyncSession, tenant_id: uuid.UUID, periodo: tuple[date, date]
+) -> UsoDaEmpresaOut:
+    de, ate = periodo
+    linhas = await uso_documentos.contar(db, [tenant_id], de=de, ate=ate)
+    return UsoDaEmpresaOut(
+        de=f"{de:%Y-%m}",
+        ate=f"{ate:%Y-%m}",
+        itens=[ContagemOut.model_validate(linha) for linha in linhas],
+    )
+
+
 @router.get(
     "/me/uso/documentos",
     response_model=UsoDaEmpresaOut,
@@ -104,13 +116,7 @@ async def uso_da_empresa(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> UsoDaEmpresaOut:
-    de, ate = periodo
-    linhas = await uso_documentos.contar(db, [tenant.id], de=de, ate=ate)
-    return UsoDaEmpresaOut(
-        de=f"{de:%Y-%m}",
-        ate=f"{ate:%Y-%m}",
-        itens=[ContagemOut.model_validate(linha) for linha in linhas],
-    )
+    return await _uso_de(db, tenant.id, periodo)
 
 
 @router.get(
@@ -120,24 +126,16 @@ async def uso_da_empresa(
 )
 async def uso_das_empresas(
     periodo: tuple[date, date] = Depends(_periodo),
-    tenant_id: uuid.UUID | None = Query(default=None, description="Só esta empresa"),
     limite: int = Query(default=50, ge=1, le=100, description="Empresas por página"),
     deslocamento: int = Query(default=0, ge=0, le=1_000_000),
     acesso: AcessoConsumidor = Depends(_leitura),
     db: AsyncSession = Depends(get_session),
 ) -> UsoDasEmpresasOut:
     de, ate = periodo
-    try:
-        # Uma a mais, para saber se há próxima página.
-        empresas = await service.tenants_com_leitura(
-            db,
-            acesso.consumidor.id,
-            tenant_id=tenant_id,
-            limite=limite + 1,
-            deslocamento=deslocamento,
-        )
-    except service.RecursoNaoEncontrado as exc:
-        raise HTTPException(status_code=HTTP_404, detail=str(exc)) from exc
+    # Uma a mais, para saber se há próxima página.
+    empresas = await service.tenants_com_leitura(
+        db, acesso.consumidor.id, limite=limite + 1, deslocamento=deslocamento
+    )
     pagina = empresas[:limite]
     itens: dict[uuid.UUID, list[ContagemOut]] = {tenant.id: [] for tenant, _ in pagina}
     for linha in await uso_documentos.contar(db, list(itens), de=de, ate=ate):
@@ -153,3 +151,21 @@ async def uso_das_empresas(
         ],
         proximo_deslocamento=deslocamento + limite if len(empresas) > limite else None,
     )
+
+
+@router.get(
+    "/consumidor/tenants/{tenant_id}/uso/documentos",
+    response_model=UsoDaEmpresaOut,
+    summary="Documentos por mês de uma empresa do consumidor (dono ou vinculado com leitura)",
+)
+async def uso_de_uma_empresa(
+    tenant_id: uuid.UUID,
+    periodo: tuple[date, date] = Depends(_periodo),
+    acesso: AcessoConsumidor = Depends(_leitura),
+    db: AsyncSession = Depends(get_session),
+) -> UsoDaEmpresaOut:
+    try:
+        await service.tenants_com_leitura(db, acesso.consumidor.id, tenant_id=tenant_id, limite=1)
+    except service.RecursoNaoEncontrado as exc:
+        raise HTTPException(status_code=HTTP_404, detail=str(exc)) from exc
+    return await _uso_de(db, tenant_id, periodo)

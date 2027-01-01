@@ -390,6 +390,19 @@ async def test_sem_periodo_vale_o_mes_corrente_de_brasilia(
     assert doze.status_code == 200 and len(doze.json()["itens"]) == 2
 
 
+async def _de_uma(cliente, cab: dict, tenant_id: str):
+    return await cliente.get(
+        f"/v1/consumidor/tenants/{tenant_id}/uso/documentos",
+        params={"de": "2026-03", "ate": "2026-03"},
+        headers=cab,
+    )
+
+
+def _total(resposta) -> int:
+    assert resposta.status_code == 200, resposta.text
+    return sum(i["total"] for i in resposta.json()["itens"])
+
+
 async def _das_empresas(cliente, cab: dict, **params: Any):
     return await cliente.get(
         "/v1/consumidor/uso/documentos",
@@ -426,13 +439,14 @@ async def test_isolamento_entre_empresas_e_consumidores(cliente, sessao_db, dono
         segunda["id"]: ("dono", 0),
     }
     assert _por_empresa(await _das_empresas(cliente, outro["cab"])) == {alheia["id"]: ("dono", 4)}
-    de_outro = await _das_empresas(cliente, dono["cab"], tenant_id=alheia["id"])
-    inexistente = await _das_empresas(cliente, dono["cab"], tenant_id=str(uuid.uuid4()))
+    de_outro = await _de_uma(cliente, dono["cab"], alheia["id"])
+    inexistente = await _de_uma(cliente, dono["cab"], str(uuid.uuid4()))
     assert de_outro.status_code == inexistente.status_code == 404
     assert de_outro.json()["detail"] == inexistente.json()["detail"]
     assert set(de_outro.json()) == set(inexistente.json())
-    so_uma = await _das_empresas(cliente, dono["cab"], tenant_id=segunda["id"])
-    assert _por_empresa(so_uma) == {segunda["id"]: ("dono", 0)}
+    assert _total(await _de_uma(cliente, dono["cab"], segunda["id"])) == 0
+    assert _total(await _de_uma(cliente, dono["cab"], empresa["id"])) == 1
+    assert _total(await _de_uma(cliente, outro["cab"], alheia["id"])) == 4
 
 
 async def test_vinculado_so_ve_com_leitura_e_sem_delegacao(
@@ -447,8 +461,8 @@ async def test_vinculado_so_ve_com_leitura_e_sem_delegacao(
         empresa["id"]: ("vinculado", 1)
     }
     assert _por_empresa(await _das_empresas(cliente, emissor["cab"])) == {}
-    sem_leitura = await _das_empresas(cliente, emissor["cab"], tenant_id=empresa["id"])
-    assert sem_leitura.status_code == 404
+    assert (await _de_uma(cliente, emissor["cab"], empresa["id"])).status_code == 404
+    assert _total(await _de_uma(cliente, leitor["cab"], empresa["id"])) == 1
     # A credencial do vínculo não chega a `/v1/me`.
     pela_chave = await cliente.get("/v1/me/uso/documentos", headers=vinculo["cab"])
     assert pela_chave.status_code == 403
@@ -477,16 +491,12 @@ async def test_paginacao_por_empresa(cliente, dono, empresa) -> None:
     assert exata.json()["proximo_deslocamento"] is None
     alem = await _das_empresas(cliente, dono["cab"], deslocamento=9)
     assert alem.status_code == 200 and alem.json()["empresas"] == []
-    alem_de_uma = await _das_empresas(cliente, dono["cab"], tenant_id=empresa["id"], deslocamento=1)
-    # Uma empresa só não tem página: o deslocamento não esconde a dela nem troca o 404 da alheia por lista vazia.
-    assert _por_empresa(alem_de_uma) == {empresa["id"]: ("dono", 0)}
-    alheia = await _das_empresas(cliente, dono["cab"], tenant_id=str(uuid.uuid4()), deslocamento=1)
-    assert alheia.status_code == 404
 
 
 async def test_credencial_sem_leitura_nao_conta(cliente, dono) -> None:
     so_cria = await criar_consumidor(cliente, escopos=["tenants"])
     assert (await _das_empresas(cliente, so_cria["cab"])).status_code == 403
+    assert (await _de_uma(cliente, so_cria["cab"], str(uuid.uuid4()))).status_code == 403
 
 
 async def test_data_da_recusa_na_listagem_e_na_consulta(cliente, sessao_db, empresa) -> None:
@@ -508,6 +518,8 @@ async def test_data_da_recusa_na_listagem_e_na_consulta(cliente, sessao_db, empr
     assert datas == {str(reenviada.id): None, str(sem_trilha.id): None}
     uma = await cliente.get(f"/v1/emissoes/{recusada.id}", headers=empresa["cab"])
     assert datetime.fromisoformat(uma.json()["recusada_em"]) == ABRIL
+    outra = await cliente.get(f"/v1/emissoes/{reenviada.id}", headers=empresa["cab"])
+    assert outra.json()["recusada_em"] is None
     # Recusa sem trilha conta no mês da criação.
     assert await _contar(cliente, empresa) == {
         ("2026-03", "nfse", "emitida", "producao", "em_duvida"): 1,

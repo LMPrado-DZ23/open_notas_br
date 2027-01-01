@@ -4362,7 +4362,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 497 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 498 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -4662,6 +4662,11 @@ export class Rotas {
   /** `POST /v1/consumidor/tenants/{tenant_id}/rotacionar-chave` — Troca a chave principal da empresa sem a atual (perdida, vencida ou revogada) */
   postV1ConsumidorTenantsPorTenantIdRotacionarChave(tenant_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/rotacionar-chave`, opcoes);
+  }
+
+  /** `GET /v1/consumidor/tenants/{tenant_id}/uso/documentos` — Documentos por mês de uma empresa do consumidor (dono ou vinculado com leitura) */
+  getV1ConsumidorTenantsPorTenantIdUsoDocumentos(tenant_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/uso/documentos`, opcoes);
   }
 
   /** `GET /v1/consumidor/uso` — Requisições autenticadas por dia, tenant e operação (leitura/escrita) */

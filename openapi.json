@@ -6939,25 +6939,6 @@
         "operationId": "uso_das_empresas_v1_consumidor_uso_documentos_get",
         "parameters": [
           {
-            "name": "tenant_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Só esta empresa",
-              "title": "Tenant Id"
-            },
-            "description": "Só esta empresa"
-          },
-          {
             "name": "limite",
             "in": "query",
             "required": false,
@@ -7047,6 +7028,105 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UsoDasEmpresasOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/tenants/{tenant_id}/uso/documentos": {
+      "get": {
+        "tags": [
+          "uso"
+        ],
+        "summary": "Documentos por mês de uma empresa do consumidor (dono ou vinculado com leitura)",
+        "operationId": "uso_de_uma_empresa_v1_consumidor_tenants__tenant_id__uso_documentos_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^2[0-9]{3}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Primeiro mês, AAAA-MM; padrão: o mesmo de `ate`",
+              "title": "De"
+            },
+            "description": "Primeiro mês, AAAA-MM; padrão: o mesmo de `ate`"
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^2[0-9]{3}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Último mês, inclusive; padrão: o mês corrente em Brasília",
+              "title": "Ate"
+            },
+            "description": "Último mês, inclusive; padrão: o mês corrente em Brasília"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsoDaEmpresaOut"
                 }
               }
             }
