@@ -316,19 +316,6 @@ def prova_sem_relogio(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def redis_sem_relogio(monkeypatch):
-    """A resposta do Redis não depende da carga da máquina: o prazo de cada comando tem folga.
-
-    O prazo da produção conta o relógio do processo. Com o laço parado além dele, o comando estoura mesmo com o Redis
-    respondendo na hora, e a cota, que falha fechada, recusa a emissão com 503. Quem testa a demora encurta o prazo no
-    próprio teste; o valor da produção é conferido em `tests/test_core_redis.py`.
-    """
-    from app.core import redis
-
-    monkeypatch.setattr(redis, "PRAZO_S", 60.0)
-
-
-@pytest.fixture(autouse=True)
 def dns_sem_rede(monkeypatch):
     """Nenhum teste consulta DNS de verdade ao validar destino de webhook.
 

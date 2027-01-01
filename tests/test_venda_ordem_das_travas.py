@@ -39,7 +39,7 @@ from tests.contingencia_v2_comum import (
     rodar_worker,
     rota,
 )
-from tests.contrato_v2_comum import pedido, referencia, resposta_homologacao
+from tests.contrato_v2_comum import exigir_estado, pedido, referencia, resposta_homologacao
 from tests.contrato_v2_transportes_comum import MODELOS as TRANSPORTES
 from tests.contrato_v2_transportes_comum import envelhecer
 from tests.dfe_servicos_comum import DOCUMENTOS, IDS
@@ -146,6 +146,9 @@ async def test_gravador_nao_derruba_a_consulta_da_prova(
     corpo = resposta.json()
     assert (resposta.status_code, corpo["codigo"]) == (503, "LIMITADOR_INDISPONIVEL")
     assert corpo["pode_ter_sido_processada"] is False, caplog.text
+    # A falha de quem esperava a nota diz qual foi a recusa.
+    with pytest.raises(AssertionError, match=r"HTTP 503: .*'codigo': 'LIMITADOR_INDISPONIVEL'"):
+        exigir_estado(resposta, "rejeitado")
 
 
 async def _cancelar_duas_vezes(vendas: Venda, gravador) -> None:

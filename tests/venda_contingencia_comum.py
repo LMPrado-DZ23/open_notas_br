@@ -17,7 +17,7 @@ from tests.contingencia_v2_comum import (
     recusa,
     rota,
 )
-from tests.contrato_v2_comum import pedido, pedido_nfce
+from tests.contrato_v2_comum import exigir_estado, pedido, pedido_nfce
 from tests.test_contrato_v2_transportes import _offline
 from tests.test_v2_contingencia_servicos import CASOS
 from tests.test_v2_contingencia_servicos import Autoridade as AutoridadeDeServico
@@ -123,9 +123,9 @@ class Cena:
         """A normal rejeitada (A) e a off-line que a substitui (B), rejeitada na transmissão posterior."""
         self.recusar()
         a, resposta = await self.emitir()
-        assert resposta.json().get("estado") == "rejeitado", resposta.text
+        exigir_estado(resposta, "rejeitado")
         b, resposta = await self.emitir(offline=True, substitui_referencia=a)
-        assert resposta.json().get("estado") == "em_contingencia", resposta.text
+        exigir_estado(resposta, "em_contingencia")
         assert (await self.acao(b, "regularizar")).json()["estado"] == "rejeitado"
         self.autorizar()
         return a, b

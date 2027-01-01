@@ -14,6 +14,7 @@ from app.contrato_v2.complementos import (
 )
 from app.contrato_v2.numeracao import CAMPOS_SEMPRE_NO_HASH
 from app.nfe.pedido import EmitenteIn
+from httpx import Response
 from lxml import etree
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -173,6 +174,25 @@ NS = "http://www.portalfiscal.inf.br/nfe"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
 #: Agora, no fuso de Brasília: o prazo de 24 h do cancelamento conta a partir do `dhRecbto`.
 DH = datetime.now(UTC).astimezone(timezone(timedelta(hours=-3))).isoformat(timespec="seconds")
+
+
+#: O que a falha mostra da resposta. Fora ficam a chave, a prova e o que o pedido trouxe de pessoas.
+CAMPOS_DA_FALHA = (
+    "estado",
+    "codigo",
+    "title",
+    "detail",
+    "origem",
+    "pode_ter_sido_processada",
+    "rejeicao",
+)
+
+
+def exigir_estado(resposta: Response, estado: str) -> None:
+    """A emissão respondeu `estado`; senão, a falha diz o status HTTP e a recusa que veio no lugar."""
+    corpo = resposta.json()
+    visto = {campo: corpo[campo] for campo in CAMPOS_DA_FALHA if campo in corpo}
+    assert corpo.get("estado") == estado, f"esperado {estado}; HTTP {resposta.status_code}: {visto}"
 
 
 def _envelope(conteudo: str) -> bytes:

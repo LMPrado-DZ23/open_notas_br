@@ -14,9 +14,6 @@ from app.core import redis as modulo
 from app.core.config import Settings
 from redis.exceptions import TimeoutError as PrazoEsgotado
 
-#: Lido na importação, antes de `redis_sem_relogio` (`tests/conftest.py`) dar folga a cada teste.
-PRAZO_DA_PRODUCAO = modulo.PRAZO_S
-
 
 class RedisFalso:
     def __init__(self, resposta=True, erro: Exception | None = None) -> None:
@@ -66,14 +63,10 @@ class TestObterRedis:
 
 
 class TestPrazo:
-    def test_o_da_producao_sao_tres_segundos(self) -> None:
-        assert PRAZO_DA_PRODUCAO == 3.0
-
-    async def test_vale_para_conectar_e_para_responder(self) -> None:
+    async def test_sao_tres_segundos_para_conectar_e_para_responder(self) -> None:
         opcoes = modulo.obter_redis().connection_pool.connection_kwargs
 
-        assert opcoes["socket_connect_timeout"] == modulo.PRAZO_S == 60.0
-        assert opcoes["socket_timeout"] == modulo.PRAZO_S
+        assert opcoes["socket_connect_timeout"] == opcoes["socket_timeout"] == 3.0
 
     async def test_redis_que_nao_responde_estoura_o_prazo(self, monkeypatch) -> None:
         async def mudo(leitor: asyncio.StreamReader, escritor: asyncio.StreamWriter) -> None:

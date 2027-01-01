@@ -13,7 +13,7 @@ from app.db.session import obter_sessionmaker
 from sqlalchemy import select, update
 
 from tests import test_bpe_variantes_v2
-from tests.contrato_v2_comum import cabecalho
+from tests.contrato_v2_comum import cabecalho, exigir_estado
 from tests.contrato_v2_transportes_comum import MODELOS as TRANSPORTES
 from tests.test_cancelamento_pendente import JUSTIFICATIVA, SIMULADORES
 from tests.test_cancelamento_pendente import PEDIDOS as _PEDIDOS
@@ -45,13 +45,13 @@ class Venda:
 
     async def rejeitada(self, **extra: Any) -> str:
         referencia, resposta = await self.emitir(cenario_simulacao="rejeitar", **extra)
-        assert resposta.json().get("estado") == "rejeitado", resposta.text
+        exigir_estado(resposta, "rejeitado")
         return referencia
 
     async def autorizada(self, **extra: Any) -> str:
         referencia, resposta = await self.emitir(**extra)
         assert resposta.status_code == 201, resposta.text
-        assert resposta.json().get("estado") == "autorizado", resposta.text
+        exigir_estado(resposta, "autorizado")
         return referencia
 
     async def cancelar(self, referencia: str) -> None:

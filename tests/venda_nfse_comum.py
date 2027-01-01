@@ -28,6 +28,7 @@ from tests.apoio_emissao_municipal import (
     gerar_recusado,
     registrar_municipio,
 )
+from tests.contrato_v2_comum import exigir_estado
 from tests.contrato_v2_nfse_comum import corpo
 from tests.test_contrato_v2_nfse import CANCELAR, _envelhecer, _rejeicao
 from tests.test_integracoes import cabecalho as cabecalho_do_tenant
@@ -43,7 +44,7 @@ class Nacional:
         self.sefin.falhar_emissao = _rejeicao()
         pedido = corpo(**extra)
         resposta = await nacional.emitir(self.cliente, self.quem, pedido)
-        assert resposta.json().get("estado") == "rejeitado", resposta.text
+        exigir_estado(resposta, "rejeitado")
         self.sefin.falhar_emissao = None
         referencia: str = pedido["referencia"]
         return referencia
@@ -55,7 +56,7 @@ class Nacional:
     async def substituir(self, original: str) -> str:
         nova = nacional.substituta(documento__valores__vServPrest__vServ_cents=9900)
         resposta = await nacional.substituir(self.cliente, self.quem, original, nova)
-        assert resposta.json().get("estado") == "autorizado", resposta.text
+        exigir_estado(resposta, "autorizado")
         referencia: str = nova["referencia"]
         return referencia
 
@@ -119,7 +120,7 @@ class Municipal:
     async def rejeitada(self, **extra: Any) -> str:
         self.transporte.respostas["GerarNfse"] = [gerar_recusado("E10")]
         referencia, resposta = await self.emitir(**extra)
-        assert resposta.json().get("estado") == "rejeitado", resposta.text
+        exigir_estado(resposta, "rejeitado")
         self.autorizar()
         return str(referencia)
 
@@ -144,7 +145,7 @@ class Municipal:
         resposta = await municipal.emitir(
             self.cliente, self.quem, nova, f"{municipal.BASE}/{original}/substituicao"
         )
-        assert resposta.json().get("estado") == "autorizado", resposta.text
+        exigir_estado(resposta, "autorizado")
         referencia: str = nova["referencia"]
         return referencia
 
@@ -199,7 +200,7 @@ def nfse(request) -> Any:
 
 async def autorizada(cena: Any, **extra: Any) -> str:
     referencia, resposta = await cena.emitir(**extra)
-    assert resposta.json().get("estado") == "autorizado", resposta.text
+    exigir_estado(resposta, "autorizado")
     return str(referencia)
 
 
