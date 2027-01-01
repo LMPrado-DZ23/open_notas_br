@@ -12,6 +12,7 @@ from app.db.models.consumidor import (
     CredencialConsumidor,
     CriacaoIdempotente,
     Empresa,
+    EncerramentoDeCredenciais,
     Estabelecimento,
     UsoConsumidor,
     VinculoConsumidor,
@@ -77,6 +78,7 @@ from app.db.models.rbac import (
     UsuarioPapel,
 )
 from app.db.models.responsavel_tecnico import CsrtTenant, ResponsavelTecnicoTenant
+from app.db.models.servico import ChaveDeServico, Servico
 from app.db.models.tax import CalculoAudit, TenantAliquotaIbsCbs
 from app.db.models.tenant import ChaveDeTenant, Tenant, TenantCertificate, TenantFiscalConfig
 from app.db.models.vendas import RegrasDocumento, Venda
@@ -88,6 +90,7 @@ __all__ = [
     "BatchJob",
     "CalculoAudit",
     "CertificadoUso",
+    "ChaveDeServico",
     "ChaveDeTenant",
     "Consumidor",
     "CredencialConsumidor",
@@ -103,6 +106,7 @@ __all__ = [
     "DocumentoRecebido",
     "DocumentoV2",
     "Empresa",
+    "EncerramentoDeCredenciais",
     "Estabelecimento",
     "EventoRecebido",
     "EventoV2",
@@ -140,6 +144,7 @@ __all__ = [
     "ReferenciaV2Removida",
     "RegrasDocumento",
     "ResponsavelTecnicoTenant",
+    "Servico",
     "StatusApuracao",
     "StatusCancelamentoNfce",
     "StatusConsultaReciboNfce",

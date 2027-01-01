@@ -66,7 +66,7 @@ REGRAS: tuple[Regra, ...] = (
     Regra(
         "chave_do_motor",
         # `app/core/security.py`: prefixo e `token_urlsafe(32)`, sempre 43 caracteres.
-        re.compile(r"\bnbc?_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])"),
+        re.compile(r"\bnb[cs]?_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])"),
         "chave de API deste motor (tenant ou consumidor)",
     ),
     Regra(
