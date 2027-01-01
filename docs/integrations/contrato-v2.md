@@ -1212,6 +1212,7 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
+| `vTotTribPorEsfera` | VTotTribIn ou null | não |
 | `entrega` | LocalEntregaIn ou null | não |
 | `autXML` | lista de AutXmlNfeIn ou null | não |
 | `compra` | CompraIn ou null | não |
@@ -3827,6 +3828,13 @@ Em BP-e, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás, o `vTotDF
 01/03/2027 (data de Brasília), e por isso não há aviso do total.
 Nas rotas da v1 que devolvem só o XML gerado (BP-e e variantes, NFCom, NFAg, NFGás, CT-e, CT-e OS e CT-e
 Simplificado), os mesmos códigos vêm no cabeçalho `X-Aviso`, separados por vírgula.
+`TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: a NFS-e nacional de ME/EPP ou de não optante saiu com os tributos
+aproximados (Lei 12.741/2012) em 0,00 nas três esferas porque o pedido não os informou, e o leiaute não deixa
+omitir: a nota diz ao consumidor que a carga é zero. O motor não calcula percentual. Informe
+`documento.valores.trib.totTrib` (`vTotTrib`, `pTotTrib` ou, na ME/EPP, `pTotTribSN_ppm`); zero informado no pedido
+não avisa, e o MEI, para quem a informação é facultativa (Decreto 8.264/2014, art. 8º), também não. Vem na emissão,
+na consulta e na repetição do `/v2`, em `/v1/emissoes` e em `documento.avisos` de `/v2/vendas`. Sem a nota da
+SEFIN (emissão sem resposta), só aparece na consulta que a trouxer.
 
 ### Alertas da SEFAZ (`cStat` 120)
 

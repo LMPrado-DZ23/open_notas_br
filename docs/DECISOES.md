@@ -5697,3 +5697,24 @@ Toda DPS de homologação saía em 1.01, por erro de leitura da página de ender
 - O motivo `leiaute-sem-endpoint` do `X-DANFSe-Reserva` saiu: nenhum par atendido fica sem endpoint.
 
 Testes: `tests/test_nfse_homologacao_102.py`.
+
+## 2027-01-01 — Tributos aproximados da Lei 12.741/2012 (J49)
+
+Fontes: `sources/oficiais/lei-12741/` (Lei 12.741/2012, art. 1º; Decreto 8.264/2014, arts. 2º, 8º e 9º), XSD da DPS 1.01 e
+1.02 (`TCTribTotal`) e Anexo I v1.02 da NFS-e (E0710, E0712 e E0713).
+
+- **Quem calcula é o cliente.** O motor não traz nem estima percentual. Na NF-e e na NFC-e o total é a soma do
+  `vTotTrib` dos itens; as três esferas entram no campo opcional `vTotTribPorEsfera` do pedido, têm de somar
+  `total.vTotTrib_cents` (senão 422 `TOTAL_DIVERGENTE`) e vão escritas no `infCpl` (Decreto, art. 2º, parágrafo único),
+  depois do texto do pedido, dentro dos 5000 caracteres do XSD. Campo ausente não entra no hash de idempotência.
+- **Impressos.** Cupom e DANFE (A4 e simplificado) mostram o total só quando o XML traz `vTotTrib`; no DANFE, só na
+  venda a consumidor final (`indFinal` 1).
+- **NFS-e de ME/EPP e de não optante sem o dado.** Não há forma válida de não informar: `totTrib` é obrigatório, a
+  escolha não tem ramo vazio e o `indTotTrib` é vedado aos dois (E0712 e E0713). A DPS continua saindo com `pTotTrib`
+  0,00 e a resposta (`/v2`, e `/v1/emissoes`) traz `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`. O aviso olha o XML e o pedido
+  gravado: zero informado pelo cliente não avisa. Ele depende do XML do documento: sem resposta da SEFIN, só aparece na
+  consulta que o trouxer. Continua pendente, com o dono, recusar a emissão sem o dado.
+- **MEI.** Sai com `indTotTrib` 0 e sem aviso: o Decreto 8.264/2014, art. 8º, torna a informação facultativa para o MEI, e
+  o Anexo I só lhe veda o `pTotTribSN` (E0710).
+- **`p_tot_trib_sn`** da configuração fiscal vale na emissão pelo `/v1`; no `/v2` o percentual vai no pedido
+  (`pTotTribSN_ppm`). Comportamento anterior, mantido.
