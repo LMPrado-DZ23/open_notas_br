@@ -1568,7 +1568,7 @@ XML do evento com o protocolo (procEventoNF3e)
 
 Papel de treino: o DANFSe do pedido, sem transmitir nem gravar
 
-Corpo: `application/json`: PedidoNfseV2In ou NfseNacionalV2In
+Corpo: `application/json`: PedidoNfseV2In ou NfseNacionalPreviaV2In
 
 - `200`: PDF com a faixa SEM VALOR FISCAL; nada é gravado
 - `409`: O mesmo 409 da emissão, ou REPRESENTACAO_BLOQUEADA

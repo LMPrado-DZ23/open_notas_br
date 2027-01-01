@@ -10,9 +10,10 @@ O PDF é o do gerador da emissão, com a faixa "SEM VALOR FISCAL" em cada folha,
 """
 
 from collections.abc import Callable
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
+from pydantic import Discriminator, Tag
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -21,6 +22,7 @@ from app.api.v1.contingencia import xml_do_impresso
 from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v2 import nfse, transportes
 from app.api.v2.documentos import _modelo_com_motor, preparar_pedido
+from app.api.v2.previa_nfse import NfseNacionalPreviaV2In, emitente_impresso
 from app.api.v2.representacao import escolher_formato
 from app.cadastro.logos import logo_do_emitente
 from app.certificates import service as certificados
@@ -32,6 +34,7 @@ from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.transmissao import exigir_escopo_de_emissao
+from app.core.xml_seguro import ler_xml_externo
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import gerar_pdf
@@ -47,6 +50,7 @@ from app.nfe.pedido import montar_nota
 from app.nfe.responsavel_tecnico_servico import sem_csrt
 from app.nfe.validacao import ErroValidacaoNFe, validar_xsd
 from app.nfse import servico as servico_nfse
+from app.nfse.constants import GRUPO_DO_EMITENTE
 from app.nfse.dps import extrair_id
 from app.nfse.nota_simulada import ano_mes_da_dps, chave_simulada, nfse_da_dps
 
@@ -79,6 +83,21 @@ async def _pdf(funcao: Callable[..., bytes], /, *args: Any, **kwargs: Any) -> Re
 # ---------------------------------------------------------------------------- NFS-e nacional
 
 
+def _cnpj_do_emitente(dps: bytes) -> str:
+    """O CNPJ de quem a DPS diz que emite; vazio quando é pessoa física, que o cadastro não guarda."""
+    inf = ler_xml_externo(dps).find("{*}infDPS")
+    assert inf is not None
+    grupo = GRUPO_DO_EMITENTE.get(inf.findtext("{*}tpEmit") or "", "prest")
+    return inf.findtext(f"{{*}}{grupo}/{{*}}CNPJ") or ""
+
+
+#: O corpo da emissão; no obsoleto, que não diz quem emite, mais `emitente_do_papel`.
+CorpoDaPrevia = Annotated[
+    Annotated[nfse.PedidoNfseV2In, Tag("dps")] | Annotated[NfseNacionalPreviaV2In, Tag("obsoleto")],
+    Discriminator(nfse._formato),
+]
+
+
 @router.post(
     f"/{nfse.MODELO}/previa",
     summary="Papel de treino: o DANFSe do pedido, sem transmitir nem gravar",
@@ -86,12 +105,22 @@ async def _pdf(funcao: Callable[..., bytes], /, *args: Any, **kwargs: Any) -> Re
     responses=RESPOSTAS,
 )
 async def previa_nfse(
-    pedido: nfse.CorpoDaEmissao,
+    corpo: CorpoDaPrevia,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> Response:
     exigir_escopo_de_emissao(tenant, detalhe=ESCOPO)
+    papel = None
+    pedido: nfse.PedidoNfseV2In | nfse.NfseNacionalV2In
+    if isinstance(corpo, NfseNacionalPreviaV2In):
+        papel = corpo.emitente_do_papel
+        # Daqui em diante, o corpo da emissão: o campo da prévia não vai para a fatura.
+        pedido = nfse.NfseNacionalV2In.model_validate(
+            corpo.model_dump(exclude={"emitente_do_papel"}, exclude_unset=True)
+        )
+    else:
+        pedido = corpo
     await nfse._conferir_rota(db, tenant, pedido, settings)
     dados = nfse._dados_da_emissao(pedido)
     fatura = emissoes.fatura_da_emissao(
@@ -121,9 +150,16 @@ async def previa_nfse(
         raise nfse._recusa_local(exc, str(exc)) from exc
     # Mês 00 também na chave da NFS-e: a de uma nota emitida leva o mês do `dhEmi`.
     chave = chave_simulada(extrair_id(dps), versao, f"{ano_mes_da_dps(dps)[:2]}00")
-    # O nome do emitente só o corpo do leiaute traz; a DPS não o leva, e o endereço quem tem é o cadastro da SEFIN.
-    declarado = pedido.emitente.xNome if isinstance(pedido, nfse.PedidoNfseV2In) else None
-    xml = nfse_da_dps(dps, chave, versao, nome_do_emitente=declarado).decode()
+    # O nome e o endereço de quem emite a DPS não leva: vêm do pedido ou, o nome, do cadastro.
+    informado, grupo = (
+        (pedido.emitente, "emitente")
+        if isinstance(pedido, nfse.PedidoNfseV2In)
+        else (papel, "emitente_do_papel")
+    )
+    emitente = await emitente_impresso(
+        db, tenant.id, informado, cnpj=_cnpj_do_emitente(dps), grupo=grupo
+    )
+    xml = nfse_da_dps(dps, chave, versao, emitente_do_papel=emitente).decode()
     return await _pdf(
         gerar_do_xml,
         xml,

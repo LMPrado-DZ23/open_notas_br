@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import re
+import uuid
 from io import BytesIO
 from typing import Any
 
@@ -20,12 +21,13 @@ from app.contrato_v2.previa import (
 from app.core.config import Settings, get_settings
 from app.danfe import ErroRepresentacao
 from app.db.base import Base
+from app.db.models.consumidor import Empresa, Estabelecimento
 from app.db.models.tenant import TenantFiscalConfig
 from app.nfe.transporte import ClienteSefaz
 from app.nfe.validacao import ErroValidacaoNFe
 from app.nfse import factory
 from pypdf import PdfReader
-from sqlalchemy import text, update
+from sqlalchemy import select, text, update
 
 from notasbr.cadastros import CnpjAlfanumericoNaoAceito
 from notasbr.chave import ChaveAcesso
@@ -118,6 +120,8 @@ def conferir_papel(resposta) -> str:
     assert all(any(m.texto == FAIXA for m in marcas(pagina)) for pagina in paginas)
     escrito = texto_do_pdf(resposta.content)
     assert "SEM PROTOCOLO" not in escrito
+    # Nada marcado como simulado nem texto de dublê: o papel é o do documento real.
+    assert not re.search(r"simulad[oa]s?\b|dubl[eê]", escrito.replace(FAIXA, ""), re.I), escrito
     assert "Campos não encontrados" not in escrito
     return escrito
 
@@ -323,6 +327,21 @@ async def com_config(cliente, app_teste, chave_api) -> dict[str, str]:
     return chave_api
 
 
+ENDERECO = {
+    "xLgr": "Rua das Flores",
+    "nro": "100",
+    "xBairro": "Centro",
+    "endNac": {"cMun": contrato_v2_nfse_comum.MUNICIPIO, "CEP": "01001000"},
+}
+#: O que só a prévia aceita no corpo obsoleto, que não diz quem emite.
+PAPEL = {"emitente_do_papel": {"xNome": "Barbearia Exemplo Ltda", "end": ENDERECO}}
+
+
+def nota(**trocas: Any) -> dict[str, Any]:
+    """O corpo do leiaute com o endereço de quem emite, que o papel precisa."""
+    return contrato_v2_nfse_comum.corpo(**{"emitente__end": ENDERECO, **trocas})
+
+
 def antigo() -> dict[str, Any]:
     return {
         "referencia": contrato_v2_transportes_comum.referencia(),
@@ -338,12 +357,15 @@ def antigo() -> dict[str, Any]:
 
 @pytest.mark.parametrize("novo", [True, False], ids=["leiaute", "obsoleto"])
 async def test_nfse_sem_certificado_e_sem_gravar(cliente, sessao_db, com_config, novo) -> None:
-    corpo = contrato_v2_nfse_comum.corpo() if novo else antigo()
+    corpo = nota() if novo else {**antigo(), **PAPEL}
     antes = await retrato(sessao_db)
     resposta = await cliente.post("/v2/nfse-nacional/previa", json=corpo, headers=com_config)
     escrito = conferir_papel(resposta)
     assert "11.222.333/0001-81" in escrito
-    assert ("EMPRESA DE TESTE LTDA" in escrito) is novo
+    assert ("EMPRESA DE TESTE LTDA" if novo else "Barbearia Exemplo Ltda") in escrito
+    assert "Rua das Flores, 100" in escrito
+    # A descrição nacional do código é da SEFIN: o papel não a inventa.
+    assert "Código de tributação nacional" not in escrito
     nada_mudou(antes, await retrato(sessao_db))
 
 
@@ -360,9 +382,7 @@ async def test_nfse_chave_com_mes_00_e_qr_da_previa(cliente, com_config, monkeyp
 
     monkeypatch.setattr(service, "gerar_danfse", _espia)
     assert previa.gerar_do_xml is service.gerar_do_xml
-    resposta = await cliente.post(
-        "/v2/nfse-nacional/previa", json=contrato_v2_nfse_comum.corpo(), headers=com_config
-    )
+    resposta = await cliente.post("/v2/nfse-nacional/previa", json=nota(), headers=com_config)
     assert resposta.status_code == 200, resposta.text
     (dados,) = vistos
     assert dados.qr_code_url == URL_QR_PREVIA
@@ -371,7 +391,7 @@ async def test_nfse_chave_com_mes_00_e_qr_da_previa(cliente, com_config, monkeyp
 
 
 async def test_nfse_sem_configuracao_e_o_mesmo_erro_da_emissao(cliente, chave_api) -> None:
-    corpo = contrato_v2_nfse_comum.corpo()
+    corpo = nota()
     emissao = await cliente.post(
         "/v2/nfse-nacional/documentos",
         json=corpo,
@@ -420,9 +440,7 @@ async def test_nada_de_outra_empresa(cliente, tenant_pronto, sem_transporte) -> 
     resposta = await cliente.post("/v2/nfe/previa", json=corpo, headers=outra)
     conferir_papel(resposta)
     # A configuração fiscal de uma empresa não serve à prévia de NFS-e de outra.
-    resposta = await cliente.post(
-        "/v2/nfse-nacional/previa", json=contrato_v2_nfse_comum.corpo(), headers=outra
-    )
+    resposta = await cliente.post("/v2/nfse-nacional/previa", json=nota(), headers=outra)
     assert resposta.status_code >= 400
 
 
@@ -479,7 +497,7 @@ async def test_nfse_em_producao_nao_exige_habilitacao(cliente, sessao_db, com_co
     # A rota do município conferida em fonte oficial é do cadastro, e a emissão em produção também a exige.
     sem_rota = await cliente.post(
         "/v2/nfse-nacional/previa",
-        json=contrato_v2_nfse_comum.corpo(ambiente="producao"),
+        json=nota(ambiente="producao"),
         headers=com_config,
     )
     assert sem_rota.json()["codigo"] == "NFSE_ROTA_INDEFINIDA", sem_rota.text
@@ -493,7 +511,7 @@ async def test_nfse_em_producao_nao_exige_habilitacao(cliente, sessao_db, com_co
     antes = await retrato(sessao_db)
     resposta = await cliente.post(
         "/v2/nfse-nacional/previa",
-        json=contrato_v2_nfse_comum.corpo(ambiente="producao"),
+        json=nota(ambiente="producao"),
         headers=com_config,
     )
     conferir_papel(resposta)
@@ -582,7 +600,7 @@ async def test_nfse_confere_os_grupos_como_a_emissao(cliente, sessao_db, com_con
         headers=com_config,
     )
     await _extra(sessao_db, EXTRA_IBS_CBS)
-    corpo = {**antigo(), **GRUPOS, "valor": valor}
+    corpo = {**antigo(), **PAPEL, **GRUPOS, "valor": valor}
     antes = await retrato(sessao_db)
     resposta = await cliente.post("/v2/nfse-nacional/previa", json=corpo, headers=com_config)
     if valor == "300.00":
@@ -630,7 +648,7 @@ async def test_nfse_prestador_que_nao_e_o_do_certificado(cliente, tenant_pronto)
         },
         headers=dono,
     )
-    corpo = contrato_v2_nfse_comum.corpo(emitente__CNPJ="11444777000161")
+    corpo = nota(emitente__CNPJ="11444777000161")
     resposta = await cliente.post("/v2/nfse-nacional/previa", json=corpo, headers=dono)
     assert resposta.status_code == 422, resposta.text
     assert "não é o prestador pedido" in resposta.json()["detail"]
@@ -682,3 +700,118 @@ async def test_assinador_que_nao_aceita_cnpj_com_letra(cliente, chave_api, monke
     )
     assert resposta.status_code == 422, resposta.text
     assert "não aceita CNPJ com letra" in resposta.json()["detail"]
+
+
+async def _estabelecimento(sessao, slug_cnpj: str, *, nome: str | None, empresa: str) -> None:
+    """Cadastra o estabelecimento na conta que tem a configuração fiscal."""
+    dono = (await sessao.execute(select(TenantFiscalConfig.tenant_id))).scalars().first()
+    raiz = Empresa(tenant_id=dono, cnpj_raiz=slug_cnpj[:8], nome=empresa)
+    sessao.add(raiz)
+    await sessao.flush()
+    sessao.add(Estabelecimento(tenant_id=dono, empresa_id=raiz.id, cnpj=slug_cnpj, nome=nome))
+    await sessao.commit()
+
+
+@pytest.mark.parametrize(
+    ("corpo", "grupo"),
+    [
+        (lambda: contrato_v2_nfse_comum.corpo(emitente__xNome=None), "emitente"),
+        (antigo, "emitente_do_papel"),
+    ],
+    ids=["leiaute", "obsoleto"],
+)
+async def test_nfse_sem_nome_nem_endereco_diz_o_que_falta(
+    cliente, sessao_db, com_config, corpo, grupo
+) -> None:
+    antes = await retrato(sessao_db)
+    resposta = await cliente.post("/v2/nfse-nacional/previa", json=corpo(), headers=com_config)
+    assert resposta.status_code == 422, resposta.text
+    erro = resposta.json()
+    assert erro["codigo"] == "PEDIDO_INVALIDO"
+    assert erro["campo"] == f"{grupo}.xNome"
+    assert f"`{grupo}.xNome`" in erro["detail"] and f"`{grupo}.end`" in erro["detail"]
+    nada_mudou(antes, await retrato(sessao_db))
+
+
+async def test_nfse_so_sem_endereco(cliente, com_config) -> None:
+    resposta = await cliente.post(
+        "/v2/nfse-nacional/previa", json=contrato_v2_nfse_comum.corpo(), headers=com_config
+    )
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["campo"] == "emitente.end"
+    assert "emitente.xNome" not in resposta.json()["detail"]
+
+
+async def test_nfse_municipio_do_emitente_desconhecido(cliente, com_config) -> None:
+    corpo = nota(emitente__end={**ENDERECO, "endNac": {"cMun": "9999999", "CEP": "01001000"}})
+    resposta = await cliente.post("/v2/nfse-nacional/previa", json=corpo, headers=com_config)
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["campo"] == "emitente.end.endNac.cMun"
+
+
+@pytest.mark.parametrize("com_nome", [True, False], ids=["estabelecimento", "empresa"])
+async def test_nfse_nome_vem_do_cadastro_so_para_ler(
+    cliente, sessao_db, com_config, com_nome
+) -> None:
+    await _estabelecimento(
+        sessao_db,
+        contrato_v2_nfse_comum.CNPJ,
+        nome="Filial Cadastrada" if com_nome else None,
+        empresa="Matriz Cadastrada",
+    )
+    antes = await retrato(sessao_db)
+    resposta = await cliente.post(
+        "/v2/nfse-nacional/previa",
+        json=nota(emitente__xNome=None, emitente__fone="1133334444"),
+        headers=com_config,
+    )
+    escrito = conferir_papel(resposta)
+    assert ("Filial Cadastrada" if com_nome else "Matriz Cadastrada") in escrito
+    nada_mudou(antes, await retrato(sessao_db))
+
+
+async def test_nfse_nome_do_pedido_vale_sobre_o_cadastro(cliente, sessao_db, com_config) -> None:
+    await _estabelecimento(
+        sessao_db, contrato_v2_nfse_comum.CNPJ, nome="Filial Cadastrada", empresa="Matriz"
+    )
+    resposta = await cliente.post("/v2/nfse-nacional/previa", json=nota(), headers=com_config)
+    escrito = conferir_papel(resposta)
+    assert "EMPRESA DE TESTE LTDA" in escrito and "Filial Cadastrada" not in escrito
+
+
+async def test_emissao_nao_tem_o_campo_da_previa(cliente, com_config) -> None:
+    corpo = {**antigo(), **PAPEL}
+    resposta = await cliente.post(
+        "/v2/nfse-nacional/documentos",
+        json=corpo,
+        headers={**com_config, "Idempotency-Key": corpo["referencia"]},
+    )
+    assert resposta.status_code == 422, resposta.text
+    assert "emitente_do_papel" in resposta.text
+
+
+async def test_nfse_nome_nunca_vem_do_cadastro_de_outra_conta(
+    cliente, sessao_db, com_config
+) -> None:
+    outra = await tenant_com_escopo(cliente)
+    dono = uuid.UUID(outra["tenant"]["id"])
+    empresa = Empresa(
+        tenant_id=dono, cnpj_raiz=contrato_v2_nfse_comum.CNPJ[:8], nome="Empresa Alheia"
+    )
+    sessao_db.add(empresa)
+    await sessao_db.flush()
+    sessao_db.add(
+        Estabelecimento(
+            tenant_id=dono,
+            empresa_id=empresa.id,
+            cnpj=contrato_v2_nfse_comum.CNPJ,
+            nome="Filial Alheia",
+        )
+    )
+    await sessao_db.commit()
+    resposta = await cliente.post(
+        "/v2/nfse-nacional/previa", json=nota(emitente__xNome=None), headers=com_config
+    )
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["campo"] == "emitente.xNome"
+    assert "Alheia" not in resposta.text

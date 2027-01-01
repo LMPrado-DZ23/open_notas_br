@@ -26209,10 +26209,10 @@
                     "$ref": "#/components/schemas/PedidoNfseV2In"
                   },
                   {
-                    "$ref": "#/components/schemas/NfseNacionalV2In"
+                    "$ref": "#/components/schemas/NfseNacionalPreviaV2In"
                   }
                 ],
-                "title": "Pedido"
+                "title": "Corpo"
               }
             }
           }
@@ -63782,6 +63782,62 @@
         "title": "EmitenteBPeIn",
         "description": "Grupo `emit`. CNPJ numérico ou alfanumérico (NT Conjunta DF-e 2025.001; `TCnpj` do pacote), com a vigência por ambiente."
       },
+      "EmitenteDoPapelIn": {
+        "properties": {
+          "xNome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xnome"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnderecoNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "EmitenteDoPapelIn",
+        "description": "Só da prévia: quem emite, para o corpo obsoleto, que não tem `emitente`. Os nomes são os da DPS."
+      },
       "EmitenteMdfeTag": {
         "properties": {
           "CNPJ": {
@@ -94026,6 +94082,264 @@
         ],
         "title": "NfeStatusOut",
         "description": "Status do serviço de autorização. `cStat 107` NÃO é autorização (A5)."
+      },
+      "NfseNacionalPreviaV2In": {
+        "properties": {
+          "ajuste_bc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AjusteBCIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`valores/vAjusteBC` (itens 2.3 e 2.13)"
+          },
+          "atividade_evento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AtividadeEventoIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`serv/atvEvento` (item 2.14)"
+          },
+          "obra": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObraIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`serv/obra`: obrigatório quando o serviço da configuração é de um dos subitens de obra (E0370), opcional no 99.01.01 e vedado nos outros (E0372)"
+          },
+          "imovel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImovelIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`IBSCBS/imovel` (item 2.6)"
+          },
+          "bens_moveis": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BemMovelIn"
+                },
+                "type": "array",
+                "maxItems": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bens Moveis",
+            "description": "`IBSCBS/bensMoveis` (item 2.7)"
+          },
+          "condominios": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CondominiosIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`IBSCBS/condominios` (itens 2.15 e 2.19)"
+          },
+          "idempotency_key": {
+            "type": "null",
+            "title": "Idempotency Key",
+            "description": "a chave é a `referencia`, no cabeçalho `Idempotency-Key`"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "descricao": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Descricao"
+          },
+          "competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Competencia",
+            "description": "AAAA-MM; vazio usa a data atual"
+          },
+          "data_competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Competencia",
+            "description": "AAAA-MM-DD: data da prestação do serviço, que vai na competência da nota (`dCompet` da DPS nacional ou `Competencia` do RPS municipal). Obrigatória quando `competencia` não é o mês da emissão (horário de Brasília); com as duas, o mês tem de ser o mesmo. Vazia, a competência é o dia da emissão.",
+            "examples": [
+              "2026-11-28"
+            ]
+          },
+          "tomador_documento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Documento"
+          },
+          "tomador_nome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Nome"
+          },
+          "tomador_email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Email"
+          },
+          "referencia_externa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencia Externa",
+            "description": "Id no sistema de origem (venda no DZ23, atendimento no Brizu)."
+          },
+          "origem": {
+            "$ref": "#/components/schemas/OrigemFatura",
+            "default": "api"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "municipio_ibge": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Municipio Ibge",
+            "description": "Município de incidência (7 dígitos). Obrigatório quando o tenant tem configuração fiscal para mais de um município no mesmo ambiente: a nota não escolhe município por conta própria."
+          },
+          "prestador_cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prestador Cnpj",
+            "description": "CNPJ do estabelecimento prestador. Obrigatório quando o tenant tem mais de uma filial configurada no mesmo município e ambiente"
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia"
+          },
+          "emitente_do_papel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmitenteDoPapelIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valor",
+          "descricao",
+          "ambiente",
+          "referencia",
+          "calculo"
+        ],
+        "title": "NfseNacionalPreviaV2In",
+        "description": "O corpo obsoleto da emissão, mais `emitente_do_papel`, que a emissão não tem.",
+        "deprecated": true
       },
       "NfseNacionalV2In": {
         "properties": {

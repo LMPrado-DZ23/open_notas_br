@@ -51,6 +51,22 @@ DO_IBS_CBS = frozenset({"101", "102", "103", "104", SO_DO_IBS_CBS, "199"})
 
 
 @dataclass(frozen=True, slots=True)
+class EmitenteImpresso:
+    """Quem emite, como o papel de treino o imprime: o que a DPS não leva e o pedido ou o cadastro disseram."""
+
+    nome: str
+    logradouro: str
+    numero: str
+    complemento: str | None
+    bairro: str
+    codigo_municipio: str
+    uf: str
+    cep: str
+    fone: str | None = None
+    email: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class _Dps:
     """Leitura da DPS pelo caminho das tags, sem depender do prefixo do namespace."""
 
@@ -273,17 +289,45 @@ def _ibscbs(dps: _Dps, issqn: _Issqn) -> str:
     )
 
 
+def _emit(
+    dps: _Dps, quem: str, tag: str, codigo: str, uf: str, papel: EmitenteImpresso | None
+) -> str:
+    documento = _tags(**{tag: dps.texto(f"{quem}/{tag}")})
+    if papel is None:
+        return (
+            f"<emit>{documento}"
+            f"<xNome>{escape(dps.texto(f'{quem}/xNome') or 'Emitente simulado')}</xNome>"
+            "<enderNac><xLgr>Endereço simulado</xLgr><nro>S/N</nro><xBairro>Simulado</xBairro>"
+            f"{_tags(cMun=codigo, UF=uf)}<CEP>00000000</CEP></enderNac></emit>"
+        )
+    endereco = _tags(
+        xLgr=papel.logradouro,
+        nro=papel.numero,
+        xCpl=papel.complemento,
+        xBairro=papel.bairro,
+        cMun=papel.codigo_municipio,
+        UF=papel.uf,
+        CEP=papel.cep,
+    )
+    return (
+        f"<emit>{documento}{_tags(xNome=papel.nome)}<enderNac>{endereco}</enderNac>"
+        f"{_tags(fone=papel.fone, email=papel.email)}</emit>"
+    )
+
+
 def nfse_da_dps(
     dps_assinada: bytes,
     chave: str,
     versao: VersaoLeiaute,
     representacao: tuple[str, str] | None = None,
-    nome_do_emitente: str | None = None,
+    emitente_do_papel: EmitenteImpresso | None = None,
 ) -> bytes:
     """O `NFSe` do XSD da versão em volta da DPS, com a assinatura dela no lugar da do Sistema Nacional.
 
     A DPS não leva o nome nem o endereço de quem emite (E0121 e E0128): o cadastro da SEFIN os tem, e aqui saem marcados
-    como simulados; `nome_do_emitente` é o que o pedido declarou, quando quem chama o tem. DPS ilegível vira a nota sem valores: o dublê não recusa.
+    como simulados. Com `emitente_do_papel` (o papel de treino) nada é marcado nem inventado: o emitente é o informado, e o
+    que não se sabe (a descrição nacional do código de tributação, que só a SEFIN tem) fica de fora. DPS ilegível vira a
+    nota sem valores: o dublê não recusa.
     """
     try:
         raiz = ler_xml_externo(dps_assinada)
@@ -292,17 +336,12 @@ def nfse_da_dps(
     dps = _Dps(None if raiz is None else raiz.find("{*}infDPS"))
     issqn = _issqn(dps)
     codigo = dps.texto("cLocEmi")
-    nome, uf = municipio(codigo) or ("Município simulado", "")
+    nome, uf = municipio(codigo) or ("" if emitente_do_papel else "Município simulado", "")
     prestacao = municipio(dps.texto("serv/locPrest/cLocPrestacao")) or (nome, uf)
     quem = GRUPO_DO_EMITENTE.get(dps.texto("tpEmit"), "prest")
     tag = "CPF" if dps.texto(f"{quem}/CPF") else "CNPJ"
     numero = dps.texto("nDPS") or "1"
-    emitente = (
-        f"<emit>{_tags(**{tag: dps.texto(f'{quem}/{tag}')})}"
-        f"<xNome>{escape(dps.texto(f'{quem}/xNome') or nome_do_emitente or 'Emitente simulado')}</xNome>"
-        "<enderNac><xLgr>Endereço simulado</xLgr><nro>S/N</nro><xBairro>Simulado</xBairro>"
-        f"{_tags(cMun=codigo, UF=uf)}<CEP>00000000</CEP></enderNac></emit>"
-    )
+    emitente = _emit(dps, quem, tag, codigo, uf, emitente_do_papel)
     representante = ""
     if representacao is not None:
         indicador, documento = representacao
@@ -322,7 +361,9 @@ def nfse_da_dps(
             xLocEmi=nome,
             xLocPrestacao=prestacao[0],
             nNFSe=numero,
-            xTribNac=f"Código de tributação nacional {dps.texto('serv/cServ/cTribNac')}",
+            xTribNac=None
+            if emitente_do_papel
+            else f"Código de tributação nacional {dps.texto('serv/cServ/cTribNac')}",
             verAplic="duble",
             ambGer="2",
             tpEmis="1",
@@ -364,4 +405,4 @@ def chave_simulada(id_dps: str | None, versao: VersaoLeiaute, ano_mes: str = "26
     return chave if perfil(versao).chave_valida(chave) else f"{inicio}{digitos[9:50]}"
 
 
-__all__ = ["ano_mes_da_dps", "chave_simulada", "nfse_da_dps"]
+__all__ = ["EmitenteImpresso", "ano_mes_da_dps", "chave_simulada", "nfse_da_dps"]
