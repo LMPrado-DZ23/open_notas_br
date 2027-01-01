@@ -17,9 +17,10 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * **Mudança de comportamento:** nos atalhos `/v1/integracoes/*`, desfecho desconhecido passa de `422` para `504`
   (`AUTORIZADOR_TIMEOUT`, com `invoice_id` e `pode_ter_sido_processada`). Recusa certa continua `422`, agora com o
   `invoice_id` quando a fatura existe. O mesmo `evento_id` concilia e nunca emite outra nota.
-* **Mudança de comportamento:** nos atalhos, quando a nota do evento existe ou pode existir, toda falha (certificado,
-  cadastro, município, permissão, banco) sai com `invoice_id`, `pode_ter_sido_processada` e a ação de repetir o mesmo
-  evento. O que seria `422` ou `500` passa a `504` (ou `409`, com a nota já gravada); código e motivo são os mesmos.
+* **Mudança de comportamento:** nos atalhos, com a nota do evento em dúvida, toda falha (certificado, cadastro,
+  município, permissão, banco) sai com `invoice_id`, `pode_ter_sido_processada` e a ação de repetir o mesmo evento; o
+  que seria `422` ou `500` passa a `504`. Com a nota já gravada, o que seria `422` ou `500` passa a `409`, com a mesma
+  marca. Código e motivo são os mesmos.
 * **Mudança de comportamento, atenção:** os atalhos passam a ler `ambiente`. **Quem já mandava
   `"ambiente": "producao"` e recebia nota de teste passa a emitir nota de verdade**, se a empresa tiver a produção
   habilitada e a chave o escopo `producao` (sem isso, `403`). Sem o campo é homologação; outro texto é `422`. O reenvio
