@@ -6841,6 +6841,229 @@
         }
       }
     },
+    "/v1/me/uso/documentos": {
+      "get": {
+        "tags": [
+          "uso"
+        ],
+        "summary": "Documentos da empresa por mês, modelo, direção, ambiente e estado",
+        "operationId": "uso_da_empresa_v1_me_uso_documentos_get",
+        "parameters": [
+          {
+            "name": "de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^2[0-9]{3}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Primeiro mês, AAAA-MM; padrão: o mesmo de `ate`",
+              "title": "De"
+            },
+            "description": "Primeiro mês, AAAA-MM; padrão: o mesmo de `ate`"
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^2[0-9]{3}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Último mês, inclusive; padrão: o mês corrente em Brasília",
+              "title": "Ate"
+            },
+            "description": "Último mês, inclusive; padrão: o mês corrente em Brasília"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsoDaEmpresaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/uso/documentos": {
+      "get": {
+        "tags": [
+          "uso"
+        ],
+        "summary": "Documentos por mês das empresas do consumidor (dono ou vinculado com leitura)",
+        "operationId": "uso_das_empresas_v1_consumidor_uso_documentos_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Só esta empresa",
+              "title": "Tenant Id"
+            },
+            "description": "Só esta empresa"
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Empresas por página",
+              "default": 50,
+              "title": "Limite"
+            },
+            "description": "Empresas por página"
+          },
+          {
+            "name": "deslocamento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Deslocamento"
+            }
+          },
+          {
+            "name": "de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^2[0-9]{3}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Primeiro mês, AAAA-MM; padrão: o mesmo de `ate`",
+              "title": "De"
+            },
+            "description": "Primeiro mês, AAAA-MM; padrão: o mesmo de `ate`"
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^2[0-9]{3}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Último mês, inclusive; padrão: o mês corrente em Brasília",
+              "title": "Ate"
+            },
+            "description": "Último mês, inclusive; padrão: o mês corrente em Brasília"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsoDasEmpresasOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/vinculos": {
       "post": {
         "tags": [
@@ -53324,6 +53547,63 @@
         ],
         "title": "ConsumoNFGasIn"
       },
+      "ContagemOut": {
+        "properties": {
+          "mes": {
+            "type": "string",
+            "title": "Mes",
+            "description": "AAAA-MM, no fuso de Brasília"
+          },
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "direcao": {
+            "type": "string",
+            "enum": [
+              "emitida",
+              "recebida"
+            ],
+            "title": "Direcao"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "autorizada",
+              "cancelada",
+              "denegada",
+              "rejeitada",
+              "em_duvida",
+              "pendente",
+              "erro"
+            ],
+            "title": "Estado"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mes",
+          "modelo",
+          "direcao",
+          "ambiente",
+          "estado",
+          "total"
+        ],
+        "title": "ContagemOut"
+      },
       "ContainerIn": {
         "properties": {
           "numero": {
@@ -61221,6 +61501,19 @@
               }
             ]
           },
+          "recusada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recusada Em",
+            "description": "quando a autoridade recusou a nota; só no estado `rejeitado`"
+          },
           "rps": {
             "anyOf": [
               {
@@ -61413,6 +61706,19 @@
                 "type": "null"
               }
             ]
+          },
+          "recusada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recusada Em",
+            "description": "quando a autoridade recusou a nota; só no estado `rejeitado`"
           }
         },
         "type": "object",
@@ -62438,6 +62744,19 @@
             "description": "True quando a idempotency_key já tinha sido processada.",
             "default": false
           },
+          "recusada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recusada Em",
+            "description": "Quando a autoridade recusou a nota; só em `rejected`, na consulta e na listagem."
+          },
           "xml_autorizado": {
             "anyOf": [
               {
@@ -62768,6 +63087,19 @@
             "title": "Ja Existia",
             "description": "True quando a idempotency_key já tinha sido processada.",
             "default": false
+          },
+          "recusada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recusada Em",
+            "description": "Quando a autoridade recusou a nota; só em `rejected`, na consulta e na listagem."
           }
         },
         "type": "object",
@@ -64564,6 +64896,37 @@
         ],
         "title": "EmitirRelatorioSitfis",
         "description": "`RELATORIOSITFIS92`: o relatório do protocolo. Sem efeito na Receita (o mesmo protocolo devolve o mesmo\nrelatório): vai pela consulta; 202 e 204 dizem para esperar `tempoEspera`."
+      },
+      "EmpresaComUsoOut": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "relacao": {
+            "$ref": "#/components/schemas/Relacao"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ContagemOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "nome",
+          "relacao",
+          "itens"
+        ],
+        "title": "EmpresaComUsoOut"
       },
       "EmpresaDefis": {
         "properties": {
@@ -112653,6 +113016,80 @@
         ],
         "title": "UsoCertificadoOut",
         "description": "Uma linha de auditoria de uso. Sem mensagem de erro, sem segredo, sem XML."
+      },
+      "UsoDaEmpresaOut": {
+        "properties": {
+          "de": {
+            "type": "string",
+            "title": "De"
+          },
+          "ate": {
+            "type": "string",
+            "title": "Ate"
+          },
+          "fuso": {
+            "type": "string",
+            "title": "Fuso",
+            "default": "America/Sao_Paulo"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ContagemOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "de",
+          "ate",
+          "itens"
+        ],
+        "title": "UsoDaEmpresaOut"
+      },
+      "UsoDasEmpresasOut": {
+        "properties": {
+          "de": {
+            "type": "string",
+            "title": "De"
+          },
+          "ate": {
+            "type": "string",
+            "title": "Ate"
+          },
+          "fuso": {
+            "type": "string",
+            "title": "Fuso",
+            "default": "America/Sao_Paulo"
+          },
+          "empresas": {
+            "items": {
+              "$ref": "#/components/schemas/EmpresaComUsoOut"
+            },
+            "type": "array",
+            "title": "Empresas"
+          },
+          "proximo_deslocamento": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proximo Deslocamento",
+            "description": "presente enquanto há mais empresas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "de",
+          "ate",
+          "empresas"
+        ],
+        "title": "UsoDasEmpresasOut"
       },
       "UsoItemOut": {
         "properties": {

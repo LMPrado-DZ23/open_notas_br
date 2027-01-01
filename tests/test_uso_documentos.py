@@ -268,6 +268,7 @@ async def test_simulacao_separada_de_homologacao_e_producao(cliente, sessao_db, 
     simulada = _documento(empresa, ambiente=AmbienteFiscal.HOMOLOGACAO)
     registro_nfse = _registro(empresa, "nfse-nacional")
     registro_autorizada = _registro(empresa, "nfse-municipal")
+    homologada = _documento(empresa, ambiente=AmbienteFiscal.HOMOLOGACAO)
     autorizada = _fatura(
         empresa,
         StatusFatura.AUTORIZADA,
@@ -278,7 +279,9 @@ async def test_simulacao_separada_de_homologacao_e_producao(cliente, sessao_db, 
         sessao_db,
         simulada,
         _registro(empresa, "nfe", fiscal_document_id=simulada.id),
-        _documento(empresa, ambiente=AmbienteFiscal.HOMOLOGACAO),
+        # O registro do `/v2` em homologação não é simulação.
+        homologada,
+        _registro(empresa, "nfe", ambiente="homologacao", fiscal_document_id=homologada.id),
         _documento(empresa),
         registro_nfse,
         _fatura(

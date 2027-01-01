@@ -6495,6 +6495,35 @@ Lista os grupos de código disponíveis para uma tag
 - `200`: Successful Response
 - `422`: Validation Error
 
+## uso
+
+### `GET /v1/me/uso/documentos`
+
+Documentos da empresa por mês, modelo, direção, ambiente e estado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `de` | query | não | string | Primeiro mês, AAAA-MM; padrão: o mesmo de `ate` |
+| `ate` | query | não | string | Último mês, inclusive; padrão: o mês corrente em Brasília |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/uso/documentos`
+
+Documentos por mês das empresas do consumidor (dono ou vinculado com leitura)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | query | não | string | Só esta empresa |
+| `limite` | query | não | integer | Empresas por página |
+| `deslocamento` | query | não | integer |  |
+| `de` | query | não | string | Primeiro mês, AAAA-MM; padrão: o mesmo de `ate` |
+| `ate` | query | não | string | Último mês, inclusive; padrão: o mês corrente em Brasília |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ## vendas
 
 ### `PUT /v1/me/regras-documento`
