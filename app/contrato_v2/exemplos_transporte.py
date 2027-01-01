@@ -181,7 +181,7 @@ def _entrega(chave: str) -> dict[str, Any]:
         "cMunFim": BRASILIA,
         "vPrest_cents": 5000,
         "vRec_cents": 5000,
-        "IBSCBS": _ibscbs(5000, 5, 45),
+        "IBSCBS": _ibscbs(4400, 4, 40),
         "infNFe": [{"chNFe": chave}],
     }
 

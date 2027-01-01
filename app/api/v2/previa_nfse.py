@@ -46,6 +46,11 @@ async def _nome_cadastrado(db: AsyncSession, tenant_id: uuid.UUID, cnpj: str) ->
     )
 
 
+def em_branco(texto: str | None) -> bool:
+    """Nada do texto aparece no papel: vazio, espaços ou caracteres invisíveis (o hífen discricionário U+00AD)."""
+    return not any(c.isprintable() and not c.isspace() for c in texto or "")
+
+
 async def emitente_impresso(
     db: AsyncSession,
     tenant_id: uuid.UUID,
@@ -54,10 +59,11 @@ async def emitente_impresso(
     cnpj: str,
     grupo: str,
 ) -> EmitenteImpresso:
-    """`grupo` é o nome do objeto no corpo, para a recusa dizer onde informar. Só espaços é o mesmo que nada."""
-    nome = (informado.xNome or "").strip() if informado else ""
-    if not nome and cnpj:
-        nome = (await _nome_cadastrado(db, tenant_id, cnpj) or "").strip()
+    """`grupo` é o nome do objeto no corpo, para a recusa dizer onde informar. Só espaços ou invisíveis é o mesmo que nada."""
+    nome = (informado.xNome or "") if informado else ""
+    if em_branco(nome) and cnpj:
+        nome = await _nome_cadastrado(db, tenant_id, cnpj) or ""
+    nome = "" if em_branco(nome) else nome.strip()
     endereco = informado.end if informado else None
     nacional = endereco.endNac if endereco else None
     local = municipio(nacional.cMun) if nacional else None
@@ -75,7 +81,7 @@ async def emitente_impresso(
     else:
         assert endereco
         for campo in ("xLgr", "nro", "xBairro"):
-            if not getattr(endereco, campo).strip():
+            if em_branco(getattr(endereco, campo)):
                 faltas[f"{grupo}.end.{campo}"] = f"informe `{grupo}.end.{campo}`"
         if local is None:
             faltas[f"{grupo}.end.endNac.cMun"] = (

@@ -275,7 +275,7 @@
           "gIBSCBS": {
             "gCBS": {
               "pCBS_ppm": 9000,
-              "vCBS_cents": 45
+              "vCBS_cents": 40
             },
             "gIBSMun": {
               "pIBSMun_ppm": 0,
@@ -283,10 +283,10 @@
             },
             "gIBSUF": {
               "pIBSUF_ppm": 1000,
-              "vIBSUF_cents": 5
+              "vIBSUF_cents": 4
             },
-            "vBC_cents": 5000,
-            "vIBS_cents": 5
+            "vBC_cents": 4400,
+            "vIBS_cents": 4
           }
         },
         "cMunFim": "5300108",
@@ -306,7 +306,7 @@
           "gIBSCBS": {
             "gCBS": {
               "pCBS_ppm": 9000,
-              "vCBS_cents": 45
+              "vCBS_cents": 40
             },
             "gIBSMun": {
               "pIBSMun_ppm": 0,
@@ -314,10 +314,10 @@
             },
             "gIBSUF": {
               "pIBSUF_ppm": 1000,
-              "vIBSUF_cents": 5
+              "vIBSUF_cents": 4
             },
-            "vBC_cents": 5000,
-            "vIBS_cents": 5
+            "vBC_cents": 4400,
+            "vIBS_cents": 4
           }
         },
         "cMunFim": "5300108",

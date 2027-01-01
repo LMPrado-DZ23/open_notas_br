@@ -418,6 +418,10 @@ def _valor_no_conjunto_a(caractere: str) -> int:
     return ord(caractere) - 32
 
 
+#: Posições da chave de acesso, o maior conteúdo que vai no código de barras.
+TAMANHO_DA_CHAVE = 44
+
+
 def simbolos_code128_chave(chave: str) -> list[int]:
     """Símbolos (sem DV nem STOP) do CODE-128 híbrido C/A da chave, pelas orientações do §6 da NT 2025.001.
 
@@ -429,8 +433,13 @@ def simbolos_code128_chave(chave: str) -> list[int]:
 
     Chave só com dígitos fica como sempre foi: START C e 22 pares.
     """
-    if not chave or not _DIGITOS_E_MAIUSCULAS.fullmatch(chave):
-        raise ValueError("o código de barras da chave só codifica dígitos e letras maiúsculas")
+    if len(chave) > TAMANHO_DA_CHAVE or not _DIGITOS_E_MAIUSCULAS.fullmatch(chave):
+        from app.danfe.base import ChaveForaDoPadrao
+
+        raise ChaveForaDoPadrao(
+            f"o código de barras da chave só codifica dígitos e letras maiúsculas, até {TAMANHO_DA_CHAVE}"
+            " posições: confira o atributo `Id` do XML"
+        )
     simbolos = [_START_C]
     conjunto = "C"
     i = 0

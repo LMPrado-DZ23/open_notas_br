@@ -744,11 +744,12 @@ async def test_nfse_sem_nome_nem_endereco_diz_o_que_falta(
 
 
 @pytest.mark.parametrize("campo", ["xNome", "xLgr", "nro", "xBairro"])
-async def test_nfse_so_com_espacos_e_o_mesmo_que_sem(cliente, com_config, campo) -> None:
+@pytest.mark.parametrize("branco", ["   ", "\u00ad\u00ad"], ids=["espaco", "hifen-invisivel"])
+async def test_nfse_so_com_espacos_e_o_mesmo_que_sem(cliente, com_config, campo, branco) -> None:
     troca = (
-        {"emitente__xNome": "   "}
+        {"emitente__xNome": branco}
         if campo == "xNome"
-        else {"emitente__end": {**ENDERECO, campo: "   "}}
+        else {"emitente__end": {**ENDERECO, campo: branco}}
     )
     resposta = await cliente.post(
         "/v2/nfse-nacional/previa", json=nota(**troca), headers=com_config
@@ -1297,14 +1298,19 @@ async def test_cupom_de_treino_leva_o_protocolo_vazio_salvo_em_contingencia(
     assert ("Data de autorização" in linhas) is tem_protocolo
 
 
+#: Espaço não separável e hífen discricionário: o XSD aceita e o papel não mostra nada.
+INVISIVEIS = ["\u00a0\u00a0", "\u00ad\u00ad", "\u00a0\u00ad"]
+
+
 @pytest.mark.parametrize("modelo", ["nfe", "nfce"])
 @pytest.mark.parametrize("campo", ["nome", "logradouro", "numero", "bairro"])
-async def test_emitente_so_com_espaco_nao_separavel_da_venda(
-    cliente, chave_api, modelo, campo
+@pytest.mark.parametrize("invisivel", INVISIVEIS)
+async def test_emitente_so_com_invisivel_da_venda(
+    cliente, chave_api, modelo, campo, invisivel
 ) -> None:
     pedido = contrato_v2_comum.pedido_nfce if modelo == "nfce" else contrato_v2_comum.pedido
     corpo = pedido(ambiente="homologacao")
-    corpo["emitente"][campo] = "\u00a0\u00a0"
+    corpo["emitente"][campo] = invisivel
     resposta = await cliente.post(f"/v2/{modelo}/previa", json=corpo, headers=chave_api)
     assert resposta.status_code == 422, resposta.text[:300]
     assert resposta.json()["campo"] == "emitente"
@@ -1312,8 +1318,9 @@ async def test_emitente_so_com_espaco_nao_separavel_da_venda(
 
 @pytest.mark.parametrize("modelo", sorted(TRANSPORTES))
 @pytest.mark.parametrize("campo", ["xNome", "xLgr", "nro", "xBairro"])
-async def test_emitente_so_com_espaco_nao_separavel_do_transporte(
-    cliente, chave_api, modelo, campo
+@pytest.mark.parametrize("invisivel", INVISIVEIS)
+async def test_emitente_so_com_invisivel_do_transporte(
+    cliente, chave_api, modelo, campo, invisivel
 ) -> None:
     exemplo = {
         "cte": exemplos_transporte.CTE,
@@ -1327,7 +1334,7 @@ async def test_emitente_so_com_espaco_nao_separavel_do_transporte(
         "ambiente": "homologacao",
     }
     alvo = corpo["emitente"] if campo == "xNome" else corpo["emitente"]["enderEmit"]
-    alvo[campo] = "\u00a0\u00a0"
+    alvo[campo] = invisivel
     resposta = await cliente.post(f"/v2/{modelo}/previa", json=corpo, headers=chave_api)
     assert resposta.status_code == 422, resposta.text[:300]
     assert campo in resposta.text

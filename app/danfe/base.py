@@ -28,6 +28,10 @@ class ErroRepresentacao(Exception):
     """Base dos erros de representação impressa."""
 
 
+class ChaveForaDoPadrao(ErroRepresentacao, ValueError):
+    """A chave (o `Id` do XML) não dá para virar código de barras."""
+
+
 class RepresentacaoNaoImplementada(ErroRepresentacao):
     """O tipo de representação ainda não existe para este documento.
 

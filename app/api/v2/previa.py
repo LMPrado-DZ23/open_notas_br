@@ -29,7 +29,7 @@ from app.api.v1.contingencia import xml_do_impresso
 from app.api.v1.transportes import com_dados_do_tenant, recusa_de_leiaute
 from app.api.v2 import nfse, transportes
 from app.api.v2.documentos import _modelo_com_motor, preparar_pedido
-from app.api.v2.previa_nfse import NfseNacionalPreviaV2In, emitente_impresso
+from app.api.v2.previa_nfse import NfseNacionalPreviaV2In, em_branco, emitente_impresso
 from app.api.v2.representacao import escolher_formato
 from app.cadastro.logos import logo_do_emitente
 from app.certificates import service as certificados
@@ -112,23 +112,23 @@ async def _desenhar(
         ) from exc
 
 
-#: Os campos do emitente que o papel mostra e que o XSD deixa passar só com espaço não separável (U+00A0).
+#: Os campos do emitente que o papel mostra e que o XSD deixa passar só com invisíveis (U+00A0, U+00AD).
 CAMPOS_DO_EMITENTE = ("xNome", "xLgr", "nro", "xBairro", "xMun")
 
 
 def _exigir_emitente_legivel(xml: bytes) -> None:
-    """Campo só com espaços, de qualquer tipo, é campo em branco no papel: 422, como o vazio."""
+    """Campo só com espaços ou invisíveis é campo em branco no papel: 422, como o vazio."""
     emit = ler_xml_externo(xml).find(".//{*}emit")
     assert emit is not None
-    em_branco = [
+    vazios = [
         etree.QName(e).localname
         for e in emit.iter()
-        if etree.QName(e).localname in CAMPOS_DO_EMITENTE and not (e.text or "").strip()
+        if etree.QName(e).localname in CAMPOS_DO_EMITENTE and em_branco(e.text)
     ]
-    if em_branco:
+    if vazios:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
-            detalhe=f"nome e endereço do emitente não podem ficar em branco: revise `emitente` ({', '.join(em_branco)})",
+            detalhe=f"nome e endereço do emitente não podem ficar em branco: revise `emitente` ({', '.join(vazios)})",
             campo="emitente",
         )
 
