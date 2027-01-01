@@ -2,7 +2,7 @@
 
 ## `quickstart.ipynb`
 
-Tutorial executável: cria tenant, configura o fiscal, sobe um certificado autoassinado, emite uma NFS-e
+Tutorial executável: cria tenant, configura o fiscal, sobe o A1 de teste, emite uma NFS-e
 no **adaptador mock** (sem rede), reenvia para ver a idempotência, consulta, baixa o DANFSe e cancela.
 
 **Nada aqui emite nota fiscal real.** O adaptador `mock` responde em memória e `ambiente` é

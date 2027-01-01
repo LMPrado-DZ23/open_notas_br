@@ -3,14 +3,21 @@
 Percorre o caminho completo que o critério de go-live exige:
 
     criar tenant -> configuração fiscal -> upload do A1 -> emitir NFS-e
-    -> DANFSe local -> webhook assinado recebido e validado -> apuração -> guia
+    -> DANFSe local -> aviso (webhook) da nota -> apuração -> guia
 
 Uso: gere o A1 de teste, suba a API confiando na raiz dele e rode::
 
     python -m scripts.gerar_a1_de_teste --cnpj 11222333000181
     export CERTIFICADO_RAIZES_SINTETICAS_PEM="$(cat a1-de-teste/raiz.pem)"
-    docker compose up -d --build        # com NFSE_ADAPTER=mock
+    export NFSE_ADAPTER=mock SIMULACAO_FISCAL_HABILITADA=true    # a guia do passo 10 só existe na simulação
+    export ADMIN_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"    # cria a empresa
+    docker compose up -d --build
     python -m scripts.demo_e2e
+
+O motor recusa webhook para endereço interno, então um receptor nesta máquina não recebe nada. Sem
+`DEMO_WEBHOOK_URL`, a demo confere que o aviso da nota entrou na fila de entregas, para um endereço reservado que não
+existe (`.invalid`): nada sai para fora. Com um endereço público que chegue a este computador na porta
+`DEMO_WEBHOOK_PORT`, informe-o em `DEMO_WEBHOOK_URL`: ela recebe o aviso e confere a assinatura e o corpo.
 """
 
 from __future__ import annotations
@@ -30,9 +37,9 @@ import httpx
 
 BASE = os.environ.get("DEMO_API_URL", "http://127.0.0.1:8081")
 PORTA_RECEPTOR = int(os.environ.get("DEMO_WEBHOOK_PORT", "8899"))
-#: Como o worker (no container) alcança este receptor no host. `127.0.0.1` dentro
-#: do container é o próprio container, então o padrão é o alias do Docker Desktop.
-HOST_VISTO_PELO_WORKER = os.environ.get("DEMO_WEBHOOK_HOST", "host.docker.internal")
+#: Endereço público que chega ao receptor desta máquina. Vazio, a entrega é só conferida na fila.
+URL_PUBLICA_DO_RECEPTOR = os.environ.get("DEMO_WEBHOOK_URL", "")
+URL_SEM_RECEPTOR = "https://receptor.invalid/hook"
 VERDE, VERMELHO, AMARELO, ZERAR = "\033[32m", "\033[31m", "\033[33m", "\033[0m"
 
 
@@ -95,7 +102,7 @@ class Receptor:
             def log_message(self, formato: str, *args: object) -> None:
                 return
 
-        # 0.0.0.0 para aceitar a conexão vinda do container.
+        # 0.0.0.0 para aceitar a conexão que chega de fora.
         self._servidor = HTTPServer(("0.0.0.0", PORTA_RECEPTOR), Handler)
         self._thread = threading.Thread(target=self._servidor.serve_forever, daemon=True)
         self._thread.start()
@@ -135,7 +142,12 @@ def main() -> int:
 
         passo("1. Criar tenant")
         slug = f"demo-e2e-{int(time.time())}"
-        criado = http.post("/v1/tenants", json={"slug": slug, "nome": "Demo E2E LTDA"})
+        token = os.environ.get("ADMIN_API_TOKEN")
+        criado = http.post(
+            "/v1/tenants",
+            json={"slug": slug, "nome": "Demo E2E LTDA"},
+            headers={"X-Admin-Token": token} if token else {},
+        )
         checar(criado.status_code == 201, f"POST /v1/tenants -> {criado.status_code}")
         if criado.status_code != 201:
             print(criado.text)
@@ -182,13 +194,15 @@ def main() -> int:
             )
 
         passo("4. Webhook configurado com segredo")
+        url_do_webhook = URL_PUBLICA_DO_RECEPTOR or URL_SEM_RECEPTOR
         receptor = Receptor()
-        receptor.iniciar()
+        if URL_PUBLICA_DO_RECEPTOR:
+            receptor.iniciar()
         try:
             webhook = http.post(
                 "/v1/me/webhook",
                 headers=cabecalho,
-                json={"url": f"http://{HOST_VISTO_PELO_WORKER}:{PORTA_RECEPTOR}/hook"},
+                json={"url": url_do_webhook},
             )
             checar(webhook.status_code == 200, f"POST /v1/me/webhook -> {webhook.status_code}")
             if webhook.json().get("segredo"):
@@ -240,23 +254,34 @@ def main() -> int:
                 f"GET .../danfse -> {danfse.status_code}, {len(danfse.content)} bytes, PDF válido",
             )
 
-            passo("8. Webhook assinado (aguardando o worker)")
-            prazo = time.time() + 40
-            while time.time() < prazo and not receptor.recebidos:
-                time.sleep(2)
-            checar(bool(receptor.recebidos), f"webhook recebido: {len(receptor.recebidos)}")
-            if receptor.recebidos:
-                primeiro = receptor.recebidos[0]
+            if URL_PUBLICA_DO_RECEPTOR:
+                passo("8. Webhook assinado (aguardando o worker)")
+                prazo = time.time() + 40
+                while time.time() < prazo and not receptor.recebidos:
+                    time.sleep(2)
+                checar(bool(receptor.recebidos), f"webhook recebido: {len(receptor.recebidos)}")
+                if receptor.recebidos:
+                    primeiro = receptor.recebidos[0]
+                    checar(
+                        primeiro["assinatura_valida"],
+                        f"assinatura HMAC válida: {primeiro['assinatura_valida']}",
+                    )
+                    checar(
+                        primeiro["payload"].get("chave") == nota["chave"],
+                        "payload corresponde à nota emitida",
+                    )
+            else:
+                passo("8. Aviso da nota na fila (assinatura e corpo só com DEMO_WEBHOOK_URL)")
+                fila = http.get("/v1/me/webhook/entregas", headers=cabecalho)
+                entregas = fila.json() if fila.status_code == 200 else []
                 checar(
-                    primeiro["assinatura_valida"],
-                    f"assinatura HMAC válida: {primeiro['assinatura_valida']}",
-                )
-                checar(
-                    primeiro["payload"].get("chave") == nota["chave"],
-                    "payload corresponde à nota emitida",
+                    [(e["tipo_evento"], e["url_destino"]) for e in entregas]
+                    == [("nfse.autorizada", url_do_webhook)],
+                    f"um aviso `nfse.autorizada` na fila de entregas ({len(entregas)} entrega)",
                 )
         finally:
-            receptor.parar()
+            if URL_PUBLICA_DO_RECEPTOR:
+                receptor.parar()
 
         passo("9. Apuração da competência")
         apuracao = http.post(

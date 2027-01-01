@@ -23,8 +23,8 @@ from notasbr.cadastros import cnpj_valido, normalizar_cnpj
 
 def gerar(cnpjs: Sequence[str], saida: pathlib.Path) -> None:
     """Gera a cadeia e os PFX em `saida`, que precisa ser nova ou vazia."""
-    if saida.exists() and any(saida.iterdir()):
-        raise ValueError(f"{saida} já tem arquivos: escolha uma pasta nova")
+    if saida.exists() and (not saida.is_dir() or any(saida.iterdir())):
+        raise ValueError(f"{saida} não é uma pasta nova ou vazia")
     invalidos = [cnpj for cnpj in cnpjs if not cnpj_valido(cnpj)]
     if invalidos:
         raise ValueError(f"CNPJ inválido: {', '.join(invalidos)}")
@@ -32,7 +32,11 @@ def gerar(cnpjs: Sequence[str], saida: pathlib.Path) -> None:
     saida.mkdir(parents=True, exist_ok=True)
     icp = IcpSintetica("de desenvolvimento")
     senha = secrets.token_urlsafe(18)
+    (saida / ".gitignore").write_text(
+        "*\n", encoding="ascii"
+    )  # nada daqui vai para o git, em qualquer `--saida`
     (saida / "raiz.pem").write_text(icp.raiz_pem, encoding="ascii")
+    (saida / "senha.txt").touch(mode=0o600)
     (saida / "senha.txt").write_text(senha, encoding="ascii")
     for cnpj in normalizados:
         chave = chave_rsa()

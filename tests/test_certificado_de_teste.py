@@ -31,7 +31,7 @@ async def test_gera_um_por_cnpj_e_so_vale_onde_a_raiz_foi_configurada(tmp_path, 
     raiz = (pasta / "raiz.pem").read_text("ascii")
     assert "CERTIFICADO_RAIZES_SINTETICAS_PEM" in capsys.readouterr().out
     assert sorted(p.name for p in pasta.iterdir()) == sorted(
-        [*(f"{c}.pfx" for c in CNPJS), "raiz.pem", "senha.txt"]
+        [*(f"{c}.pfx" for c in CNPJS), ".gitignore", "raiz.pem", "senha.txt"]
     ), "as chaves da raiz e da AC não são gravadas"
 
     conf = Settings(environment="test", certificado_raizes_sinteticas_pem=raiz)
@@ -108,3 +108,11 @@ def test_nenhum_documento_diz_que_a_simulacao_dispensa_o_certificado() -> None:
         for achado in _DISPENSA.finditer(caminho.read_text(encoding="utf-8"))
     ]
     assert achados == []
+
+
+def test_saida_que_e_um_arquivo_e_recusada_sem_mexer_nele(tmp_path, capsys) -> None:
+    arquivo = tmp_path / "a1"
+    arquivo.write_text("meu", encoding="ascii")
+
+    assert gerar_a1_de_teste.main(["--cnpj", CNPJS[0], "--saida", str(arquivo)]) == 2
+    assert arquivo.read_text("ascii") == "meu" and "pasta" in capsys.readouterr().err
