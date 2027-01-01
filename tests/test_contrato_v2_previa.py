@@ -32,6 +32,7 @@ from app.db.base import Base
 from app.db.models.consumidor import Empresa, Estabelecimento
 from app.db.models.tenant import TenantFiscalConfig
 from app.db.session import obter_engine, obter_sessionmaker
+from app.nfe.numeracao import travar_serie_de_cpf
 from app.nfe.transporte import ClienteSefaz
 from app.nfe.validacao import ErroValidacaoNFe
 from app.nfse import factory
@@ -921,6 +922,22 @@ async def test_emissao_e_cadastro_da_serie_respondem_durante_a_previa(
     resposta = await cliente.post("/v2/nfe/previa", json=pedido_cpf(), headers=dono)
     assert resposta.status_code == 200, resposta.text
     assert (etapas, respostas) == (["desenho"], [200])
+
+
+async def test_previa_nao_espera_a_serie_travada_pela_emissao(cliente, tenant_pronto) -> None:
+    """A emissão em curso segura a trava da série do CPF; a prévia só confere o cadastro, sem a trava."""
+    dono = tenant_pronto["cabecalho"]
+    await _subir_certificado(cliente, dono, pfx_e_cpf())
+    cadastro = await cliente.put(
+        f"/v1/me/produtores-rurais/{SERIE}",
+        json={"cpf": CPF, "uf": "GO", "ie": IE},
+        headers=dono,
+    )
+    assert cadastro.status_code == 200, cadastro.text
+    async with obter_sessionmaker()() as emissao:
+        await travar_serie_de_cpf(emissao, uuid.UUID(tenant_pronto["tenant"]["id"]), SERIE)
+        resposta = await cliente.post("/v2/nfe/previa", json=pedido_cpf(), headers=dono)
+    conferir_papel(resposta)
 
 
 # ------------------------------------------------- montagem: fora do laço, com vaga própria
