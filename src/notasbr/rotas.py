@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """495 rotas públicas do contrato, uma por método."""
+    """501 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -4922,6 +4922,20 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def post_v2_cte_simplificado_previa(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/cte-simplificado/previa` — Papel de treino do CT-e Simplificado: o impresso do pedido, sem transmitir nem gravar"""
+        return self._chamar(
+            "POST",
+            "/v2/cte-simplificado/previa",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
     def post_v2_cte_documentos(
         self,
         *,
@@ -5047,6 +5061,20 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def post_v2_cte_previa(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/cte/previa` — Papel de treino do CT-e: o impresso do pedido, sem transmitir nem gravar"""
+        return self._chamar(
+            "POST",
+            "/v2/cte/previa",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
     def post_v2_cteos_documentos(
         self,
         *,
@@ -5169,6 +5197,20 @@ class Rotas:
         return self._chamar(
             "GET",
             f"/v2/cteos/documentos/{_p(referencia)}/xml",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_cteos_previa(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/cteos/previa` — Papel de treino do CT-e OS: o impresso do pedido, sem transmitir nem gravar"""
+        return self._chamar(
+            "POST",
+            "/v2/cteos/previa",
+            corpo=corpo,
             cabecalhos=cabecalhos,
         )
 
@@ -5435,6 +5477,20 @@ class Rotas:
             "GET",
             "/v2/mdfe/nao-encerrados",
             consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_mdfe_previa(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/mdfe/previa` — Papel de treino do MDF-e: o impresso do pedido, sem transmitir nem gravar"""
+        return self._chamar(
+            "POST",
+            "/v2/mdfe/previa",
+            corpo=corpo,
             cabecalhos=cabecalhos,
         )
 
@@ -6350,6 +6406,20 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def post_v2_nfse_nacional_previa(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/nfse-nacional/previa` — Papel de treino: o DANFSe do pedido, sem transmitir nem gravar"""
+        return self._chamar(
+            "POST",
+            "/v2/nfse-nacional/previa",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
     def get_v2_nfse_nacional_series_por_serie(
         self,
         serie: str | int,
@@ -6936,6 +7006,23 @@ class Rotas:
         return self._chamar(
             "POST",
             f"/v2/{_p(modelo)}/inutilizacoes",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_por_modelo_previa(
+        self,
+        modelo: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/{modelo}/previa` — Papel de treino: o DANFE ou o cupom do pedido, sem transmitir nem gravar"""
+        return self._chamar(
+            "POST",
+            f"/v2/{_p(modelo)}/previa",
+            consulta=consulta,
             corpo=corpo,
             cabecalhos=cabecalhos,
         )

@@ -45,7 +45,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 
 from app.core.ambiente import tp_amb
-from app.danfe.marca_dagua import CanvasComMarca, em_simulacao
+from app.danfe.marca_dagua import CanvasComMarca, em_previa, em_simulacao
 from app.db.models.enums import AmbienteFiscal
 from app.nfe.veredito import CSTAT_AUTORIZADA
 from notasbr.xml_util import local
@@ -300,8 +300,10 @@ def avisos_sem_valor_fiscal(
     elif fatura_em_contingencia(documento, tipo_emissao, protocolo):
         avisos.extend(TEXTOS_CONTINGENCIA_FATURA[documento])
     elif not protocolo:
-        prefixo = "" if avisos else f"SEM VALOR FISCAL {TRAVESSAO} "
-        avisos.append(prefixo + TEXTO_SEM_PROTOCOLO)
+        # Na prévia o protocolo é vazio de propósito, e a faixa da folha já diz que não vale.
+        if not em_previa():
+            prefixo = "" if avisos else f"SEM VALOR FISCAL {TRAVESSAO} "
+            avisos.append(prefixo + TEXTO_SEM_PROTOCOLO)
     elif status not in _STATUS_DO_DOCUMENTO.get(documento, STATUS_AUTORIZADO):
         avisos.append(f"{TEXTO_INVALIDO} (cStat {status or 'ausente'})")
     return avisos

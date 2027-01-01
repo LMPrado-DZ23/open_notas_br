@@ -41,6 +41,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
+from app.certificates.cofre import CertificadoA1
 from app.core.catalogo_erros import ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.erro_seguro import cnpj_recebido, descrever_erro
@@ -1023,6 +1024,66 @@ async def emitir(
     finally:
         if adapter is None:
             cliente.fechar()
+
+
+async def dps_de_previa(
+    sessao: AsyncSession,
+    invoice: Invoice,
+    *,
+    municipio_ibge: str | None,
+    prestador_cnpj: str | None,
+    titular_cnpj: str | None,
+    certificado: CertificadoA1,
+    settings: Settings,
+) -> tuple[bytes, VersaoLeiaute]:
+    """A DPS da fatura, conferida, montada e assinada como a de `emitir`, para o papel de treino: nada é reservado,
+    gravado nem enviado. O número é 1; quem assina é o certificado descartável; `titular_cnpj` é o do A1 ativo, se houver.
+    """
+    config = await _config_do_tenant(
+        sessao, invoice.tenant_id, invoice.ambiente, municipio_ibge, prestador_cnpj=prestador_cnpj
+    )
+    agora = datetime.now(FUSO_BR)
+    conteudo = pedido_v2.do_payload(invoice.payload)
+    d_compet = data_da_competencia(invoice, agora.date())
+    declarado, pedida = regime_declarado(invoice.payload)
+    # A rota nacional é a pedida: configuração que manda a nota pelo município é recusada aqui, como na emissão.
+    rota = decidir_rota_da_emissao(
+        config, d_compet, agora.date(), declarado=declarado, pedida=pedida or "nacional"
+    )
+    if not rota.decisao.permitido:
+        raise RotaNaoPermitida(rota.decisao.motivo, pendencia=rota.decisao.pendencia)
+    versao = versao_para_emissao(
+        config.ambiente, agora, preferencia_producao=settings.nfse_versao_leiaute_producao
+    )
+    if conteudo is None:
+        _conferir_configuracao(config, rota.regime, d_compet, agora.date())
+    else:
+        _conferir_indicador_operacao(pedido_v2.c_ind_op(conteudo), d_compet)
+    prestador = (config.cnpj_prestador or "").strip() or titular_cnpj or prestador_cnpj or ""
+    if prestador_cnpj is not None and prestador_cnpj != normalizar_cnpj(prestador):
+        raise ConfiguracaoFiscalAusente(
+            f"a configuração do município {config.municipio_ibge} não é do prestador pedido "
+            f"({cnpj_recebido(prestador_cnpj)}): cadastre a filial com `cnpj_prestador` em PUT /v1/me/config-fiscal"
+        )
+    entrada = entrada_da_dps(
+        invoice,
+        config,
+        numero_dps=1,
+        prestador_cnpj=prestador,
+        settings=settings,
+        agora=agora,
+        versao_leiaute=versao,
+        d_compet=d_compet,
+        regime=rota.regime,
+    )
+    _conferir_previa(entrada)
+    grupos = grupos_nt009.do_payload(invoice.payload)
+    if grupos.tem_grupos():
+        try:
+            aplicar_grupos(entrada, grupos)
+        except ErroDps as exc:
+            raise ErroDeEmissao(str(exc)) from exc
+    return assinar_dps(dps_para_bytes(entrada), certificado), versao
 
 
 async def documento_autorizado(sessao: AsyncSession, invoice: Invoice) -> FiscalDocument | None:

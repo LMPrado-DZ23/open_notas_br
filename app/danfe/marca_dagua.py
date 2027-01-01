@@ -100,6 +100,23 @@ def em_simulacao() -> bool:
     return _SIMULACAO.get()
 
 
+_previa: ContextVar[bool] = ContextVar("impresso_de_previa", default=False)
+
+
+@contextmanager
+def marca_de_previa(ativa: bool) -> Iterator[None]:
+    """Papel de treino (`/v2/{modelo}/previa`): o impresso é o do documento vigente, com o protocolo vazio e só a faixa."""
+    token = _previa.set(ativa)
+    try:
+        yield
+    finally:
+        _previa.reset(token)
+
+
+def em_previa() -> bool:
+    return _previa.get()
+
+
 def xml_do_simulador(xml: bytes) -> bool:
     """Só para o XML sem registro aqui: o `verAplic` do **protocolo** é o de um simulador do motor.
 

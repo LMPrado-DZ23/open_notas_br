@@ -3924,6 +3924,24 @@ export class ClienteNotas {
     return resposta.text();
   }
 
+  /**
+   * `POST /v2/{modelo}/previa` — papel de treino: o PDF do pedido da emissão, com a faixa SEM VALOR FISCAL. Nada é
+   * transmitido, numerado nem gravado, e não precisa de certificado. `formato` é da NF-e e da NFC-e.
+   */
+  async previaV2(
+    modelo: "nfe" | "nfce" | "nfse-nacional" | "cte" | "cteos" | "cte-simplificado" | "mdfe",
+    pedido: Record<string, unknown>,
+    opcoes: { formato?: "a4" | "simplificado" | "cupom"; largura?: "80" | "58" } = {},
+  ): Promise<ArrayBuffer> {
+    const consulta = new URLSearchParams(opcoes).toString();
+    const resposta = await this.obterBruto(`/v2/${modelo}/previa${consulta ? `?${consulta}` : ""}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+    return resposta.arrayBuffer();
+  }
+
   /** `GET /v2/{modelo}/documentos/{referencia}/pdf` — a representação impressa; `largura` é a bobina da NFC-e. */
   async pdfV2(modelo: ModeloV2, referencia: string, largura?: "80" | "58"): Promise<ArrayBuffer> {
     const consulta = largura ? `?largura=${largura}` : "";
@@ -4362,7 +4380,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 495 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 501 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -6124,6 +6142,11 @@ export class Rotas {
     return this.#chamar("GET", `/v2/cte-simplificado/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
 
+  /** `POST /v2/cte-simplificado/previa` — Papel de treino do CT-e Simplificado: o impresso do pedido, sem transmitir nem gravar */
+  postV2CteSimplificadoPrevia(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cte-simplificado/previa`, opcoes);
+  }
+
   /** `POST /v2/cte/documentos` — Emite CT-e: numera, monta, assina, valida no XSD e transmite */
   postV2CteDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/cte/documentos`, opcoes);
@@ -6169,6 +6192,11 @@ export class Rotas {
     return this.#chamar("GET", `/v2/cte/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
 
+  /** `POST /v2/cte/previa` — Papel de treino do CT-e: o impresso do pedido, sem transmitir nem gravar */
+  postV2CtePrevia(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cte/previa`, opcoes);
+  }
+
   /** `POST /v2/cteos/documentos` — Emite CT-e OS: numera, monta, assina, valida no XSD e transmite */
   postV2CteosDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/cteos/documentos`, opcoes);
@@ -6212,6 +6240,11 @@ export class Rotas {
   /** `GET /v2/cteos/documentos/{referencia}/xml` — XML autorizado com o protocolo (cteOSProc); em contingência, o assinado */
   getV2CteosDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/cteos/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `POST /v2/cteos/previa` — Papel de treino do CT-e OS: o impresso do pedido, sem transmitir nem gravar */
+  postV2CteosPrevia(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cteos/previa`, opcoes);
   }
 
   /** `POST /v2/dce/documentos` — Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-180) */
@@ -6307,6 +6340,11 @@ export class Rotas {
   /** `GET /v2/mdfe/nao-encerrados` — MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura) */
   getV2MdfeNaoEncerrados(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/mdfe/nao-encerrados`, opcoes);
+  }
+
+  /** `POST /v2/mdfe/previa` — Papel de treino do MDF-e: o impresso do pedido, sem transmitir nem gravar */
+  postV2MdfePrevia(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/mdfe/previa`, opcoes);
   }
 
   /** `POST /v2/nf3e/documentos` — Emite a NF3e: confere, monta, assina, valida no XSD e transmite */
@@ -6634,6 +6672,11 @@ export class Rotas {
     return this.#chamar("GET", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
 
+  /** `POST /v2/nfse-nacional/previa` — Papel de treino: o DANFSe do pedido, sem transmitir nem gravar */
+  postV2NfseNacionalPrevia(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfse-nacional/previa`, opcoes);
+  }
+
   /** `GET /v2/nfse-nacional/series/{serie}` — Próximo número, último autorizado e lacunas da série da DPS */
   getV2NfseNacionalSeriesPorSerie(serie: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/nfse-nacional/series/${encodeURIComponent(serie)}`, opcoes);
@@ -6832,6 +6875,11 @@ export class Rotas {
   /** `POST /v2/{modelo}/inutilizacoes` — Inutiliza uma faixa de numeração, idempotente por referência, com prova */
   postV2PorModeloInutilizacoes(modelo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/inutilizacoes`, opcoes);
+  }
+
+  /** `POST /v2/{modelo}/previa` — Papel de treino: o DANFE ou o cupom do pedido, sem transmitir nem gravar */
+  postV2PorModeloPrevia(modelo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/previa`, opcoes);
   }
 
   /** `GET /v2/{modelo}/series/{serie}` — Próximo número, último autorizado e lacunas conhecidas da série */

@@ -1320,6 +1320,30 @@ class Cliente:
             raise ErroDeRede("a API respondeu sem PDF")
         return resposta.corpo
 
+    def previa_v2(
+        self,
+        modelo: str,
+        pedido: dict[str, Any],
+        *,
+        formato: Literal["a4", "simplificado", "cupom"] | None = None,
+        largura: Literal["80", "58"] | None = None,
+    ) -> bytes:
+        """`POST /v2/{modelo}/previa` — papel de treino: o PDF do pedido, com a faixa SEM VALOR FISCAL.
+
+        O `pedido` é o mesmo da emissão. Nada é transmitido, numerado nem gravado, e não precisa de certificado.
+        `modelo`: `nfe`, `nfce`, `nfse-nacional`, `cte`, `cteos`, `cte-simplificado` ou `mdfe`; `formato` é da NF-e e
+        da NFC-e, `largura` do cupom da NFC-e.
+        """
+        resposta = self._pedir(
+            "POST",
+            f"/v2/{modelo}/previa",
+            consulta={"formato": formato, "largura": largura},
+            corpo=pedido,
+        )
+        if not resposta.corpo.startswith(b"%PDF"):
+            raise ErroDeRede("a API respondeu sem PDF")
+        return resposta.corpo
+
     def pedir_evento_v2(
         self,
         modelo: str,

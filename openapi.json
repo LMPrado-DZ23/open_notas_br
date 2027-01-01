@@ -26172,6 +26172,483 @@
         }
       }
     },
+    "/v2/nfse-nacional/previa": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Papel de treino: o DANFSe do pedido, sem transmitir nem gravar",
+        "operationId": "previa_nfse_v2_nfse_nacional_previa_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PedidoNfseV2In"
+                  },
+                  {
+                    "$ref": "#/components/schemas/NfseNacionalV2In"
+                  }
+                ],
+                "title": "Pedido"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "PDF com a faixa SEM VALOR FISCAL; nada é gravado",
+            "content": {
+              "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O mesmo 409 da emissão, ou REPRESENTACAO_BLOQUEADA"
+          },
+          "422": {
+            "description": "Os mesmos erros de pedido da emissão"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v2/cte/previa": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Papel de treino do CT-e: o impresso do pedido, sem transmitir nem gravar",
+        "operationId": "previa_cte",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CTeTagsV2In"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CTeV2In"
+                  }
+                ],
+                "title": "Pedido"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "PDF com a faixa SEM VALOR FISCAL; nada é gravado",
+            "content": {
+              "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O mesmo 409 da emissão, ou REPRESENTACAO_BLOQUEADA"
+          },
+          "422": {
+            "description": "Os mesmos erros de pedido da emissão"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v2/cteos/previa": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Papel de treino do CT-e OS: o impresso do pedido, sem transmitir nem gravar",
+        "operationId": "previa_cteos",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CTeOSTagsV2In"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CTeOSV2In"
+                  }
+                ],
+                "title": "Pedido"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "PDF com a faixa SEM VALOR FISCAL; nada é gravado",
+            "content": {
+              "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O mesmo 409 da emissão, ou REPRESENTACAO_BLOQUEADA"
+          },
+          "422": {
+            "description": "Os mesmos erros de pedido da emissão"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v2/cte-simplificado/previa": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Papel de treino do CT-e Simplificado: o impresso do pedido, sem transmitir nem gravar",
+        "operationId": "previa_cte_simplificado",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CTeSimplificadoTagsV2In"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CTeSimplificadoV2In"
+                  }
+                ],
+                "title": "Pedido"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "PDF com a faixa SEM VALOR FISCAL; nada é gravado",
+            "content": {
+              "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O mesmo 409 da emissão, ou REPRESENTACAO_BLOQUEADA"
+          },
+          "422": {
+            "description": "Os mesmos erros de pedido da emissão"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v2/mdfe/previa": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Papel de treino do MDF-e: o impresso do pedido, sem transmitir nem gravar",
+        "operationId": "previa_mdfe",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MDFeTagsV2In"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MDFeV2In"
+                  }
+                ],
+                "title": "Pedido"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "PDF com a faixa SEM VALOR FISCAL; nada é gravado",
+            "content": {
+              "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O mesmo 409 da emissão, ou REPRESENTACAO_BLOQUEADA"
+          },
+          "422": {
+            "description": "Os mesmos erros de pedido da emissão"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/previa": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Papel de treino: o DANFE ou o cupom do pedido, sem transmitir nem gravar",
+        "operationId": "previa_nfe_v2__modelo__previa_post",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "a4",
+                    "simplificado",
+                    "cupom"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "NF-e: a4 (padrão) ou simplificado; NFC-e: cupom",
+              "title": "Formato"
+            },
+            "description": "NF-e: a4 (padrão) ou simplificado; NFC-e: cupom"
+          },
+          {
+            "name": "largura",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "80",
+                    "58"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58",
+              "title": "Largura"
+            },
+            "description": "Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoV2NumeradoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "PDF com a faixa SEM VALOR FISCAL; nada é gravado",
+            "content": {
+              "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O mesmo 409 da emissão, ou REPRESENTACAO_BLOQUEADA"
+          },
+          "422": {
+            "description": "Os mesmos erros de pedido da emissão"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
     "/v2/cte/documentos": {
       "post": {
         "tags": [

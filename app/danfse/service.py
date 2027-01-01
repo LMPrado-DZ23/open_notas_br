@@ -7,9 +7,10 @@ da rota não tem fonte versionada: por padrão nada é consultado (`app/nfse/dan
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal, Protocol
 
+from app.contrato_v2.previa import URL_QR_PREVIA
 from app.danfe.deterministico import com_momento_do_xml
 from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.logo import com_logo
@@ -34,6 +35,7 @@ def gerar_do_xml(
     situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
     simulacao: bool = False,
     logo: bytes | None = None,
+    previa: bool = False,
 ) -> bytes:
     """Gera o PDF a partir do XML autorizado.
 
@@ -41,7 +43,8 @@ def gerar_do_xml(
     rascunho. Se o documento ainda não foi autorizado, o erro diz isso em vez de
     gerar PDF de nota inexistente. `situacao` é a marca d'água (NT 008 v1.03.01, itens 2.5.1 e 2.5.2).
     `simulacao` vem do registro do documento, nunca do XML: põe a faixa "SEM VALOR FISCAL" no lugar do aviso de
-    homologação, que a NT 008 (2.4.3) só exige da nota gerada em produção restrita.
+    homologação, que a NT 008 (2.4.3) só exige da nota gerada em produção restrita. `previa` é o papel de treino: o QR
+    Code não leva à consulta pública.
     """
     if not xml:
         raise ErroDanfse(
@@ -52,6 +55,8 @@ def gerar_do_xml(
         dados = parse_danfse(xml)
     except XmlInvalido as exc:
         raise ErroDanfse("o XML autorizado guardado é ilegível: não há DANFSe a gerar") from exc
+    if previa:
+        dados = replace(dados, qr_code_url=URL_QR_PREVIA)
     with (
         com_momento_do_xml(xml),
         com_situacao(situacao),

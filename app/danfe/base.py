@@ -18,6 +18,7 @@ from app.danfe.comum import InfoContingencia
 from app.danfe.marca_dagua import (
     SituacaoImpressa,
     com_situacao,
+    marca_de_previa,
     marca_de_simulacao,
     xml_do_simulador,
 )
@@ -120,6 +121,7 @@ def gerar(
     situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
     logo: bytes | None = None,
     largura_mm: int = 80,
+    previa: bool = False,
 ) -> bytes:
     """Atalho: gera a representação pedida, com a data do PDF tirada do próprio XML (bytes estáveis).
 
@@ -130,7 +132,7 @@ def gerar(
     off-line). `situacao` estampa a marca d'água do documento cancelado,
     substituído ou de situação incerta (`app.danfe.situacao` a decide pelo que está gravado).
     `logo` é o logotipo do emitente (PNG ou JPEG), que só o DANFE A4 imprime. `largura_mm` é a bobina do cupom da
-    NFC-e, 80 ou 58 mm; os outros impressos não a usam.
+    NFC-e, 80 ou 58 mm; os outros impressos não a usam. `previa` é o papel de treino: sem o texto de "sem protocolo".
     """
     from app.danfe.comum import dados_de_contingencia
     from app.danfe.deterministico import com_momento_do_xml
@@ -141,6 +143,7 @@ def gerar(
     with (
         com_momento_do_xml(xml),
         marca_de_simulacao(_faixa(xml, simulacao)),
+        marca_de_previa(previa),
         dados_de_contingencia(contingencia),
         com_situacao(situacao),
         com_logo(logo),

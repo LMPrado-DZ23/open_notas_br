@@ -278,11 +278,12 @@ def nfse_da_dps(
     chave: str,
     versao: VersaoLeiaute,
     representacao: tuple[str, str] | None = None,
+    nome_do_emitente: str | None = None,
 ) -> bytes:
     """O `NFSe` do XSD da versão em volta da DPS, com a assinatura dela no lugar da do Sistema Nacional.
 
     A DPS não leva o nome nem o endereço de quem emite (E0121 e E0128): o cadastro da SEFIN os tem, e aqui saem marcados
-    como simulados. DPS ilegível vira a nota sem valores: o dublê não recusa.
+    como simulados; `nome_do_emitente` é o que o pedido declarou, quando quem chama o tem. DPS ilegível vira a nota sem valores: o dublê não recusa.
     """
     try:
         raiz = ler_xml_externo(dps_assinada)
@@ -298,7 +299,7 @@ def nfse_da_dps(
     numero = dps.texto("nDPS") or "1"
     emitente = (
         f"<emit>{_tags(**{tag: dps.texto(f'{quem}/{tag}')})}"
-        f"<xNome>{escape(dps.texto(f'{quem}/xNome') or 'Emitente simulado')}</xNome>"
+        f"<xNome>{escape(dps.texto(f'{quem}/xNome') or nome_do_emitente or 'Emitente simulado')}</xNome>"
         "<enderNac><xLgr>Endereço simulado</xLgr><nro>S/N</nro><xBairro>Simulado</xBairro>"
         f"{_tags(cMun=codigo, UF=uf)}<CEP>00000000</CEP></enderNac></emit>"
     )
