@@ -17,6 +17,7 @@ import pytest
 from app.api.v1 import emissoes as rota_v1
 from app.api.v2 import nfse as rota_nfse
 from app.certificates.cofre import ErroCertificado
+from app.consumidores import contexto
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
 from app.core.cota_emissao import EmissaoCota
@@ -1086,8 +1087,15 @@ async def _vinculado(cliente, app_teste, pronto) -> dict[str, Any]:
 
 
 async def test_vinculado_emite_com_a_credencial_dele_e_so_ve_o_que_pediu(
-    cliente, pronto, app_teste, sefin, sessao_db
+    cliente, pronto, app_teste, sefin, sessao_db, monkeypatch
 ) -> None:
+    original, respondem = rota_v1.emitir_com_circuito, []
+
+    async def circuito(*args: Any, **opcoes_: Any) -> Any:
+        respondem.append((contexto.dono_atual(), contexto.atual()))
+        return await original(*args, **opcoes_)
+
+    monkeypatch.setattr(rota_v1, "emitir_com_circuito", circuito)
     dele = await _vinculado(cliente, app_teste, pronto)
     do_dono = await previa(cliente, pronto, nota())
     uma = await confirmada(cliente, dele, nota())
@@ -1101,6 +1109,9 @@ async def test_vinculado_emite_com_a_credencial_dele_e_so_ve_o_que_pediu(
     vinculo = await sessao_db.get(VinculoConsumidor, uuid.UUID(dele["id"]))
     fatura = await sessao_db.scalar(select(Invoice))
     assert fatura.consumidor_id == vinculo.consumidor_id
+    dono = await sessao_db.scalar(select(Tenant.consumidor_id).where(Tenant.id == fatura.tenant_id))
+    assert dono != vinculo.consumidor_id
+    assert respondem == [(dono, vinculo.consumidor_id)]
 
 
 async def test_vinculo_revogado_depois_da_confirmacao_nao_emite(

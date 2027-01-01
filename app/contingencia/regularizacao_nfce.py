@@ -487,7 +487,8 @@ async def processar_pendentes(
             break
         chave, linha_id = linha.chave, linha.id
         try:
-            with contexto.usando(contexto.atual(), linha.tenant_id):
+            tenant = await sessao.get_one(Tenant, linha.tenant_id)
+            with contexto.usando(contexto.atual(), tenant.id, tenant.consumidor_id):
                 desfecho_item = await _uma(
                     sessao,
                     linha,

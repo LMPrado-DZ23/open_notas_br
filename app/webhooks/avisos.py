@@ -177,8 +177,9 @@ def _livre_em(ocorrido_em: str) -> datetime:
     return datetime.fromisoformat(ocorrido_em) + JANELA_CIRCUITO
 
 
-def _estado_atual(chave_circuito: str) -> str:
-    fechado = str(registro_padrao.obter(chave_circuito).estado) == "fechado"
+def _estado_atual(chave_circuito: str, tenant_id: uuid.UUID | None = None) -> str:
+    """O estado que o tenant encontra; sem tenant, o do circuito comum."""
+    fechado = registro_padrao.estado(chave_circuito, tenant_id) == "fechado"
     return "normalizado" if fechado else "degradado"
 
 
@@ -245,7 +246,7 @@ async def _gravar_aviso(tenant_id: uuid.UUID, chave_circuito: str, motivo: _Moti
         if tenant is None:
             return
         # O estado é lido com a trava: o último aviso gravado diz o que o circuito é agora.
-        estado = _estado_atual(chave_circuito)
+        estado = _estado_atual(chave_circuito, tenant_id)
         ultimo = await _ultimo_do_circuito(sessao, tenant_id, chave_circuito)
         if ultimo is None:
             if motivo is not _Motivo.CHAMADA:
