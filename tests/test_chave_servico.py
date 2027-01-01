@@ -7,6 +7,7 @@ import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import quote
 
 import pytest
 from app.api.admin_operador import (
@@ -180,6 +181,46 @@ class TestInventario:
         recusas = await eventos("servico.recusa")
         assert len(recusas) == len(vistas)
         assert {(e.ator, e.detalhe["motivo"]) for e in recusas} == {(servico.prefixo, "rota")}
+
+    async def test_caractere_de_controle_no_caminho_e_como_caminho_que_nao_existe(
+        self, cliente, app_teste, servico
+    ) -> None:
+        configurar(app_teste, admin_servico_por_minuto=10_000)
+        inexistente = _inteira(await cliente.get("/v1/nao-existe-mesmo", headers=servico.cab))
+        controles = [quote(chr(n)) for n in (*range(0x20), *range(0x7F, 0xA0), 0x2028, 0x2029)]
+        assert len(controles) == 67
+        id_ = str(uuid.uuid4())
+        empresa = "/v1/admin/tenants"
+        pedidos = [
+            (metodo, _caminho(molde).replace("-", "%0A", 1))
+            for metodo, molde in sorted(_administrativas())
+            if "{" in molde
+        ]
+        for controle in controles:
+            pedidos += [
+                ("GET", f"{empresa}/{id_}{controle}/chaves"),
+                ("GET", f"{empresa}/{id_}{quote(controle)}/chaves"),
+                ("POST", f"{empresa}/{controle}{id_}/chave"),
+                ("POST", f"/v1/admin/consumidores{controle}"),
+            ]
+        vistas = {}
+        for metodo, caminho in pedidos:
+            vistas[f"{metodo} {caminho}"] = _inteira(
+                await cliente.request(metodo, caminho, json={}, headers=servico.cab)
+            )
+        assert {r: v for r, v in vistas.items() if v != inexistente} == {}
+        assert len(vistas) == len(pedidos)
+        assert len(await eventos("servico.recusa")) == len(pedidos)
+
+    async def test_caminho_com_quebra_de_linha_conta_no_limite_da_chave(
+        self, cliente, app_teste, servico
+    ) -> None:
+        configurar(app_teste, admin_servico_por_minuto=2)
+        codigos = [
+            (await cliente.get("/v1/admin/tenants/a%0Ab/chaves", headers=servico.cab)).status_code
+            for _ in range(3)
+        ]
+        assert codigos == [404, 404, 429]
 
     async def test_a_recusa_de_credencial_e_a_mesma_na_fechada_e_na_inexistente(
         self, cliente, servico

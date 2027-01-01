@@ -8,6 +8,8 @@ corpo. Rota nova de plataforma nasce fechada, e a aberta ainda precisa de `exigi
 
 from __future__ import annotations
 
+import re
+
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,6 +31,8 @@ ROTAS_ABERTAS = frozenset(
         ("POST", "/v1/admin/tenants/{tenant_id}/revogar-chave"),
     }
 )
+#: Pelo começo: o molde `{resto:path}` não aceita quebra de linha.
+_ADMINISTRACAO = re.compile("/v1/admin")
 _ABERTAS = [(metodo, compile_path(molde)[0]) for metodo, molde in ROTAS_ABERTAS]
 
 
@@ -40,7 +44,8 @@ class _ForaDaLista(APIRoute):
         ):
             return Match.NONE, {}
         caminho = get_route_path(scope)
-        if any(
+        # Caminho com caractere de controle não é de rota nenhuma, nem quando a expressão dela o aceitaria.
+        if caminho.isprintable() and any(
             scope.get("method") == metodo and molde.match(caminho) for metodo, molde in _ABERTAS
         ):
             return Match.NONE, {}
@@ -63,12 +68,13 @@ async def fora_da_lista(
 def instalar(app: FastAPI) -> None:
     """Antes das rotas da API. Fora do OpenAPI e sem método declarado: atende a todos."""
     rota = _ForaDaLista(
-        "/v1/admin{resto:path}",
+        "/v1/admin",
         fora_da_lista,
         include_in_schema=False,
         dependency_overrides_provider=app,
     )
     rota.methods = set()
+    rota.path_regex = _ADMINISTRACAO
     app.router.routes.append(rota)
 
 
