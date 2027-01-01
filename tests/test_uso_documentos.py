@@ -5,6 +5,7 @@ Toda linha é gravada com data própria: nada aqui depende do mês em que o test
 
 from __future__ import annotations
 
+import base64
 import itertools
 import uuid
 from datetime import UTC, date, datetime
@@ -520,8 +521,11 @@ async def test_paginacao_por_empresa(cliente, dono, empresa) -> None:
     ]
     exata = await _das_empresas(cliente, dono["cab"], limite=3)
     assert exata.json()["proximo_cursor"] is None
-    ruim = await _das_empresas(cliente, dono["cab"], cursor="forjado")
-    assert ruim.status_code == 422, ruim.text
+    # Lixo e data sem fuso (que o banco não compararia) são recusa, nunca 500.
+    sem_fuso = base64.urlsafe_b64encode(f"2026-01-01T00:00:00|{empresa['id']}".encode()).decode()
+    for forjado in ("forjado", sem_fuso):
+        ruim = await _das_empresas(cliente, dono["cab"], cursor=forjado)
+        assert ruim.status_code == 422, ruim.text
 
 
 async def test_vinculo_que_cai_entre_duas_paginas_nao_faz_pular_empresa(

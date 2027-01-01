@@ -960,7 +960,8 @@ class TestConsultaEListagem:
         primeira = fatura(idempotency_key="lista-0001")
         segunda = fatura(idempotency_key="lista-0002", status=StatusFatura.REJEITADA)
         chaves = [(f.id, f.idempotency_key) for f in (primeira, segunda)]
-        sessao = SessaoFalsa([primeira, segunda], chaves, documento_da(primeira), None)
+        # A consulta vazia depois das chaves é a das datas de recusa.
+        sessao = SessaoFalsa([primeira, segunda], chaves, [], documento_da(primeira), None)
 
         saida = await emissoes.listar_emissoes(
             limite=50, deslocamento=0, tenant=tenant_falso(primeira.tenant_id), db=sessao
