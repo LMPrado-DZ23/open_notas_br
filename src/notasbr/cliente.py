@@ -1278,6 +1278,11 @@ class Cliente:
         `referencia` (32 letras ou dígitos) vai no pedido e é a chave de idempotência: repetir o mesmo corpo devolve o
         mesmo documento, sem novo envio. A rejeição da autoridade não é erro: vem em `estado` e `rejeicao`.
 
+        Tributos aproximados (Lei 12.741/2012), calculados por quem emite: na NF-e e na NFC-e, `vTotTrib_cents` por item e
+        no total, e, opcional, `vTotTribPorEsfera` (federal, estadual e municipal, que somam o total e vão no `infCpl`);
+        na NFS-e nacional, `documento.valores.trib.totTrib`. Sem ele, a NFS-e de ME/EPP e de não optante sai com 0,00 e a
+        resposta traz o aviso `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`.
+
         O pedido usa as tags do leiaute com a unidade no nome: centavos e partes por milhão inteiros, quantidade em
         texto. O OpenAPI (`components.schemas.*.example`) traz um exemplo completo de cada transporte. Os campos da v1 em
         texto decimal, que os transportes usavam, continuam aceitos, mas estão obsoletos.

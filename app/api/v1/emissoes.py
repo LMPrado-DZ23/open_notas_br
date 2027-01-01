@@ -92,6 +92,7 @@ from app.nfse.servico import (
     IndicadorOperacaoRecusado,
     RepresentacaoNaoAutorizada,
 )
+from app.tributario.aviso_total_dfe import aviso_sem_tributos
 
 HTTP_409 = 409
 HTTP_422 = 422
@@ -151,6 +152,7 @@ def _emissao_out(
         erro=invoice.erro,
         ja_existia=ja_existia,
         recusada_em=recusada_em,
+        avisos=aviso_sem_tributos(documento.xml_autorizado if documento else None, invoice.payload),
     )
 
 

@@ -128,7 +128,7 @@ from app.nfse.errors import ErroSefin
 from app.nfse.eventos_tipos import ErroDeEventoCatalogo
 from app.nfse.leiaute import versao_do_xml, versao_para_emissao
 from app.nfse.schemas import EmissaoIn
-from app.tributario.aviso_total_dfe import avisos_do_xml
+from app.tributario.aviso_total_dfe import aviso_sem_tributos, avisos_do_xml
 
 router = APIRouter(prefix="/nfse-nacional", tags=["contrato-v2"])
 BASE = "/v2/nfse-nacional/documentos"
@@ -527,7 +527,10 @@ async def _saida(
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
         outra_nota_da_venda=await outra_nota_da_venda(db, registro, documento),
-        avisos=avisos_do_xml(xml),
+        avisos=[
+            *avisos_do_xml(xml),
+            *aviso_sem_tributos(xml, fatura.payload if fatura else None),
+        ],
         **extras,
     )
 

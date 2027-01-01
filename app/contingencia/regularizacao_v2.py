@@ -179,7 +179,7 @@ async def processar_pendentes(
             await sessao.commit()
             # A rota passa pelo escopo na dependência; aqui a chave do tenant pode ter sido trocada por uma de leitura.
             await exigir_emissao_da_empresa(sessao, tenant)
-            with contexto.usando(contexto.atual(), tenant_id):
+            with contexto.usando(contexto.atual(), tenant_id, tenant.consumidor_id):
                 await contingencia_v2.dar_um_passo(
                     sessao, tenant, linha, transporte=transporte_de(sessao, tenant_id), ator=ATOR
                 )

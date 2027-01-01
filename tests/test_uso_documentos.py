@@ -13,13 +13,14 @@ from typing import Any
 
 import pytest
 from app.api.v1 import uso_documentos as rotas
+from app.core.cursor import codificar
 from app.db.models.consumidor import VinculoConsumidor
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.enums import AmbienteFiscal, StatusFatura, StatusTenant, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from tests.consumidor_comum import criar_consumidor, criar_tenant, ligar_admin, vincular
 
@@ -507,6 +508,29 @@ async def test_vinculado_so_ve_com_leitura_e_sem_delegacao(
     await sessao_db.execute(alvo.values(delegacao=None, escopos=["leitura"], revogado_em=MARCO))
     await sessao_db.commit()
     assert _por_empresa(await _das_empresas(cliente, leitor["cab"])) == {}
+
+
+async def test_cursor_com_empresa_de_outro_consumidor_e_como_o_de_inexistente(
+    cliente, sessao_db, dono, empresa
+) -> None:
+    """O cursor diz a posição, não a empresa: com a de outro consumidor, a resposta é a de uma que não existe."""
+    outro = await criar_consumidor(cliente)
+    alheia = await criar_tenant(cliente, outro)
+    minha = await criar_tenant(cliente, dono)
+    await _gravar(sessao_db, _documento(alheia), _documento(minha))
+    criada = await sessao_db.scalar(
+        select(Tenant.created_at).where(Tenant.id == uuid.UUID(alheia["id"]))
+    )
+
+    de_alheia, de_nada = [
+        await _das_empresas(cliente, dono["cab"], cursor=codificar(criada, identificador))
+        for identificador in (uuid.UUID(alheia["id"]), uuid.uuid4())
+    ]
+
+    # `minha` foi criada depois da alheia: vem nas duas, e a de outro consumidor em nenhuma.
+    assert _por_empresa(de_alheia) == {minha["id"]: ("dono", 1)}
+    assert (de_alheia.status_code, de_alheia.content) == (de_nada.status_code, de_nada.content)
+    assert alheia["id"] not in de_alheia.text
 
 
 async def test_paginacao_por_empresa(cliente, dono, empresa) -> None:

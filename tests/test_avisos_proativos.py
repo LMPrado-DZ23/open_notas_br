@@ -595,7 +595,9 @@ async def test_lacuna_fica_no_tenant_dono_e_sem_webhook_so_conta(sessao_db) -> N
 
 
 def _quase_aberto(chave: str) -> None:
+    """O circuito comum a uma falha de abrir, qualquer que fosse a contagem dele."""
     circuito = registro_padrao.obter(chave)
+    circuito.registrar_sucesso()
     for _ in range(circuito.limite_falhas - 1):
         circuito.registrar_falha()
 
@@ -1173,8 +1175,10 @@ def test_o_processo_liga_o_aviso_ao_circuito(processo) -> None:
 
 
 def _passou_a_espera(chave: str) -> None:
-    circuito = registro_padrao.obter(chave)
-    circuito._aberto_em -= circuito.espera_s
+    """Vale para o circuito comum e para o de cada empresa."""
+    das_empresas = [c for (de, _), c in registro_padrao._das_empresas.items() if de == chave]
+    for circuito in (registro_padrao.obter(chave), *das_empresas):
+        circuito._aberto_em -= circuito.espera_s
 
 
 async def _sucesso(chave: str) -> None:
@@ -1215,7 +1219,6 @@ async def test_ultimo_aviso_diz_a_verdade_em_qualquer_sequencia(
     tenants = [await _tenant(sessao_db), await _tenant(sessao_db)]
     sorteio = random.Random(semente)
     chave = f"sefaz:GO:homologacao:{semente}:autorizacao"
-    circuito = registro_padrao.obter(chave)
     relogio = _relogio(monkeypatch)
     historia = []
     for _ in range(10):
@@ -1224,7 +1227,7 @@ async def test_ultimo_aviso_diz_a_verdade_em_qualquer_sequencia(
         relogio[0] += timedelta(minutes=sorteio.choice([0, 1, 16]))
         historia.append((passo, tenants.index(quem)))
         with contexto.usando(None, quem.id):
-            if str(circuito.estado) != "fechado":
+            if registro_padrao.estado(chave, quem.id) != "fechado":
                 _passou_a_espera(chave)
                 await (_sucesso(chave) if passo == "fecha" else _falha(chave))
             elif passo == "fecha":
@@ -1235,12 +1238,16 @@ async def test_ultimo_aviso_diz_a_verdade_em_qualquer_sequencia(
         await avisos.esperar_avisos()
     # A oscilação parou: passada a janela, a chamada seguinte entrega o que ficou retido.
     _fim_da_janela(relogio)
-    if str(circuito.estado) != "fechado":
+    if registro_padrao.estado(chave, tenants[0].id) != "fechado":
         _passou_a_espera(chave)
     with contexto.usando(None, tenants[0].id):
         await _sucesso(chave)
+    assert registro_padrao.estado(chave, tenants[0].id) == "fechado"
     for tenant in tenants:
-        assert await _ultimo_estado(sessao_db, tenant) in (None, "normalizado"), historia
+        # O sucesso de uma não fecha o circuito próprio da outra: cada aviso diz o que aquela empresa encontra.
+        fechado = registro_padrao.estado(chave, tenant.id) == "fechado"
+        esperado = "normalizado" if fechado else "degradado"
+        assert await _ultimo_estado(sessao_db, tenant) in (None, esperado), historia
         recebidos = sorted(
             (await _avisos(sessao_db, DEGRADADO, tenant)),
             key=lambda a: a.payload["sequencia_aviso"],
@@ -1740,11 +1747,13 @@ class _Processo:
 
     def __init__(self) -> None:
         self.circuitos: dict = {}
+        self.das_empresas: dict = {}
         self.pendentes: dict[str, datetime] = {}
         self.conferidos: dict[str, datetime] = {}
 
     def assumir(self, monkeypatch) -> None:
         monkeypatch.setattr(registro_padrao, "_circuitos", self.circuitos)
+        monkeypatch.setattr(registro_padrao, "_das_empresas", self.das_empresas)
         monkeypatch.setattr(avisos, "_pendentes", self.pendentes)
         monkeypatch.setattr(avisos, "_conferidos", self.conferidos)
 
@@ -1781,8 +1790,7 @@ async def test_dois_processos_com_circuito_proprio(sessao_db, monkeypatch, semen
     async def chamar(indice: int, falha: bool, quem: Tenant) -> None:
         processos[indice].assumir(monkeypatch)
         with contexto.usando(None, quem.id):
-            circuito = registro_padrao.obter(_CHAVE)
-            if str(circuito.estado) != "fechado":
+            if registro_padrao.estado(_CHAVE, quem.id) != "fechado":
                 _passou_a_espera(_CHAVE)
             elif falha:
                 _quase_aberto(_CHAVE)
@@ -2022,7 +2030,7 @@ async def test_uma_hora_de_queda_intermitente_da_no_maximo_quatro_mudancas(
     async def chamar(processo: _Processo, falha: bool, quem: Tenant) -> None:
         processo.assumir(monkeypatch)
         with contexto.usando(None, quem.id):
-            if str(registro_padrao.obter(_CHAVE).estado) != "fechado":
+            if registro_padrao.estado(_CHAVE, quem.id) != "fechado":
                 _passou_a_espera(_CHAVE)
             elif falha:
                 _quase_aberto(_CHAVE)
@@ -2039,7 +2047,8 @@ async def test_uma_hora_de_queda_intermitente_da_no_maximo_quatro_mudancas(
     for volta in range(2):
         relogio[0] = inicio + timedelta(minutes=60 + 16 * volta)
         for processo in processos:
-            await chamar(processo, fim == "degradado", tenants[0])
+            for tenant in tenants:
+                await chamar(processo, fim == "degradado", tenant)
     for tenant in tenants:
         assert await _ultimo_estado(sessao_db, tenant) == fim
         instantes = sorted(

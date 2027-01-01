@@ -119,6 +119,23 @@ tests:
           recuperação.
 - interval: 1m
   input_series:
+  - series: opennotas_circuito_empresas_paradas{circuito="sefaz:GO:producao:55:status"}
+    values: 1x15
+  alert_rule_test:
+  - eval_time: 11m
+    alertname: EmpresaSemAutorizador
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        componente: sefin
+        circuito: sefaz:GO:producao:55:status
+      exp_annotations:
+        summary: Empresa parada no circuito próprio há 10 minutos (ver label circuito)
+        runbook: docs/runbooks/autorizador-indisponivel.md
+        acao: Se o circuito comum está fechado, conferir o certificado da empresa
+          que falha e o status do provedor.
+- interval: 1m
+  input_series:
   - series: opennotas_emissao_total{autorizador="sefinnacional",resultado="rejeitada"}
     values: 0+10x20
   - series: opennotas_emissao_total{autorizador="sefinnacional",resultado="autorizada"}

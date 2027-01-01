@@ -27,6 +27,7 @@ from app.core.marca_simulada import SobreDocumento
 from app.db.models.enums import AmbienteFiscal, OrigemFatura, StatusFatura
 from app.db.models.nfse_lote_municipal import StatusLoteMunicipal
 from app.nfse.competencia import DataCompetencia, conferir_mes
+from app.tributario.aviso_total_dfe import AvisoOut
 from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, cnpj_valido, normalizar_cnpj
 
 
@@ -378,6 +379,13 @@ class EmissaoOut(SobreDocumento):
     recusada_em: datetime | None = Field(
         default=None,
         description="Quando a autoridade recusou a nota; só em `rejected`, na consulta e na listagem.",
+    )
+    avisos: list[AvisoOut] = Field(
+        default_factory=list,
+        description=(
+            "não impedem a emissão. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu "
+            "com os tributos aproximados (Lei 12.741/2012) em 0,00 porque o pedido não os informou"
+        ),
     )
 
 

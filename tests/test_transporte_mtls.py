@@ -22,17 +22,20 @@ Sem rede externa: tudo em `127.0.0.1`. Nenhum certificado real é lido.
 from __future__ import annotations
 
 import logging
+import ssl
 import tempfile
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 
+import httpx
 import pytest
 from app.api.v1 import nfe_emissao
 from app.certificates import service as certificados
 from app.certificates.cofre import ErroCertificado
 from app.core import servicos_soap
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.circuit import FalhaDaEmpresa
 from app.core.resiliencia import registro_padrao
 from app.core.servicos_soap import ServicoSoap
 from app.db.models.certificado_uso import CertificadoUso
@@ -1012,6 +1015,39 @@ async def test_falha_de_conexao_do_httpx_vira_erro_de_transporte() -> None:
         await TransporteHTTP().enviar(
             url=f"https://127.0.0.1:{porta}/ws", corpo=b"<x/>", timeout_s=2
         )
+
+
+@pytest.mark.parametrize(
+    ("erro", "da_empresa"),
+    [
+        (ssl.SSLError(1, "alerta do servidor"), True),
+        (ssl.SSLCertVerificationError(1, "certificado do servidor"), False),
+        (ConnectionResetError("conexão encerrada"), False),
+        (TimeoutError("sem resposta"), False),
+    ],
+)
+async def test_so_a_recusa_no_tls_fala_da_empresa(erro, da_empresa: bool) -> None:
+    """Direto e embrulhado pelo `httpx`: o certificado do servidor e a queda são defeito do serviço."""
+
+    class Direto:
+        async def enviar(self, **_: object) -> bytes:
+            raise erro
+
+    with pytest.raises(ErroTransporte) as direto:
+        await ClienteSefaz(Direto())._enviar(
+            Direto(), "https://ws.invalido", b"<x/>", servicos_soap.NFE_STATUS, None
+        )
+    assert isinstance(direto.value, FalhaDaEmpresa) is da_empresa
+
+    class ClienteHttp:
+        async def post(self, *_args: object, **_kwargs: object) -> None:
+            raise httpx.ConnectError("falhou") from erro
+
+    with pytest.raises(ErroTransporte) as embrulhado:
+        await TransporteHTTP(cliente=ClienteHttp()).enviar(
+            url="https://ws.invalido", corpo=b"<x/>", timeout_s=2
+        )
+    assert isinstance(embrulhado.value, FalhaDaEmpresa) is da_empresa
 
 
 def test_actions_de_nfe_conferem_com_as_fontes_registradas() -> None:
