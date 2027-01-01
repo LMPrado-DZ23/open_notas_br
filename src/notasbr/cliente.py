@@ -486,6 +486,15 @@ class Cliente:
         """
         return self._json(self._pedir("POST", "/v1/tributario/venda/calcular", corpo=pedido))
 
+    def tributos_da_devolucao(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/tributario/devolucao/calcular` — a parte devolvida de uma nota, pelos valores dela.
+
+        Cada item leva o `original` como foi no pedido da `/v2`, o que volta agora (`devolvida_dec`) e o que já voltou
+        (`ja_devolvida_dec`). O controle do que já voltou é de quem chama: a soma das devoluções fecha a nota original no
+        centavo.
+        """
+        return self._json(self._pedir("POST", "/v1/tributario/devolucao/calcular", corpo=pedido))
+
     def codigos_fiscais(self, grupo: str, tag: str = "CST") -> dict[str, Any]:
         """`GET /v1/tributario/codigos/{grupo}` — códigos oficiais daquele grupo."""
         return self._json(self._pedir("GET", f"/v1/tributario/codigos/{grupo}?tag={tag}"))

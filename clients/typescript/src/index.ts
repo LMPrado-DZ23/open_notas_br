@@ -313,6 +313,31 @@ export interface TributosDaVenda {
   avisos: Array<{ codigo: string; mensagem: string; fonte: string; item: number | null }>;
 }
 
+/** Resposta de `POST /v1/tributario/devolucao/calcular`: dinheiro em centavos; itens contados a partir de 1. */
+export interface TributosDaDevolucao {
+  situacao: TributosDaVenda["situacao"];
+  crt: string;
+  /** Partes prontas do pedido da `/v2`; `null` enquanto houver pendência ou recusa. */
+  v2: {
+    finNFe: "4";
+    tpNF: "0" | "1";
+    NFref: Array<{ refNFe: string }>;
+    emitente: Record<string, string>;
+    itens: Array<Record<string, unknown>>;
+    total: Record<string, unknown>;
+    pag: Record<string, unknown>;
+    /** Texto com os valores que não foram aos campos próprios. */
+    infCpl: string | null;
+    calculo: { id: string; motor: string; arredondamento: string };
+  } | null;
+  /** O que esta devolução vale; o pagamento da nota é 0. */
+  valor_da_nota_cents: number | null;
+  acrescimos: TributosDaVenda["acrescimos"];
+  fora_dos_campos: Record<string, number>;
+  itens: Array<Omit<TributosDaVenda["itens"][number], "memoria">>;
+  avisos: TributosDaVenda["avisos"];
+}
+
 export interface SimulacaoDocumento {
   itens: Array<{
     descricao: string | null;
@@ -3707,6 +3732,20 @@ export class ClienteNotas {
     });
   }
 
+  /**
+   * `POST /v1/tributario/devolucao/calcular` — a parte devolvida de uma nota, pelos valores dela.
+   *
+   * Cada item leva o original como foi no pedido da `/v2`, o que volta agora e o que já voltou. O controle do que já voltou é
+   * de quem chama: a soma das devoluções fecha a nota original no centavo.
+   */
+  tributosDaDevolucao(pedido: Record<string, unknown>): Promise<TributosDaDevolucao> {
+    return this.pedir<TributosDaDevolucao>("/v1/tributario/devolucao/calcular", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
   /** `POST /v1/tributario/calcular` — aritmética com memória de cálculo.
    *
    * `aliquota` é **percentual**: `18` = 18%. A resposta traz `modo` e `fonte_*`.
@@ -4414,7 +4453,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 496 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 497 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -5974,6 +6013,11 @@ export class Rotas {
   /** `GET /v1/tributario/codigos/{grupo}` — Lista os códigos fiscais oficiais de um grupo (ex.: ICMS40, PISNT, ICMSSN101) */
   getV1TributarioCodigosPorGrupo(grupo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/tributario/codigos/${encodeURIComponent(grupo)}`, opcoes);
+  }
+
+  /** `POST /v1/tributario/devolucao/calcular` — Tributos da devolução, total ou em partes, pelos valores da nota original */
+  postV1TributarioDevolucaoCalcular(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/tributario/devolucao/calcular`, opcoes);
   }
 
   /** `GET /v1/tributario/grupos` — Lista os grupos de código disponíveis para uma tag */

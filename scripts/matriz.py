@@ -4991,7 +4991,7 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "/llms.txt e GET /api.md (tests/test_documentacao.py). POST /mcp (JSON-RPC 2.0 sobre HTTP, "
             "protocolo 2025-06-18 e 2025-03-26): cada ferramenta é uma requisição interna à API com a "
             "credencial do chamador, então escopo, isolamento entre consumidores, cota e limite de taxa são os "
-            "da rota. 31 ferramentas: consulta (capacidades, rejeições, recebidos, andamento e eventos do "
+            "da rota. 32 ferramentas: consulta (capacidades, rejeições, recebidos, andamento e eventos do "
             "documento v2, o que o motor não fechou em GET /v2/pendentes, contingência, lotes), PDF em base64 "
             "com o media type, prévia de tributos e, como escrita, emissão de NF-e, NFC-e, NFS-e nacional, "
             "NFS-e por POST /v1/emissoes (municipal), CT-e, CT-e OS, CT-e Simplificado e MDF-e, reconsulta, "

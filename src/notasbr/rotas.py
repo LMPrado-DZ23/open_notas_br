@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """496 rotas públicas do contrato, uma por método."""
+    """497 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -4361,6 +4361,20 @@ class Rotas:
             "GET",
             f"/v1/tributario/codigos/{_p(grupo)}",
             consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_tributario_devolucao_calcular(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/tributario/devolucao/calcular` — Tributos da devolução, total ou em partes, pelos valores da nota original"""
+        return self._chamar(
+            "POST",
+            "/v1/tributario/devolucao/calcular",
+            corpo=corpo,
             cabecalhos=cabecalhos,
         )
 

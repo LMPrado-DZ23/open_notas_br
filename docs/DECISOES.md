@@ -5780,3 +5780,30 @@ e 0,17. A `/v2` recusava as de 0,17, porque 10,00 x 1,65% arredonda para 0,16. O
   acumulada: a diferença para a conta refeita fica abaixo de 1,5 centavo, e em centavos inteiros isso é no máximo 1.
 - Na venda normal, as regras 351, 352 e 793 também dão 1 centavo, e a `/v2` segue exata: é mais rígida que o MOC, por escolha.
 - Não confirmado na SEFAZ.
+
+## 2027-01-01 — Tributos da devolução: pelos valores da nota original, em partes que fecham
+
+Rota `POST /v1/tributario/devolucao/calcular`. Código: `app/contrato_v2/partes.py` (a divisão), `tributos_devolucao.py` (códigos, grupos e
+conferência), `tributos_devolucao_schemas.py`, `app/api/v1/tributario_devolucao.py`. Testes: `tests/test_tributos_devolucao.py` e
+`tests/test_propriedade_partes_da_devolucao.py`. Sem migration. A tolerância da `/v2` é a da ADR-029.
+
+- **Nunca a alíquota de hoje.** Base, imposto, alíquota, desconto e frete vêm do item original, no formato do pedido `/v2`.
+- **Acumulado menos acumulado anterior, para baixo.** O imposto acumulado sai da base acumulada; o que a nota arredondou para cima entra em cada
+  acumulado, para a base inteira dar o valor dela. Nenhuma parte é negativa, a soma é a nota e a conta de cada parte fica a no máximo 1 centavo. Para
+  baixo porque é o que a loja faz no caixa antes da nota (R$ 29,00 em três: 9,66, 9,67, 9,67), e o limite é o mesmo do meio centavo.
+- **Quantidade exata.** Aceita fração (1/12 de caixa). O dinheiro sai da fração; `qCom` e `qTrib`, com 4 casas (MOC 7.0, Anexo I, I10 e I14), fecham na
+  última parte.
+- **Cupom devolvido.** `refNFe` aceita a chave de modelo 65 (BA02; a BA02-35 da NT 2026.002 v1.11 poupa a devolução). Sem CPF, a NF-e ainda exige
+  destinatário (E01-20, 719). A E02-20 (220), que veda o CNPJ do emitente, é só do modelo 65. Nenhuma fonte versionada manda usá-lo: o contador confirma.
+- **O que já voltou é de quem chama.** A rota não grava nada. Passou da quantidade da nota: `recusado`.
+- **Códigos.** Na devolução de venda, o que a loja não informa é o da nota original, com aviso no PIS e na COFINS. Na de compra, PIS, COFINS e o código
+  de ICMS de outro regime são pedidos: o do fornecedor não serve.
+- **Simples e MEI devolvendo compra.** O grupo sai com o CSOSN da loja, sem valor, e base, imposto e número da nota vão em `infCpl` (Resolução CGSN 140/2018,
+  art. 59, § 7º; o § 9º, da NF-e, afasta só os §§ 5º e 6º). Com `destacar_icms`, o CSOSN 900 leva os valores: há Estado que os pede nos campos, e a
+  escolha é da loja com o contador.
+- **IPI.** Vai em `impostoDevol`, com o percentual devolvido, ou no grupo do IPI se a loja informar o CST.
+- **IBS e CBS.** Nota de antes de 2027, devolvida depois de 01/03/2027: sem o grupo (NT 2025.002-RTC v1.62, UB12-10, exceção 1). De janeiro ou
+  fevereiro de 2027: só a classificação (UB13-30, exceção 1), porque não havia incidência. Os demais: a parte da nota.
+- **Sem fonte: o IBS e a CBS do fornecedor na devolução feita pelo Simples sem a opção.** Nenhuma norma versionada diz como devolvê-los. Saem no texto,
+  fora do total, com aviso.
+- **Fora.** Serviço, importação, compra governamental e os grupos de crédito e estorno do IBS e da CBS.
