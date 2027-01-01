@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Any, Literal
+from fractions import Fraction
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.contrato_v2.pedido import CalculoIn, ItemV2In
-from app.contrato_v2.tipos import Estrito
+from app.contrato_v2.tipos import SO_INTEIRO, Estrito
 from app.contrato_v2.tributos_venda_schemas import Cst, Quantidade, RegimeDaVenda, Uf
 
 
@@ -25,14 +26,43 @@ class CodigosDaDevolucaoIn(Estrito):
     )
 
 
+class FracaoIn(Estrito):
+    """Fração exata da unidade comercial: 1 garrafa da caixa com 12 é 1/12."""
+
+    numerador: Annotated[int, Field(ge=0, le=10**15), SO_INTEIRO]
+    denominador: Annotated[int, Field(ge=1, le=10**9), SO_INTEIRO]
+
+
 class ItemDaDevolucaoIn(Estrito):
+    """Cada quantidade vem em `_dec` ou em `_fracao`, uma das duas, na unidade comercial da nota original."""
+
     CFOP: str = Field(pattern=r"^[0-9]{4}$", description="o da devolução")
-    devolvida_dec: Quantidade = Field(description="quantidade que volta agora")
-    ja_devolvida_dec: Quantidade = Field(
-        description="o que já voltou deste item em devoluções anteriores; 0 na primeira. O controle é de quem chama"
+    devolvida_dec: Quantidade | None = Field(
+        default=None, description="quantidade que volta agora, até 4 casas"
     )
+    devolvida_fracao: FracaoIn | None = None
+    ja_devolvida_dec: Quantidade | None = Field(
+        default=None,
+        description="o que já voltou deste item em devoluções anteriores; 0 na primeira. O controle é de quem chama",
+    )
+    ja_devolvida_fracao: FracaoIn | None = None
     codigos: CodigosDaDevolucaoIn = Field(default_factory=CodigosDaDevolucaoIn)
     original: ItemV2In = Field(description="o item da nota original, no formato do pedido /v2")
+
+    @model_validator(mode="after")
+    def _uma_forma_de_quantidade(self) -> Self:
+        for campo in ("devolvida", "ja_devolvida"):
+            if (getattr(self, f"{campo}_dec") is None) == (
+                getattr(self, f"{campo}_fracao") is None
+            ):
+                raise ValueError(f"informe {campo}_dec ou {campo}_fracao, um dos dois")
+        return self
+
+    def quantidade(self, campo: Literal["devolvida", "ja_devolvida"]) -> Fraction:
+        fracao: FracaoIn | None = getattr(self, f"{campo}_fracao")
+        if fracao is not None:
+            return Fraction(fracao.numerador, fracao.denominador)
+        return Fraction(getattr(self, f"{campo}_dec"))
 
 
 class TributosDaDevolucaoIn(Estrito):

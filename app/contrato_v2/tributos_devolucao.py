@@ -3,7 +3,7 @@
 Nada é recalculado pela alíquota de hoje. Cada valor é partido por `app.contrato_v2.partes`, e a última devolução fecha a nota
 original no centavo. O código (CSOSN ou CST) e o CFOP são da loja, conferidos pelas regras da `/v2`.
 
-O motor não sabe o que já voltou: `ja_devolvida_dec` é de quem chama.
+O motor não sabe o que já voltou: `ja_devolvida` é de quem chama.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from fractions import Fraction
 from typing import Any, Final
 
 from app.contrato_v2 import regras, regras_cfop, regras_combustivel
-from app.contrato_v2.partes import PartesDoItem, em_quantidade, proporcional
+from app.contrato_v2.partes import PartesDoItem, proporcional
 from app.contrato_v2.pedido import (
     CalculoIn,
     ItemV2In,
@@ -25,6 +25,7 @@ from app.contrato_v2.pedido import (
     _det,
     hash_canonico,
 )
+from app.contrato_v2.regras_referencias import modelo_da_chave
 from app.contrato_v2.tipos import arredonda_par, produto_confere
 from app.contrato_v2.tributos_devolucao_schemas import (
     ForaDosCamposOut,
@@ -92,6 +93,7 @@ class DevolucaoCalculada:
     crt: str
     v2: ProntoParaDevolverOut | None
     valor_da_nota_cents: int | None
+    valor_a_devolver_cents: int | None
     acrescimos: AcrescimosOut | None
     fora_dos_campos: ForaDosCamposOut
     itens: tuple[ItemDevolvido, ...]
@@ -143,20 +145,38 @@ class _Item:
                 self.fora[campo] = self.fora.get(campo, 0) + valor
 
 
+def _legivel(quantidade: Fraction) -> str:
+    """Em decimal quando 4 casas bastam; senão, como fração."""
+    escala = quantidade * 10_000
+    return (
+        f"{Decimal(int(escala)).scaleb(-4).normalize():f}"
+        if escala.denominator == 1
+        else str(quantidade)
+    )
+
+
 def _quantidades(c: _Item) -> PartesDoItem | None:
-    total = em_quantidade(c.pedido.original.qCom_dec)
-    antes = em_quantidade(c.pedido.ja_devolvida_dec)
-    agora = em_quantidade(c.pedido.devolvida_dec)
+    campo = "devolvida_dec" if c.pedido.devolvida_fracao is None else "devolvida_fracao"
+    total = Fraction(c.pedido.original.qCom_dec)
+    antes, agora = c.pedido.quantidade("ja_devolvida"), c.pedido.quantidade("devolvida")
     if agora == 0 or antes + agora > total:
-        resta = Decimal(max(total - antes, 0)).scaleb(-4)
         c.recusa(
-            "devolvida_dec",
+            campo,
             "a soma das devoluções não passa da quantidade da nota original",
-            esperado=f"maior que 0 e até {resta}",
-            recebido=c.pedido.devolvida_dec,
+            esperado=f"maior que 0 e até {_legivel(max(total - antes, Fraction(0)))}",
+            recebido=_legivel(agora),
         )
         return None
-    return PartesDoItem(antes, antes + agora, total)
+    partes = PartesDoItem(antes, antes + agora, total)
+    if Decimal(partes.grupo({"qCom_dec": c.pedido.original.qCom_dec})["qCom_dec"]) == 0:
+        c.recusa(
+            campo,
+            "a quantidade da nota tem 4 casas (MOC 7.0, Anexo I, I10), e esta parte não chega a 0,0001: junte com outra",
+            esperado="0,0001 ou mais",
+            recebido=_legivel(agora),
+        )
+        return None
+    return partes
 
 
 def _produto(c: _Item, partes: PartesDoItem, original: Mapping[str, Any]) -> dict[str, Any]:
@@ -185,8 +205,8 @@ def _produto(c: _Item, partes: PartesDoItem, original: Mapping[str, Any]) -> dic
         else Decimal(original["vUnCom_dec"]) * 100
     )
     if not produto_confere(valor.parte, quantidade * unitario):
-        # A nota original já estava a 1 centavo da própria conta: o unitário é o valor dividido pela quantidade (MOC 7.0, Anexo I,
-        # campo I10a).
+        # A quantidade sai com 4 casas, e o valor, da fração exata: o unitário é o valor dividido pela quantidade (MOC 7.0, Anexo
+        # I, campo I10a).
         saida.pop("vUnCom_cents", None)
         saida["vUnCom_dec"] = f"{Decimal(valor.parte).scaleb(-2) / quantidade:.10f}"
     comb = original.get("comb")
@@ -294,7 +314,7 @@ def _ipi(c: _Item, partes: PartesDoItem, ipi: Mapping[str, Any] | None) -> None:
     if codigo is not None:
         c.saida["IPI"] = {**valores, "CST": codigo}
     elif valores.get("vIPI_cents"):
-        volta = Fraction(partes.quantidade.parte, partes.quantidade.total)
+        volta = (partes.quantidade.depois - partes.quantidade.antes) / partes.quantidade.total
         # `pDevol` tem duas casas: 1 centésimo por cento são 100 ppm.
         percentual = arredonda_par(Decimal(volta.numerator * 10_000) / volta.denominator) * 100
         c.saida["impostoDevol"] = {
@@ -476,8 +496,15 @@ def _texto(nota: TributosDaDevolucaoIn, fora: Mapping[str, int]) -> str | None:
         return None
     chave = nota.chave_original
     numero, serie = int(chave[25:34]), int(chave[22:25])
-    return (
-        f"Devolução referente à NF-e {numero}, série {serie}, chave {chave}: {'; '.join(partes)}."
+    nota_original = "NFC-e" if modelo_da_chave(chave) == "65" else "NF-e"
+    return f"Devolução referente à {nota_original} {numero}, série {serie}, chave {chave}: {'; '.join(partes)}."
+
+
+def _fora_do_total(fora: Mapping[str, int]) -> int:
+    """O que foi cobrado por fora na nota original e não está no total desta."""
+    return sum(
+        fora.get(campo, 0)
+        for campo in ("vICMSST_cents", "vFCPST_cents", "vIBS_cents", "vCBS_cents")
     )
 
 
@@ -504,11 +531,7 @@ def _avisos_da_nota(
             "CSOSN 900 com destacar_icms. Quem confirma é o contador",
             CGSN_59,
         )
-    fora_do_total = sum(
-        fora.get(campo, 0)
-        for campo in ("vICMSST_cents", "vFCPST_cents", "vIBS_cents", "vCBS_cents")
-    )
-    if fora_do_total:
+    if fora_do_total := _fora_do_total(fora):
         avisa(
             "TOTAL_MENOR_QUE_O_DA_ORIGINAL",
             f"{_reais(fora_do_total)} cobrados por fora na nota original não estão no total desta: combine o acerto com o "
@@ -536,6 +559,7 @@ def calcular(nota: TributosDaDevolucaoIn) -> DevolucaoCalculada:
         crt=nota.regime.crt,
         v2=pronta[0] if pronta else None,
         valor_da_nota_cents=pronta[2] if pronta else None,
+        valor_a_devolver_cents=pronta[2] + _fora_do_total(fora) if pronta else None,
         acrescimos=pronta[1] if pronta else None,
         fora_dos_campos=ForaDosCamposOut(**fora),
         itens=tuple(

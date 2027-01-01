@@ -30,12 +30,15 @@ VIES = st.sampled_from(["par", "acima", "abaixo"])
 
 
 @st.composite
-def devolucoes(desenha: Callable[..., Any]) -> tuple[int, list[tuple[int, int]]]:
-    """Quantidade da nota e de 2 a 20 devoluções dela, em (antes, depois)."""
+def devolucoes(desenha: Callable[..., Any]) -> tuple[int, list[tuple[Fraction, Fraction]]]:
+    """Quantidade da nota e de 2 a 20 devoluções dela, em (antes, depois), na unidade do total. Os cortes podem cair entre duas
+    quantidades de 4 casas, como 1/12 de caixa."""
     total = desenha(QUANTIDADE)
     quantas = desenha(st.integers(min_value=2, max_value=20))
     cortes = desenha(st.sets(st.integers(1, total - 1), min_size=quantas - 1, max_size=quantas - 1))
-    pontos = [0, *sorted(cortes), total]
+    divisor = desenha(st.integers(1, 13))
+    sobra = desenha(st.integers(0, divisor - 1))
+    pontos = [Fraction(0), *(c + Fraction(sobra, divisor) for c in sorted(cortes)), Fraction(total)]
     return total, list(itertools.pairwise(pontos))
 
 
@@ -47,8 +50,18 @@ def _texto(decimos_de_milesimo: int) -> str:
     return f"{decimos_de_milesimo // 10_000}.{decimos_de_milesimo % 10_000:04d}"
 
 
-def _dividir(dados: dict[str, Any], total: int, cortes: list[tuple[int, int]]) -> list[dict]:
-    return [PartesDoItem(a, b, total).grupo(dados) for a, b in cortes]
+def _fracao(decimos_de_milesimo: Fraction) -> dict[str, int]:
+    quantidade = decimos_de_milesimo / 10_000
+    return {"numerador": quantidade.numerator, "denominador": quantidade.denominator}
+
+
+def _dividir(
+    dados: dict[str, Any], total: int, cortes: list[tuple[Fraction, Fraction]]
+) -> list[dict]:
+    return [
+        PartesDoItem(a / 10_000, b / 10_000, Fraction(total, 10_000)).grupo(dados)
+        for a, b in cortes
+    ]
 
 
 def _confere(
@@ -122,10 +135,9 @@ def test_valor_do_produto_com_dez_casas_no_preco(devolvidas, preco, vies) -> Non
     partes = _dividir(dados, total, cortes)
     assert sum(p["vProd_cents"] for p in partes) == dados["vProd_cents"]
     for parte, (a, b) in zip(partes, cortes, strict=True):
-        assert parte["qCom_dec"] == _texto(b - a)
-        refeito = Fraction((b - a) * preco, 10**12)
-        assert parte["vProd_cents"] >= 0
-        assert abs(parte["vProd_cents"] - round(refeito)) <= 1
+        assert parte["qCom_dec"] == _texto(b // 1 - a // 1)
+        ate_aqui, antes = (dados["vProd_cents"] * ponto // total for ponto in (b, a))
+        assert parte["vProd_cents"] == ate_aqui - antes >= 0
 
 
 @given(
@@ -226,8 +238,12 @@ def test_desconto_e_frete_rateados_na_devolucao_inteira(
         pedido = devolucao(
             nota,
             regime="lucro_presumido",
-            antes=[_texto(antes)],
-            agora=[_texto(depois - antes)],
+            itens={
+                "ja_devolvida_dec": None,
+                "devolvida_dec": None,
+                "ja_devolvida_fracao": _fracao(antes),
+                "devolvida_fracao": _fracao(depois - antes),
+            },
         )
         resposta = calcular(TributosDaDevolucaoIn(**pedido))
         assert resposta.v2 is not None, resposta.itens
@@ -244,3 +260,40 @@ def test_desconto_e_frete_rateados_na_devolucao_inteira(
             valores = [p.get(campo, 0) for p in partes]
             assert min(valores) >= 0
             assert sum(valores) == dados[campo], campo
+
+
+@given(devolucoes(), st.integers(1, 99_999_999), DIFERIDO, ALIQUOTA)
+def test_reducao_da_base_e_tributacao_regular(devolvidas, base, reducao, aliquota) -> None:
+    """A base de cada tributo é a da nota menos a redução dele, e a tributação regular sai da base cheia."""
+    reduzida = base * reducao // 1_000_000
+    do_ibs = round(Fraction((base - reduzida) * aliquota, 10**6))
+    da_cbs = round(Fraction(base * aliquota, 10**6))
+    dados = {
+        "vBC_cents": base,
+        "gRedBC": {"vRedBCIBS_cents": reduzida},
+        "gIBSUF": {"pIBSUF_ppm": aliquota, "vIBSUF_cents": do_ibs},
+        "gIBSMun": {"pIBSMun_ppm": 0, "vIBSMun_cents": 0},
+        "gCBS": {"pCBS_ppm": aliquota, "vCBS_cents": da_cbs},
+        "vIBS_cents": do_ibs,
+        "gTribRegular": {"pAliqEfetRegCBS_ppm": aliquota, "vTribRegCBS_cents": da_cbs},
+    }
+    partes = [p["gIBSCBS"] for p in _dividir({"gIBSCBS": dados}, *devolvidas)]
+    for grupo in ("gRedBC", "gIBSUF", "gCBS", "gTribRegular"):
+        _confere([p[grupo] for p in partes], dados[grupo], {})
+    for p in partes:
+        do_estado = (p["vBC_cents"] - p["gRedBC"]["vRedBCIBS_cents"]) * aliquota
+        assert abs(p["vIBS_cents"] - round(Fraction(do_estado, 10**6))) <= 1
+        assert p["gTribRegular"]["vTribRegCBS_cents"] == p["gCBS"]["vCBS_cents"]
+
+
+def test_nota_longe_da_propria_conta_e_partida_pelo_valor() -> None:
+    """R$ 1,00 a 10%, com R$ 0,15 de imposto: a alíquota não explica o valor, e a parte sai dele."""
+    dados = {"vBC_cents": 100, "pICMS_ppm": 100_000, "vICMS_cents": 15}
+    partes = _dividir(dados, 2, [(Fraction(0), Fraction(1)), (Fraction(1), Fraction(2))])
+    assert [p["vICMS_cents"] for p in partes] == [7, 8]
+
+
+def test_total_do_monofasico_que_nao_e_a_soma_e_proporcional() -> None:
+    dados = {"gIBSCBSMono": {"vTotIBSMonoItem_cents": 100, "vTotCBSMonoItem_cents": 0}}
+    partes = _dividir(dados, 3, [(Fraction(k), Fraction(k + 1)) for k in range(3)])
+    assert [p["gIBSCBSMono"]["vTotIBSMonoItem_cents"] for p in partes] == [33, 33, 34]

@@ -47,7 +47,8 @@ from tests.consumidor_comum import criar_consumidor, criar_tenant, ligar_admin, 
 from tests.contrato_v2_comum import pedido, referencia
 from tests.recebidos_comum import chave
 from tests.test_fase2_certificado import SENHA, gerar_pfx
-from tests.tributos_venda_comum import venda
+from tests.tributos_devolucao_comum import devolucao
+from tests.tributos_venda_comum import pedido_v2, venda
 
 #: Escritas cuja rota não tem chave de idempotência (a reconsulta só pergunta; as de recebidos, ver o relatório).
 SEM_CHAVE_NA_ROTA = {"reconsultar_documento", "sincronizar_recebidos", "manifestar_recebido"}
@@ -339,6 +340,15 @@ class TestOperacaoPeloMcp:
         )
         direto = await cliente.post(
             "/v1/tributario/venda/calcular", json=da_loja, headers=mundo["a"]
+        )
+        assert direto.status_code == 200 and (erro, previa) == (False, direto.json())
+        assert previa["situacao"] == "calculado"
+        volta = devolucao(pedido_v2(da_loja, direto.json()))
+        erro, previa = await _chamar(
+            cliente, mundo["a"], "calcular_tributos_da_devolucao", pedido=volta
+        )
+        direto = await cliente.post(
+            "/v1/tributario/devolucao/calcular", json=volta, headers=mundo["a"]
         )
         assert direto.status_code == 200 and (erro, previa) == (False, direto.json())
         assert previa["situacao"] == "calculado"

@@ -387,6 +387,13 @@ class TestRotas:
         assert transporte.ultima["url"].endswith("/v1/tributario/regime/calcular")
         assert b'"tributos": ["PIS"]' in transporte.ultima["corpo"]
 
+    def test_tributos_da_devolucao(self) -> None:
+        transporte = TransporteFalso(corpo={"situacao": "calculado", "valor_da_nota_cents": 100})
+        resposta = _cliente(transporte).tributos_da_devolucao({"tipo": "venda", "itens": []})
+        assert resposta["valor_da_nota_cents"] == 100
+        assert transporte.ultima["url"].endswith("/v1/tributario/devolucao/calcular")
+        assert b'"tipo": "venda"' in transporte.ultima["corpo"]
+
     def test_tributos_da_venda(self) -> None:
         transporte = TransporteFalso(corpo={"situacao": "calculado", "total_a_pagar_cents": 100})
         resposta = _cliente(transporte).tributos_da_venda({"modelo": "65", "itens": []})

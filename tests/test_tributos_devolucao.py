@@ -5,8 +5,11 @@ Os limites da conta (1 centavo por item, nenhuma parte negativa) estão em `test
 
 from __future__ import annotations
 
+import itertools
 import socket
 from datetime import date
+from decimal import Decimal
+from fractions import Fraction
 from typing import Any
 
 import pytest
@@ -242,6 +245,73 @@ def test_desconto_de_cem_por_cento_nunca_passa_do_valor_da_parte() -> None:
 # ------------------------------------------------------------------------------------- quantidade
 
 
+def _em_fracoes(original: dict[str, Any], n: int, **extra: Any) -> list[dict[str, Any]]:
+    """Devolve a nota em `n` partes iguais, com a quantidade exata."""
+    total = Fraction(original["itens"][0]["qCom_dec"])
+    respostas = []
+    for k in range(n):
+        antes, agora = total * k / n, total / n
+        quantidades = {
+            "ja_devolvida_dec": None,
+            "devolvida_dec": None,
+            "ja_devolvida_fracao": {
+                "numerador": antes.numerator,
+                "denominador": antes.denominator,
+            },
+            "devolvida_fracao": {"numerador": agora.numerator, "denominador": agora.denominator},
+        }
+        pedido = devolucao(original, itens=quantidades, **extra)
+        respostas.append(_calcular(pedido))
+        _aceita(pedido, respostas[-1])
+    return respostas
+
+
+@pytest.mark.parametrize("n", [3, 7, 12])
+@pytest.mark.parametrize("preco", [2_900, 129_997])
+def test_caixa_devolvida_em_unidades(n, preco) -> None:
+    """1/12 de caixa não cabe em 4 casas: o dinheiro sai da fração exata, e a quantidade da nota fecha na última."""
+    original = _original("00", qCom_dec="1.0000", vUnCom_cents=preco, vDesc_cents=0, vFrete_cents=0)
+    linha = original["itens"][0]
+    linha |= {"uCom": "CX", "uTrib": "UN", "qTrib_dec": f"{n}.0000"}
+    linha["vUnTrib_dec"] = f"{Fraction(preco, n * 100):.10f}"
+    respostas = _em_fracoes(original, n, regime="lucro_real")
+    itens = _itens(respostas)
+    assert {i["qTrib_dec"] for i in itens} == {"1.0000"}
+    acumulado = [Decimal(0), *itertools.accumulate(Decimal(i["qCom_dec"]) for i in itens)]
+    assert acumulado[1:] == [Decimal(10_000 * k // n).scaleb(-4) for k in range(1, n + 1)]
+    esperado = [preco * (k + 1) // n - preco * k // n for k in range(n)]
+    assert [i["vProd_cents"] for i in itens] == esperado
+    assert [r["valor_a_devolver_cents"] for r in respostas] == esperado
+    for campo in ("vBC_cents", "vICMS_cents", "vFCP_cents"):
+        assert sum(i["ICMS"][campo] for i in itens) == linha["ICMS"][campo]
+
+
+def test_o_acumulado_arredonda_para_baixo() -> None:
+    original = _original("41", qCom_dec="1.0000", vUnCom_cents=2_900, vDesc_cents=0, vFrete_cents=0)
+    respostas = _em_fracoes(original, 3, regime="lucro_real")
+    assert [r["valor_a_devolver_cents"] for r in respostas] == [966, 967, 967]
+
+
+def test_fracao_recusada() -> None:
+    original = _original("102", regime="simples_nacional", qCom_dec="1.0000")
+    pedido = devolucao(original)
+    item = pedido["itens"][0]
+    with pytest.raises(ValueError, match="um dos dois"):
+        TributosDaDevolucaoIn(
+            **(
+                pedido
+                | {"itens": [item | {"devolvida_fracao": {"numerador": 1, "denominador": 2}}]}
+            )
+        )
+    del item["devolvida_dec"]
+    item["devolvida_fracao"] = {"numerador": 1, "denominador": 30_000}
+    recusa = _recusa(pedido)
+    assert (recusa["campo"], recusa["recebido"]) == ("itens[1].devolvida_fracao", "1/30000")
+    assert "4 casas" in recusa["regra"]
+    item |= {"ja_devolvida_dec": "0.5", "devolvida_fracao": {"numerador": 2, "denominador": 3}}
+    assert _recusa(pedido)["esperado"] == "maior que 0 e até 0.5"
+
+
 @pytest.mark.parametrize(
     ("antes", "agora", "resta"), [("0", "3.0001", "3"), ("2", "1.5", "1"), ("3", "1", "0"), ("4", "1", "0"), ("0", "0", "3")]
 )  # fmt: skip
@@ -250,7 +320,7 @@ def test_devolver_mais_que_a_nota_e_recusado(antes, agora, resta) -> None:
         devolucao(_original("102", regime="simples_nacional"), antes=[antes], agora=[agora])
     )
     assert recusa["campo"] == "itens[1].devolvida_dec"
-    assert recusa["recebido"] == agora
+    assert float(recusa["recebido"]) == float(agora)
     assert float(recusa["esperado"].split()[-1]) == float(resta)
 
 
@@ -289,6 +359,10 @@ def test_simples_devolve_compra_sem_valor_e_com_o_texto_do_art_59() -> None:
     assert avisos["ICMS_SO_NO_TEXTO"]["fonte"] == "Resolução CGSN 140/2018, art. 59, § 7º"
     assert "TOTAL_MENOR_QUE_O_DA_ORIGINAL" in avisos
     assert resposta["valor_da_nota_cents"] == 10_011 - 101 + 55
+    assert (
+        resposta["valor_a_devolver_cents"]
+        == 10_011 - 101 + 55 + fora["vICMSST_cents"] + fora["vFCPST_cents"]
+    )
 
 
 def test_simples_leva_o_icms_nos_campos_quando_a_loja_escolhe() -> None:
@@ -645,6 +719,23 @@ async def test_chave_com_digito_errado_e_falta_de_credencial(cliente, tenant_pro
     assert (await cliente.post(ROTA, json=pedido)).status_code == 401
 
 
+NS = "{http://www.portalfiscal.inf.br/nfe}"
+
+
+async def _emitir(cliente, tenant_pronto, corpo: dict[str, Any]) -> etree._Element:
+    """Autorizada no simulador e válida no XSD."""
+    corpo |= {"referencia": referencia()}
+    chamador = tenant_pronto["cabecalho"]
+    r = await cliente.post("/v2/nfe/documentos", headers=cabecalho(chamador, corpo), json=corpo)
+    assert r.status_code == 201, r.text
+    assert r.json()["estado"] == "autorizado", r.text
+    xml = await cliente.get(f"/v2/nfe/documentos/{corpo['referencia']}/xml", headers=chamador)
+    raiz = etree.fromstring(xml.content)
+    nfe = raiz if raiz.tag == f"{NS}NFe" else raiz.find(f".//{NS}NFe")
+    validar_xsd(etree.tostring(nfe))
+    return nfe
+
+
 @pytest.mark.parametrize("quando", [DEZEMBRO, MAIO], ids=["2026", "2027"])
 @pytest.mark.parametrize("tipo", ["venda", "compra"])
 async def test_emitida_no_simulador_e_valida_no_xsd(cliente, tenant_pronto, tipo, quando) -> None:
@@ -656,20 +747,42 @@ async def test_emitida_no_simulador_e_valida_no_xsd(cliente, tenant_pronto, tipo
         )
         r = await cliente.post(ROTA, headers=tenant_pronto["cabecalho"], json=pedido)
         assert r.status_code == 200, r.text
-        corpo = nota_v2(pedido, r.json(), FORNECEDOR) | {"referencia": referencia()}
-        r = await cliente.post(
-            "/v2/nfe/documentos", headers=cabecalho(tenant_pronto["cabecalho"], corpo), json=corpo
-        )
-        assert r.status_code == 201, r.text
-        assert r.json()["estado"] == "autorizado", r.text
-        xml = await cliente.get(
-            f"/v2/nfe/documentos/{corpo['referencia']}/xml", headers=tenant_pronto["cabecalho"]
-        )
-        ns = "{http://www.portalfiscal.inf.br/nfe}"
-        nfe = etree.fromstring(xml.content)
-        nfe = nfe if nfe.tag == f"{ns}NFe" else nfe.find(f".//{ns}NFe")
-        validar_xsd(etree.tostring(nfe))
-        assert nfe.findtext(f".//{ns}finNFe") == "4"
-        assert nfe.findtext(f".//{ns}emit/{ns}CRT") == ("1" if tipo == "compra" else "3")
-        assert nfe.findtext(f".//{ns}refNFe") == pedido["chave_original"]
+        nfe = await _emitir(cliente, tenant_pronto, nota_v2(pedido, r.json(), FORNECEDOR))
+        assert nfe.findtext(f".//{NS}finNFe") == "4"
+        assert nfe.findtext(f".//{NS}emit/{NS}CRT") == ("1" if tipo == "compra" else "3")
+        assert nfe.findtext(f".//{NS}refNFe") == pedido["chave_original"]
         assert EMITENTE["cnpj"] in etree.tostring(nfe).decode()
+
+
+DA_PROPRIA_LOJA = DESTINATARIO | {"documento": EMITENTE["cnpj"], "nome": "Loja Ficticia Ltda"}
+
+
+@pytest.mark.parametrize("quando", [DEZEMBRO, MAIO], ids=["2026", "2027"])
+@pytest.mark.parametrize("quem", [DESTINATARIO, DA_PROPRIA_LOJA], ids=["cpf", "sem-cpf"])
+async def test_cupom_devolvido_por_nota_de_entrada(cliente, tenant_pronto, quem, quando) -> None:
+    """NFC-e de referência (BA02 aceita o modelo 65). Sem CPF, a 55 ainda exige destinatário (E01-20, 719), e a regra que
+    veda o CNPJ do próprio emitente é só da NFC-e (E02-20, 220)."""
+    contribuicoes = NO_DAS if quando.year == 2026 else {"PIS": None, "COFINS": None}
+    extra = {} if quando.year == 2026 else {"simples_regime_regular": False}
+    pedido_da_venda = venda(
+        item("102", qCom_dec="3.0000", vUnCom_cents=3_337, **contribuicoes),
+        data_emissao=quando.isoformat(),
+        **extra,
+    )
+    pronta = calcular_venda(TributosDaVendaIn(**pedido_da_venda), tenant=None).model_dump(
+        mode="json"
+    )
+    original = pedido_v2(pedido_da_venda, pronta)
+    for antes, agora in em_partes("3.0000", 2):
+        pedido = devolucao(original, antes=[antes], agora=[agora], modelo="65")
+        r = await cliente.post(ROTA, headers=tenant_pronto["cabecalho"], json=pedido)
+        assert r.json()["situacao"] == "calculado", r.text
+        nfe = await _emitir(cliente, tenant_pronto, nota_v2(pedido, r.json(), quem))
+        assert nfe.findtext(f".//{NS}refNFe")[20:22] == "65"
+        assert nfe.findtext(f".//{NS}ide/{NS}mod") == "55"
+        assert nfe.findtext(f".//{NS}ide/{NS}indFinal") == "1"
+
+
+def test_texto_da_compra_feita_com_cupom() -> None:
+    texto = _calcular(devolucao(_original("00"), **COMPRA_900, modelo="65"))["v2"]["infCpl"]
+    assert texto.startswith("Devolução referente à NFC-e 321")

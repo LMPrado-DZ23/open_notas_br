@@ -50,7 +50,11 @@ class TributosDaDevolucaoOut(BaseModel):
         description="partes prontas do pedido /v2; null enquanto houver pendência ou recusa"
     )
     valor_da_nota_cents: int | None = Field(
-        description="o que esta devolução vale. O pagamento da nota é 0 (tPag 90)"
+        description="total da nota de devolução. O pagamento dela é 0 (tPag 90)"
+    )
+    valor_a_devolver_cents: int | None = Field(
+        description="o dinheiro desta parte: mercadoria menos desconto, mais frete, outras despesas e impostos cobrados por "
+        "fora na nota original, inclusive os que esta nota não leva nos campos"
     )
     acrescimos: AcrescimosOut | None
     fora_dos_campos: ForaDosCamposOut

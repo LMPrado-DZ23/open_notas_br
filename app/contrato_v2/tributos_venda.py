@@ -976,10 +976,11 @@ def _conta_do_ibs_e_da_cbs(
         {TributoRegime.IBS, TributoRegime.CBS},
         dedutiveis,
     )
+    # Sem a alíquota do IBS (2029 em diante), informar a da CBS não resolve.
+    if not c.linha(ibs, "IBSCBS.cClassTrib"):
+        return
     if cbs.motivo == "CBS_SEM_ALIQUOTA_FIXADA_EM_LEI":
         c.falta_na_venda("aliquota_cbs_ppm")
-        return
-    if not c.linha(ibs, "IBSCBS.cClassTrib"):
         return
     conta = regimes._grupo_ibs_cbs(ibs, cbs)["gIBSCBS"]
     assert isinstance(conta, dict) and ibs.base is not None

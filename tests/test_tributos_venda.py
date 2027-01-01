@@ -784,8 +784,36 @@ def test_cbs_de_2028_e_informada():
 
 
 def test_ano_sem_aliquota_do_ibs_fica_pendente():
-    pedido = _real(_do_real(**SEM_CONTRIBUICAO), data_emissao="2029-01-10", aliquota_cbs_ppm=1)
-    assert _calcular(pedido)["situacao"] == "pendente"
+    """A alíquota da CBS não resolve, e por isso não é ela que se pede."""
+    for extra in ({}, {"aliquota_cbs_ppm": 90_000}):
+        pedido = _real(_do_real(**SEM_CONTRIBUICAO), data_emissao="2029-01-10", **extra)
+        assert _pendencias(pedido) == {
+            "itens[1].IBSCBS.cClassTrib": "IBS_SEM_ALIQUOTA_FIXADA_EM_LEI"
+        }
+
+
+def test_o_mesmo_dado_que_falta_em_dois_tributos_e_pedido_uma_vez():
+    linha = _do_real("02", IBSCBS={"CST": "620", "cClassTrib": "620001"})
+    del linha["cProdANP"]
+    resposta = _calcular(_real(linha, modelo="55"))
+    campos = [p["campo"] for p in resposta["itens"][0]["pendencias"]]
+    assert campos.count("itens[1].cProdANP") == 1
+
+
+def test_produto_fora_da_tabela_do_monofasico():
+    linha = _do_real("02", ICMS=icms("02", qBCMono_dec="1.0000"), cProdANP="999999999")
+    assert any("959" in regra for regra in _recusas(_real(linha, modelo="55")).values())
+
+
+def test_servico_e_difal_incompletos():
+    sem_exigibilidade = {k: v for k, v in ISSQN.items() if k != "indISS"}
+    servico = venda(item(CFOP="5933", ICMS=None, ISSQN=sem_exigibilidade), modelo="55")
+    assert _pendencias(servico) == {"itens[1].ISSQN.indISS": "CAMPO_NAO_INFORMADO"}
+    interestadual = icms("00", pICMS_ppm=120_000, pFCP_ppm=0)
+    linha = _do_real("00", ICMS=interestadual, ICMSUFDest={"metodo": "base_unica"})
+    assert {"itens[1].ICMSUFDest.pICMSUFDest_ppm", "itens[1].ICMSUFDest.pFCPUFDest_ppm"} <= set(
+        _pendencias(_para_sp(linha, "lucro_real"))
+    )
 
 
 def test_combustivel_com_ibs_e_cbs_prontos():

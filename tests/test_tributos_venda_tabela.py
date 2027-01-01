@@ -29,8 +29,6 @@ from tests.tributos_venda_comum import (
     venda,
 )
 
-pytestmark = pytest.mark.asyncio
-
 NS = "{http://www.portalfiscal.inf.br/nfe}"
 ROTA = "/v1/tributario/venda/calcular"
 REGIME = {

@@ -1,8 +1,9 @@
 """A parte devolvida de um item: cada valor é o acumulado até esta devolução menos o acumulado até a anterior.
 
-Por isso a soma das partes é a nota original, sem ajuste na última. O valor que o leiaute define como base x alíquota sai da
-**base acumulada**, e não da quantidade: assim a parte fica a menos de 1,5 centavo da conta refeita, e em centavos inteiros a
-diferença é no máximo 1, que é o que a devolução aceita (ADR-029).
+O acumulado é arredondado **para baixo**: 29,00 em três partes é 9,66, 9,67 e 9,67. Por isso a soma das partes é a nota original,
+sem ajuste na última. O valor que o leiaute define como base x alíquota sai da **base acumulada**, e não da quantidade: assim a
+parte fica a menos de 1,5 centavo da conta refeita, e em centavos inteiros a diferença é no máximo 1, que é o que a devolução
+aceita (ADR-029).
 
 `PartesDoItem.grupo` percorre o grupo como ele foi no pedido `/v2`: dinheiro (`_cents`) e quantidade (`q..._dec`) são partidos;
 alíquota, código e valor por unidade passam iguais.
@@ -15,7 +16,6 @@ from fractions import Fraction
 from math import floor
 from typing import Any, Final, NamedTuple
 
-MEIO: Final = Fraction(1, 2)
 #: A quantidade do leiaute tem 4 casas: a conta é em décimos de milésimo.
 ESCALA_DA_QUANTIDADE: Final = 10_000
 MILHAO: Final = 1_000_000
@@ -23,7 +23,6 @@ MILHAO: Final = 1_000_000
 #: Valor -> pares (base, fator) das contas do leiaute. Vale o primeiro par que o grupo traz. `_ppm` é percentual; `_dec`, valor
 #: por unidade.
 CONTAS: Final[dict[str, tuple[tuple[str, str], ...]]] = {
-    "vProd_cents": (("qCom_dec", "vUnCom_cents"), ("qCom_dec", "vUnCom_dec")),
     "vICMS_cents": (("vBC_cents", "pICMS_ppm"),),
     "vICMSOp_cents": (("vBC_cents", "pICMS_ppm"),),
     "vICMSDif_cents": (("vICMSOp_cents", "pDif_ppm"),),
@@ -80,6 +79,14 @@ class Acumulado(NamedTuple):
         return Acumulado(*(a + b for a, b in zip(self, outro, strict=True)))
 
 
+class Devolvido(NamedTuple):
+    """Quantidade exata, na unidade comercial da nota: pode ser fração que 4 casas não escrevem, como 1/12 de caixa."""
+
+    antes: Fraction
+    depois: Fraction
+    total: Fraction
+
+
 def em_quantidade(texto: str) -> int:
     return int(Fraction(texto) * ESCALA_DA_QUANTIDADE)
 
@@ -89,28 +96,27 @@ def _texto(quantidade: int) -> str:
     return f"{inteiro}.{casas:04d}"
 
 
-def proporcional(base: Acumulado, total: int) -> Acumulado:
-    fator = Fraction(total, base.total) if base.total else Fraction(0)
-    return Acumulado(floor(base.antes * fator + MEIO), floor(base.depois * fator + MEIO), total)
+def proporcional(base: Acumulado | Devolvido, total: int) -> Acumulado:
+    fator = Fraction(total) / base.total if base.total else Fraction(0)
+    return Acumulado(floor(base.antes * fator), floor(base.depois * fator), total)
 
 
 def pela_conta(base: Acumulado, fator: Fraction, total: int) -> Acumulado | None:
     """`base x fator`, acumulado, fechando no `total` da nota. `None` se ela está a 1 centavo ou mais da própria conta.
 
-    O corte do arredondamento é meio centavo, deslocado o bastante para a base inteira dar o valor da nota."""
+    Para baixo. Se a nota arredondou para cima, a diferença dela entra em cada acumulado, para a base inteira dar o valor da nota."""
     diferenca = total - base.total * fator
     if abs(diferenca) >= 1:
         return None
-    corte = (1 + diferenca) / 2
-    return Acumulado(floor(base.antes * fator + corte), floor(base.depois * fator + corte), total)
+    sobra = max(diferenca, Fraction(0))
+    return Acumulado(floor(base.antes * fator + sobra), floor(base.depois * fator + sobra), total)
 
 
 def _fator(base: str, fator: str, valor: object) -> Fraction:
     por_unidade = 1 if base.endswith("_cents") else ESCALA_DA_QUANTIDADE
     if fator.endswith("_ppm"):
         return Fraction(str(valor)) / MILHAO
-    em_centavos = 1 if fator.endswith("_cents") else 100
-    return Fraction(str(valor)) * em_centavos / por_unidade
+    return Fraction(str(valor)) * 100 / por_unidade
 
 
 def _soma(arvore: Mapping[str, Any], campos: tuple[str, ...]) -> int:
@@ -121,14 +127,11 @@ def _soma(arvore: Mapping[str, Any], campos: tuple[str, ...]) -> int:
 
 
 class PartesDoItem:
-    def __init__(self, antes: int, depois: int, total: int) -> None:
-        """Em décimos de milésimo da unidade comercial."""
-        self.quantidade = Acumulado(antes, depois, total)
+    def __init__(self, antes: Fraction, depois: Fraction, total: Fraction) -> None:
+        self.quantidade = Devolvido(antes, depois, total)
 
     def acumulado(self, dados: Mapping[str, Any], campo: str) -> Acumulado:
         valor = dados[campo]
-        if campo == "qCom_dec":
-            return self.quantidade
         if campo.endswith("_dec"):
             return proporcional(self.quantidade, em_quantidade(valor))
         for juntos, sinal in ((DIFERENCAS, -1), (SOMAS, 1)):
@@ -215,4 +218,4 @@ class PartesDoItem:
         return partes
 
 
-__all__ = ["CONTAS", "Acumulado", "PartesDoItem", "em_quantidade", "pela_conta", "proporcional"]
+__all__ = ["CONTAS", "PartesDoItem", "proporcional"]

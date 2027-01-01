@@ -30,12 +30,12 @@ DEVOLVE_COMPRA = {
 }
 
 
-def chave(emissao: date, cnpj: str) -> str:
+def chave(emissao: date, cnpj: str, modelo: str) -> str:
     return montar_chave(
         c_uf="52",
         aamm=f"{emissao:%y%m}",
         cnpj=cnpj,
-        modelo="55",
+        modelo=modelo,
         serie=1,
         numero=321,
         c_nf="87654321",
@@ -49,6 +49,7 @@ def devolucao(
     antes: list[str] | None = None,
     codigos: dict[str, str] | None = None,
     itens: dict[str, Any] | None = None,
+    modelo: str = "55",
     **extra: Any,
 ) -> dict[str, Any]:
     """Pedido da rota para o pedido `/v2` original. Sem `agora`, volta tudo."""
@@ -61,7 +62,9 @@ def devolucao(
         "tipo": "venda",
         "regime": "simples_nacional",
         "data_emissao": emissao.isoformat(),
-        "chave_original": chave(emissao, REVENDA["documento"] if compra else EMITENTE["cnpj"]),
+        "chave_original": chave(
+            emissao, REVENDA["documento"] if compra else EMITENTE["cnpj"], modelo
+        ),
         "uf_emitente": EMITENTE["uf"],
         "uf_destino": EMITENTE["uf"] if compra else destino,
         "indFinal": "0" if compra else original["indFinal"],
