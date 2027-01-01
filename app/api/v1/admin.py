@@ -21,17 +21,24 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.admin_operador import exigir_operador_da_plataforma
+from app.api.admin_operador import (
+    Operador,
+    exigir_operador_da_plataforma,
+    exigir_operador_ou_servico,
+)
 from app.api.deps import resposta_com_segredo
 from app.consumidores import service as consumidores
+from app.consumidores.escopos import ESCOPOS_DA_EMPRESA
 from app.consumidores.schemas import AcessoRevogadoOut, VinculoOut
 from app.contrato_v2.tipos import Estrito
 from app.core import auditoria, auditoria_cadeia
 from app.core.modelos_producao import MODELOS_HABILITAVEIS, ModeloHabilitavel
+from app.db.empresa_travada import Reconferir
 from app.db.models.dlq import ItemDLQ
 from app.db.session import get_session
 from app.dce.pedido import PapelDCe
-from app.tenants.schemas import EmitirChaveIn, TenantKeyRotacionadaOut
+from app.servicos import service as servicos
+from app.tenants.schemas import ChaveEmitidaOut, EmitirChaveIn
 from app.webhooks import service as webhook_service
 from app.worker import dlq as dlq_service
 
@@ -195,6 +202,32 @@ async def integridade_da_auditoria(
     return relatorio.para_dict()
 
 
+async def _empresa_administrada(
+    db: AsyncSession, operador: Operador, tenant_id: uuid.UUID
+) -> Reconferir | None:
+    """A empresa está no alcance de quem pede? Devolve o que conferir de novo com ela travada: o alcance e a própria chave de
+    serviço. Nulo para a plataforma, que alcança todas."""
+    servico_id = operador.servico_id
+    if servico_id is None:
+        return None
+    await _no_alcance(db, tenant_id, servico_id, travar=False)
+
+    async def reconferir() -> None:
+        await _no_alcance(db, tenant_id, servico_id, travar=True)
+        await operador.reconferir()
+
+    return reconferir
+
+
+async def _no_alcance(
+    db: AsyncSession, tenant_id: uuid.UUID, servico_id: uuid.UUID, *, travar: bool
+) -> None:
+    try:
+        await consumidores.tenant_administrado(db, tenant_id, servico_id=servico_id, travar=travar)
+    except consumidores.RecursoNaoEncontrado as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.post(
     "/tenants/{tenant_id}/revogar-chave",
     response_model=AcessoRevogadoOut,
@@ -206,7 +239,7 @@ async def revogar_chave_do_tenant(
         default=False,
         description="Encerra também as autorizações a outros consumidores. Sem isso, elas continuam valendo",
     ),
-    ator: str = Depends(exigir_admin),
+    operador: Operador = Depends(exigir_operador_ou_servico),
     db: AsyncSession = Depends(get_session),
 ) -> AcessoRevogadoOut:
     """Mata as chaves da empresa sem emitir outra (adendo §5), diante de vazamento ou desligamento.
@@ -227,9 +260,14 @@ async def revogar_chave_do_tenant(
     from app.tenants import revogacao
     from app.tenants import service as tenant_service
 
+    reconferir = await _empresa_administrada(db, operador, tenant_id)
     try:
         feito = await consumidores.revogar_acesso(
-            db, tenant_id, ator=ator, encerrar_vinculos=encerrar_vinculos
+            db,
+            tenant_id,
+            ator=operador.ator,
+            encerrar_vinculos=encerrar_vinculos,
+            reconferir=reconferir,
         )
         await db.commit()
     except tenant_service.ErroDeTenant as exc:
@@ -245,13 +283,14 @@ async def revogar_chave_do_tenant(
         vinculos_encerrados=vinculos if encerrar_vinculos else [],
         vinculos_ativos=[] if encerrar_vinculos else vinculos,
         lotes_interrompidos=feito.lotes_interrompidos,
+        producao_retirada=feito.producao_retirada,
         registro_pendente=not registrado,
     )
 
 
 @router.post(
     "/tenants/{tenant_id}/chave",
-    response_model=TenantKeyRotacionadaOut,
+    response_model=ChaveEmitidaOut,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(resposta_com_segredo)],
     summary="Emite uma API key nova para um tenant que já existe (operação de plataforma)",
@@ -260,33 +299,43 @@ async def revogar_chave_do_tenant(
 async def emitir_chave_do_tenant(
     tenant_id: uuid.UUID,
     corpo: EmitirChaveIn,
-    ator: str = Depends(exigir_admin),
+    operador: Operador = Depends(exigir_operador_ou_servico),
     db: AsyncSession = Depends(get_session),
-) -> TenantKeyRotacionadaOut:
+) -> ChaveEmitidaOut:
     """A saída de quem não consegue mais trocar a própria chave: vencida, revogada, ou sem o escopo de que precisa.
 
     A anterior deixa de valer na hora e a nova aparece só nesta resposta. O escopo `producao` não basta para emitir em
     produção: o modelo ainda precisa estar habilitado (`PUT /v1/admin/tenants/{tenant_id}/producao`).
+
+    A chave de serviço só dá `leitura`, `emissao`, `eventos` e `recebidos`. Se a chave em vigor tem `producao`, ela precisa de
+    `confirmar_perda_de_producao`: a empresa para de emitir em produção até a plataforma dar outra chave.
     """
     from app.tenants import service as tenant_service
 
+    reconferir = await _empresa_administrada(db, operador, tenant_id)
+    if reconferir is not None:
+        servicos.exigir_escopos(corpo.escopos, ESCOPOS_DA_EMPRESA)
     try:
-        tenant, chave = await tenant_service.emitir_chave(
+        feita = await tenant_service.emitir_chave(
             db,
             tenant_id,
-            ator=ator,
+            ator=operador.ator,
             dias_validade=corpo.dias_validade,
             escopos=None if corpo.escopos is None else [str(e) for e in corpo.escopos],
+            origem=operador.origem,
+            reconferir=reconferir,
+            confirmar_perda_de_producao=reconferir is None or corpo.confirmar_perda_de_producao,
         )
     except tenant_service.ErroDeTenant as exc:
         raise HTTPException(status_code=404, detail="tenant não encontrado") from exc
     await db.commit()
-    return TenantKeyRotacionadaOut(
-        tenant_id=tenant.id,
-        api_key=chave,
-        api_key_prefix=tenant.api_key_prefix,
-        api_key_expira_em=tenant.api_key_expira_em,
-        api_key_escopos=tenant.api_key_escopos,
+    return ChaveEmitidaOut(
+        tenant_id=feita.tenant.id,
+        api_key=feita.chave,
+        api_key_prefix=feita.tenant.api_key_prefix,
+        api_key_expira_em=feita.tenant.api_key_expira_em,
+        api_key_escopos=feita.tenant.api_key_escopos,
+        producao_retirada=feita.producao_retirada,
     )
 
 

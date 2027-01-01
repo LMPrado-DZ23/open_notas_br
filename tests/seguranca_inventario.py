@@ -77,8 +77,15 @@ DA_PLATAFORMA: Final = frozenset(
         "POST /v1/admin/consumidores",
         "PATCH /v1/admin/consumidores/{consumidor_id}",
         "POST /v1/admin/consumidores/{consumidor_id}/credenciais",
+        "POST /v1/admin/consumidores/{consumidor_id}/credenciais/substituir",
         "POST /v1/admin/dlq/{item_id}/descartar",
         "POST /v1/admin/dlq/{item_id}/replay",
+        "GET /v1/admin/servicos",
+        "POST /v1/admin/servicos",
+        "POST /v1/admin/servicos/{servico_id}/chaves",
+        "DELETE /v1/admin/servicos/{servico_id}/chaves/{chave_id}",
+        "POST /v1/admin/servicos/{servico_id}/consumidores",
+        "DELETE /v1/admin/servicos/{servico_id}/consumidores/{consumidor_id}",
         "POST /v1/admin/tenants/{tenant_id}/chave",
         "GET /v1/admin/tenants/{tenant_id}/chaves",
         "POST /v1/admin/tenants/{tenant_id}/chaves",
@@ -86,6 +93,7 @@ DA_PLATAFORMA: Final = frozenset(
         "PUT /v1/admin/tenants/{tenant_id}/papeis-dce",
         "PUT /v1/admin/tenants/{tenant_id}/producao",
         "POST /v1/admin/tenants/{tenant_id}/revogar-chave",
+        "* /v1/admin",
     }
 )
 DO_CONSUMIDOR: Final = frozenset(
@@ -106,7 +114,8 @@ DO_CONSUMIDOR: Final = frozenset(
     }
 ) | {rota for rota in ROTAS_MULTICONSUMIDOR if "/v1/consumidor/" in rota}
 #: O protocolo MCP confere a credencial dentro da rota; o isolamento por ferramenta está em `tests/test_mcp_operacional.py`.
-CREDENCIAL_DENTRO_DA_ROTA: Final = frozenset({"POST /mcp"})
+#: `* /v1/admin` é a porta da chave de serviço (`app.api.porta_do_servico`), que também a confere.
+CREDENCIAL_DENTRO_DA_ROTA: Final = frozenset({"POST /mcp", "* /v1/admin"})
 DECLARADAS: Final[dict[str, str]] = {
     **dict.fromkeys(CLASSIFICACAO_DO_VINCULADO, EMPRESA),
     **dict.fromkeys(SEM_CREDENCIAL, PUBLICA),
@@ -116,10 +125,18 @@ DECLARADAS: Final[dict[str, str]] = {
 
 #: Fora do OpenAPI de propósito.
 FORA_DO_CONTRATO: Final = frozenset(
-    {"GET /metrics", "GET /openapi.json", "GET /docs", "GET /redoc", "GET /painel/*"}
+    {
+        "GET /metrics",
+        "GET /openapi.json",
+        "GET /docs",
+        "GET /redoc",
+        "GET /painel/*",
+        "* /v1/admin",
+    }
 )
 #: Leem o `Request` direto: o que tiram dele, já que nenhum parâmetro declarado mostra.
 LEEM_O_PEDIDO: Final = {
+    "* /v1/admin": "a chave de serviço; a resposta é a mesma para todo caminho",
     "GET /openapi.json": "o prefixo do proxy",
     "GET /docs": "o prefixo do proxy",
     "GET /redoc": "o prefixo do proxy",
@@ -176,7 +193,8 @@ class Rota:
 
 
 def rotas(servidas: Any, prefixo: str = "") -> Iterator[Rota]:
-    """Tudo o que o roteador atende, por método. Tipo de rota que este percurso não conhece é erro, nunca silêncio."""
+    """Tudo o que o roteador atende, por método, ou `*` na rota que atende a todos. Tipo de rota que este percurso não conhece
+    é erro, nunca silêncio."""
     for contexto in iter_route_contexts(servidas):
         original = contexto.original_route
         caminho = prefixo + (contexto.path or "")
@@ -186,7 +204,7 @@ def rotas(servidas: Any, prefixo: str = "") -> Iterator[Rota]:
             else:
                 yield Rota(f"GET {caminho}/*", None, no_contrato=False)
         elif isinstance(original, Route):
-            for metodo in sorted(set(contexto.methods or ()) - {"HEAD"}):
+            for metodo in sorted(set(contexto.methods or ()) - {"HEAD"}) or ["*"]:
                 yield Rota(
                     f"{metodo} {caminho}",
                     getattr(contexto, "dependant", None),

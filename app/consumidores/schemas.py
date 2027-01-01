@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import UTC, date, datetime
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -132,6 +132,81 @@ class ConsumidorCriadoOut(ConsumidorOut):
             "de 15 minutos: emita outra em `POST /v1/admin/consumidores/{consumidor_id}/credenciais`"
         )
     )
+
+
+class SubstituirCredenciaisIn(CredencialConsumidorIn):
+    """A credencial nova e o que fazer com o resto."""
+
+    poupar_integracao: bool = Field(
+        default=False,
+        description=(
+            "Mantém a credencial que não tem `credenciais` **e** foi emitida pela plataforma ou por chave de serviço. A emitida "
+            "por outra credencial do consumidor cai sempre, e a de origem desconhecida também"
+        ),
+    )
+    revogar_chaves_criadas: bool = Field(
+        default=False,
+        description=(
+            "Corta também as chaves de empresa de `origem: credencial_encerrada`, menos a principal. Sem ele, elas só aparecem"
+        ),
+    )
+
+
+OrigemDoDeixado = Annotated[
+    Literal["credencial_encerrada", "desconhecida"],
+    Field(
+        description="`credencial_encerrada`: veio de credencial já encerrada, ou de chave que ela emitiu. `desconhecida`: anterior ao "
+        "registro de origem"
+    ),
+]
+
+
+class ChaveDeixadaOut(BaseModel):
+    """Chave de empresa que valia quando as credenciais foram encerradas."""
+
+    tenant_id: uuid.UUID
+    tipo: Literal["principal", "adicional", "anterior", "vinculo"] = Field(
+        description="`anterior`: principal trocada, em sobreposição. `vinculo`: a chave do consumidor em empresa de outro dono"
+    )
+    chave_id: uuid.UUID | None = Field(description="Nulo na principal; no vínculo, o id do vínculo")
+    prefixo: str
+    origem: OrigemDoDeixado
+    revogada: bool = Field(description="Cortada por este pedido")
+
+
+class VinculoDeixadoOut(BaseModel):
+    """Autorização a outro consumidor, ainda de pé, em empresa deste."""
+
+    vinculo_id: uuid.UUID
+    tenant_id: uuid.UUID
+    origem: OrigemDoDeixado
+
+
+class WebhookDeixadoOut(BaseModel):
+    """Webhook configurado, sem o endereço nem o segredo."""
+
+    tipo: Literal["consumidor", "empresa"]
+    tenant_id: uuid.UUID | None = Field(description="Nulo no do consumidor")
+    origem: OrigemDoDeixado
+
+
+class CredenciaisSubstituidasOut(BaseModel):
+    consumidor_id: uuid.UUID
+    ja_existia: bool = Field(
+        description="Repetição: outra credencial no lugar da que ninguém usou. As listas são as da primeira vez"
+    )
+    credencial: CredencialConsumidorEmitidaOut
+    credenciais_encerradas: list[uuid.UUID]
+    credenciais_poupadas: list[uuid.UUID]
+    chaves: list[ChaveDeixadaOut]
+    vinculos_deixados: list[VinculoDeixadoOut] = Field(
+        description="Seguem valendo: confira e revogue em `DELETE /v1/me/vinculos/{vinculo_id}`, com a chave da empresa"
+    )
+    total_vinculos_deixados: int
+    webhooks_deixados: list[WebhookDeixadoOut] = Field(
+        description="Seguem recebendo avisos: confira o endereço e configure de novo, com `rotacionar_segredo`"
+    )
+    total_webhooks_deixados: int
 
 
 class TenantDoConsumidorOut(BaseModel):
@@ -449,6 +524,9 @@ class AcessoRevogadoOut(BaseModel):
     )
     lotes_interrompidos: int = Field(
         description="Lotes pedidos pelo acesso cortado que estavam na fila ou em curso: as linhas ainda não emitidas não serão"
+    )
+    producao_retirada: bool = Field(
+        description="Caiu chave que valia e tinha `producao`: a empresa parou de emitir em produção"
     )
     registro_pendente: bool = Field(
         description=(

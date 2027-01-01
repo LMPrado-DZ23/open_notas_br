@@ -105,11 +105,21 @@ async def _operador(sessao_db, tenant_pronto, papel: str, *, mfa: bool = True) -
 
 def _rotas_de_plataforma() -> list[tuple[str, str]]:
     """Inventário pelo roteador: toda rota cuja dependência é um portão de plataforma."""
-    from app.api.admin_operador import exigir_bootstrap_ou_operador, exigir_operador_da_plataforma
+    from app.api.admin_operador import (
+        exigir_bootstrap_ou_operador,
+        exigir_operador_da_plataforma,
+        exigir_operador_ou_servico,
+        exigir_super_admin,
+    )
 
     from tests.test_transporte_inventario import _dependencias, _rotas_do_app
 
-    portoes = {exigir_operador_da_plataforma, exigir_bootstrap_ou_operador}
+    portoes = {
+        exigir_operador_da_plataforma,
+        exigir_bootstrap_ou_operador,
+        exigir_operador_ou_servico,
+        exigir_super_admin,
+    }
     rotas = []
     for rota in _rotas_do_app():
         if portoes & set(_dependencias(rota.dependant)):

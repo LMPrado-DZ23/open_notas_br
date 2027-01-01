@@ -19,7 +19,9 @@ from app.db.models.tenant import Tenant
 from app.frete import service as frete_service
 from sqlalchemy import update
 
+from tests.consumidor_comum import criar_tenant
 from tests.nfe_comum import tenant_com_escopo
+from tests.servico_comum import consumidor_do, fixture_contagem, novo_servico  # noqa: F401
 
 CONF = Settings(
     environment="test",
@@ -158,6 +160,23 @@ class TestPedidoDeAutorizacao:
         assert await self.retornar(cliente, state) == 400
         nova = {"cabecalho": {"X-API-Key": troca.json()["api_key"]}}
         assert not await self.autorizado(cliente, nova)
+
+    @pytest.mark.parametrize("acao", ["chave", "revogar-chave"])
+    async def test_chave_trocada_ou_cortada_pelo_servico_encerra_o_pedido(
+        self, cliente, app_teste, provedor, contagem, acao
+    ) -> None:
+        conf = CONF.model_copy(update={"admin_habilitado": True})
+        app_teste.dependency_overrides[get_settings] = lambda: conf
+        servico = await novo_servico()
+        empresa = await criar_tenant(cliente, await consumidor_do(cliente, servico))
+        state = await self.pedir(cliente, {"cabecalho": empresa["cab"]})
+        feito = await cliente.post(
+            f"/v1/admin/tenants/{empresa['id']}/{acao}",
+            json={"escopos": ["leitura"], "dias_validade": None},
+            headers=servico.cab,
+        )
+        assert feito.is_success, feito.text
+        assert await self.retornar(cliente, state) == 400
 
     async def test_chave_vencida_encerra_o_pedido(self, cliente, sessao_db, provedor) -> None:
         tenant = await tenant_com_escopo(cliente)

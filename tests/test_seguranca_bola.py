@@ -34,6 +34,7 @@ from typing import Any
 import httpx
 import pytest
 from app.api.deps import tenant_atual
+from app.api.porta_do_servico import ROTAS_ABERTAS
 from app.contrato_v2 import processamento
 from app.core.rede_real import RedeRealBloqueada
 from app.db.models.distribuicao_dfe import DistribuicaoDfeControle, DistribuicaoDfeDocumento
@@ -59,6 +60,7 @@ from tests.nfe_comum import tenant_com_escopo
 from tests.seguranca_rotas import CASOS, MODELOS_V2_LITERAIS, _chamar, _chave, _documento
 from tests.test_apuracao import COMPETENCIA, preparar
 from tests.test_cancelamento_pendente import PEDIDOS as PEDIDOS_V2
+from tests.test_chave_servico import PEDIDOS_POR_ID
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_lotes import csv_de
 from tests.test_nfse_municipal_v2 import corpo as corpo_da_nfse_municipal
@@ -108,6 +110,12 @@ ROTAS_ADMIN: dict[str, str] = {
     "(ADR 0015)",
     "PATCH /v1/admin/consumidores/{consumidor_id}": "suspensão e cota do consumidor definidas pelo operador "
     "(ADR 0015, 2ª fatia)",
+    "POST /v1/admin/consumidores/{consumidor_id}/credenciais/substituir": "troca de todas as credenciais pelo operador; "
+    "alcance da chave de serviço em tests/test_chave_servico.py",
+    "POST /v1/admin/servicos/{servico_id}/chaves": "chave de serviço emitida por SUPER_ADMIN",
+    "DELETE /v1/admin/servicos/{servico_id}/chaves/{chave_id}": "chave de serviço revogada por SUPER_ADMIN",
+    "POST /v1/admin/servicos/{servico_id}/consumidores": "consumidores passados ao serviço por SUPER_ADMIN",
+    "DELETE /v1/admin/servicos/{servico_id}/consumidores/{consumidor_id}": "consumidor tirado do serviço por SUPER_ADMIN",
 }
 
 
@@ -144,6 +152,7 @@ ATAQUES_FORA_DO_CAMINHO: dict[str, str] = {
     "citada_na_nfe": "test_nfe_dfe_referenciado::test_nota_cancelada_de_outra_conta_nao_e_revelada",
     "state": "test_frete_rotas::test_state_assinado_sem_pedido_gravado_nao_vale",
     "filtro": "test_seguranca_bola::test_filtrar_pelo_cnpj_de_outra_empresa",
+    "slug_do_consumidor": "test_chave_servico::test_slug_em_uso_e_a_mesma_recusa_de_quem_quer_que_seja",
     "slug": "test_consumidores::test_slug_e_unico_dentro_do_consumidor",
     "cursor_de_empresas": "test_uso_documentos::test_cursor_com_empresa_de_outro_consumidor_e_como_o_de_inexistente",
 }
@@ -169,6 +178,12 @@ class TestInventario:
             arquivo, teste = ataque.split("::")
             fonte = Path(__file__).with_name(f"{arquivo}.py").read_text(encoding="utf-8")
             assert f"def {teste}(" in fonte, ataque
+
+    def test_toda_rota_aberta_a_chave_de_servico_tem_o_seu_ataque(self, servidas) -> None:
+        """O ataque entre serviços está em `tests/test_chave_servico.py::TestAlcance`."""
+        abertas = {" ".join(rota) for rota in ROTAS_ABERTAS}
+        assert abertas <= inventario.DA_PLATAFORMA
+        assert abertas & _rotas_com_identificador(servidas) == set(PEDIDOS_POR_ID)
 
     def test_toda_rota_com_identificador_tem_decisao_de_isolamento(self, servidas) -> None:
         classificadas = (
@@ -270,6 +285,14 @@ class TestTrava:
             lambda app: self._rota(app, "/v1/nova", lambda: None, include_in_schema=escondida),
             "GET /v1/nova: fora do OpenAPI sem declaração",
         )
+
+    def test_rota_sem_metodo_declarado(self) -> None:
+        def montar(app: FastAPI) -> None:
+            self._rota(app, "/v1/nova", lambda: None, include_in_schema=False)
+            app.router.routes[-1].methods = set()
+
+        self._acusa(montar, "* /v1/nova: rota sem classe declarada (mostra empresa)")
+        self._acusa(montar, "* /v1/nova: fora do OpenAPI sem declaração")
 
     def test_sub_aplicacao_montada(self) -> None:
         def montar(app: FastAPI) -> None:

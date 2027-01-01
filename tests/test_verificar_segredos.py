@@ -25,6 +25,7 @@ class TestDeteccao:
             ("url: github_pat_" + "a1_" * 27, "token_github"),
             (f"curl -H 'X-API-Key: nb_{'aB-_9' * 8}xyz'", "chave_do_motor"),
             (f"chave nbc_{'aB-_9' * 8}xyz do consumidor", "chave_do_motor"),
+            (f"chave nbs_{'aB-_9' * 8}xyz do serviço", "chave_do_motor"),
             ('aws = "AKIA' + "B" * 16 + '"', "chave_aws"),
             ('api_key = "sk-' + "c" * 40 + '"', "token_openai"),
             ('senha_db = "supersecreta123"', "senha_literal"),

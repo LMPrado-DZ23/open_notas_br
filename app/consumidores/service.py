@@ -21,6 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.batches import service as lotes
+from app.consumidores import origem as origens
 from app.core.security import PREFIXO_CHAVE_CONSUMIDOR, gerar_api_key, hash_api_key
 from app.db.empresa_travada import Reconferir, travar_empresa
 from app.db.models.auditoria import AuditoriaEvento
@@ -34,7 +35,7 @@ from app.db.models.consumidor import (
     VinculoConsumidor,
 )
 from app.db.models.tenant import Tenant
-from app.tenants import revogacao
+from app.tenants import chaves, revogacao
 from app.tenants import service as tenant_service
 from app.tenants.schemas import TenantCreate
 
@@ -98,10 +99,18 @@ def _expiracao(dias_validade: int | None) -> datetime | None:
 
 
 async def criar_consumidor(
-    sessao: AsyncSession, *, slug: str, nome: str, escopos: Sequence[str]
+    sessao: AsyncSession,
+    *,
+    slug: str,
+    nome: str,
+    escopos: Sequence[str],
+    origem: str | None = None,
+    servico_id: uuid.UUID | None = None,
 ) -> tuple[Consumidor, CredencialConsumidor, str]:
-    """Cria o consumidor e a primeira credencial. A chave em claro só existe no retorno."""
-    consumidor = Consumidor(slug=slug, nome=nome, status=StatusConsumidor.ATIVO.value)
+    """Cria o consumidor e a primeira credencial. A chave em claro só existe no retorno. `servico_id`: quem o administra."""
+    consumidor = Consumidor(
+        slug=slug, nome=nome, status=StatusConsumidor.ATIVO.value, servico_id=servico_id
+    )
     try:
         # Savepoint: a violação desfaz só este INSERT, sem expirar o resto da sessão da requisição.
         async with sessao.begin_nested():
@@ -110,7 +119,7 @@ async def criar_consumidor(
     except IntegrityError as exc:
         raise ConsumidorJaExiste(f"já existe consumidor com o slug {slug!r}") from exc
     credencial, chave = await emitir_credencial(
-        sessao, consumidor.id, nome="inicial", escopos=escopos, dias_validade=None
+        sessao, consumidor.id, nome="inicial", escopos=escopos, dias_validade=None, origem=origem
     )
     return consumidor, credencial, chave
 
@@ -131,15 +140,24 @@ async def listar_consumidores(
     return pagina.all(), total or 0
 
 
-async def obter_consumidor(
-    sessao: AsyncSession, consumidor_id: uuid.UUID, *, travar: bool = False
+def _do_servico(servico_id: uuid.UUID | None) -> list[ColumnElement[bool]]:
+    """O alcance de quem administra. Nulo = a plataforma, sem limite."""
+    return [] if servico_id is None else [Consumidor.servico_id == servico_id]
+
+
+async def travar_consumidor(
+    sessao: AsyncSession, consumidor_id: uuid.UUID, *, servico_id: uuid.UUID | None = None
 ) -> Consumidor:
-    """`travar`: relido e só desta transação, para quem decide pela situação de agora."""
-    consumidor = await sessao.get(
-        Consumidor,
-        consumidor_id,
-        with_for_update={"key_share": True} if travar else None,
-        populate_existing=travar,
+    """Relido e só desta transação até o fim. De fora do alcance do serviço é como inexistente, e nem chega a ser travado.
+
+    Toda emissão de credencial do consumidor passa por esta trava: quem as encerra (`app.consumidores.encerramento`) não deixa
+    nenhuma para trás.
+    """
+    consumidor = await sessao.scalar(
+        select(Consumidor)
+        .where(Consumidor.id == consumidor_id, *_do_servico(servico_id))
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
     )
     if consumidor is None:
         raise RecursoNaoEncontrado("consumidor não encontrado")
@@ -153,8 +171,10 @@ async def emitir_credencial(
     nome: str,
     escopos: Sequence[str],
     dias_validade: int | None,
+    origem: str | None = None,
 ) -> tuple[CredencialConsumidor, str]:
-    """Nova credencial do consumidor. Guarda só o SHA-256; a chave em claro só existe no retorno."""
+    """Nova credencial do consumidor. Guarda só o SHA-256; a chave em claro só existe no retorno. `origem`: o que a emite
+    (`app.consumidores.origem`)."""
     chave, prefixo, chave_hash = gerar_api_key(PREFIXO_CHAVE_CONSUMIDOR)
     credencial = CredencialConsumidor(
         consumidor_id=consumidor_id,
@@ -163,6 +183,7 @@ async def emitir_credencial(
         chave_hash=chave_hash,
         escopos=list(escopos),
         expira_em=_expiracao(dias_validade),
+        origem=origem,
     )
     sessao.add(credencial)
     await sessao.flush()
@@ -171,7 +192,8 @@ async def emitir_credencial(
 
 async def autenticar(sessao: AsyncSession, chave: str, *, travar: bool = False) -> AcessoConsumidor:
     """Resolve consumidor e credencial pela chave. Busca pelo hash (índice único): a comparação do segredo é a
-    igualdade de SHA-256 de 256 bits no banco, que não vaza prefixo por tempo como `==` sobre a chave vazaria. `travar`: relida e só desta transação até o fim."""
+    igualdade de SHA-256 de 256 bits no banco, que não vaza prefixo por tempo como `==` sobre a chave vazaria. `travar`: o
+    consumidor e a credencial, nesta ordem, relidos e só desta transação até o fim."""
     if not chave.startswith(PREFIXO_CHAVE_CONSUMIDOR) or len(chave) < 16:
         raise CredencialInvalida("formato")
     consulta = (
@@ -181,6 +203,13 @@ async def autenticar(sessao: AsyncSession, chave: str, *, travar: bool = False) 
         .execution_options(populate_existing=True)
     )
     if travar:
+        # Em duas instruções: a segunda já lê o que gravou quem segurava o consumidor.
+        await sessao.execute(
+            select(Consumidor.id)
+            .join(CredencialConsumidor, CredencialConsumidor.consumidor_id == Consumidor.id)
+            .where(CredencialConsumidor.chave_hash == hash_api_key(chave))
+            .with_for_update(key_share=True, of=Consumidor)
+        )
         consulta = consulta.with_for_update(key_share=True, of=CredencialConsumidor)
     linha = (await sessao.execute(consulta)).first()
     if linha is None:
@@ -193,6 +222,23 @@ async def autenticar(sessao: AsyncSession, chave: str, *, travar: bool = False) 
     if consumidor.status != StatusConsumidor.ATIVO:
         raise CredencialInvalida("consumidor_suspenso")
     return AcessoConsumidor(consumidor=consumidor, credencial=credencial)
+
+
+async def marcar_primeiro_uso(sessao: AsyncSession, credencial: CredencialConsumidor) -> bool:
+    """`False`: outra transação mudou a credencial desde a leitura (marcou o uso ou a revogou), e quem chama a confere de novo."""
+    return (
+        await sessao.scalar(
+            update(CredencialConsumidor)
+            .where(
+                CredencialConsumidor.id == credencial.id,
+                CredencialConsumidor.primeiro_uso_em.is_(None),
+                CredencialConsumidor.revogada_em.is_(None),
+            )
+            .values(primeiro_uso_em=func.now())
+            .returning(CredencialConsumidor.id)
+        )
+        is not None
+    )
 
 
 async def listar_credenciais(
@@ -211,11 +257,16 @@ async def listar_credenciais(
     )
 
 
+def anular(credencial: CredencialConsumidor) -> None:
+    """O hash vira aleatório: a chave deixa de casar em qualquer busca. Com a linha travada ou de quem chama."""
+    credencial.revogada_em = datetime.now(UTC)
+    credencial.chave_hash = hash_api_key(uuid.uuid4().hex + uuid.uuid4().hex)
+
+
 async def revogar_credencial(
     sessao: AsyncSession, consumidor_id: uuid.UUID, credencial_id: uuid.UUID
 ) -> CredencialConsumidor:
-    """Revoga credencial **do próprio** consumidor. O hash vira aleatório: a chave deixa de casar em qualquer
-    busca, como na revogação de chave de tenant."""
+    """Revoga credencial **do próprio** consumidor. Repetir não muda nada."""
     credencial = await sessao.scalar(
         select(CredencialConsumidor).where(
             CredencialConsumidor.id == credencial_id,
@@ -225,8 +276,7 @@ async def revogar_credencial(
     if credencial is None:
         raise RecursoNaoEncontrado("credencial não encontrada")
     if credencial.revogada_em is None:
-        credencial.revogada_em = datetime.now(UTC)
-        credencial.chave_hash = hash_api_key(uuid.uuid4().hex + uuid.uuid4().hex)
+        anular(credencial)
         await sessao.flush()
     return credencial
 
@@ -287,6 +337,7 @@ async def criar_tenant(
         consumidor_id=credencial.consumidor_id,
         escopos=list(dict.fromkeys(escopos)),
         expira_em=expira_em,
+        origem=origens.da_credencial(credencial.id),
     )
 
 
@@ -360,6 +411,22 @@ async def empresa_do_dono(
     return tenant
 
 
+async def tenant_administrado(
+    sessao: AsyncSession, tenant_id: uuid.UUID, *, servico_id: uuid.UUID, travar: bool = False
+) -> None:
+    """Confere que o serviço administra o consumidor **dono** da empresa; vinculada, alheia e inexistente são
+    `RecursoNaoEncontrado`. `travar`: e que continua assim até o fim da transação."""
+    consulta = (
+        select(Consumidor.id)
+        .join(Tenant, Tenant.consumidor_id == Consumidor.id)
+        .where(Tenant.id == tenant_id, *_do_servico(servico_id))
+    )
+    if travar:
+        consulta = consulta.with_for_update(key_share=True, of=Consumidor)
+    if await sessao.scalar(consulta) is None:
+        raise RecursoNaoEncontrado("tenant não encontrado")
+
+
 async def _tenant_do_dono(
     sessao: AsyncSession, consumidor_id: uuid.UUID, tenant_id: uuid.UUID
 ) -> Tenant:
@@ -376,8 +443,10 @@ async def criar_empresa(
     *,
     cnpj_raiz: str,
     nome: str,
+    reconferir: Reconferir,
 ) -> Empresa:
     tenant = await _tenant_do_dono(sessao, consumidor_id, tenant_id)
+    await reconferir()
     empresa = Empresa(tenant_id=tenant.id, cnpj_raiz=cnpj_raiz, nome=nome)
     try:
         async with sessao.begin_nested():
@@ -426,11 +495,13 @@ async def criar_estabelecimento(
     cnpj: str,
     nome: str | None,
     uf: str | None,
+    reconferir: Reconferir,
 ) -> Estabelecimento:
     await _tenant_do_dono(sessao, consumidor_id, tenant_id)
     empresa = await obter_empresa(sessao, consumidor_id, tenant_id, empresa_id)
     if not cnpj.startswith(empresa.cnpj_raiz):
         raise Conflito("o CNPJ do estabelecimento não pertence à raiz da empresa")
+    await reconferir()
     estabelecimento = Estabelecimento(
         tenant_id=empresa.tenant_id, empresa_id=empresa.id, cnpj=cnpj, nome=nome, uf=uf
     )
@@ -545,6 +616,7 @@ async def autorizar_vinculo(
         tenant_id=tenant.id,
         escopos=list(escopos),
         autorizado_por=autorizado_por,
+        autorizacao_origem=tenant.api_key_origem,
         expira_em=expira_em,
         delegacao=delegacao,
     )
@@ -599,22 +671,33 @@ async def revogar_vinculo(
 
 @dataclass(frozen=True, slots=True)
 class AcessoRevogado:
-    """O que a revogação da plataforma fez. `vinculos`: os que valiam até ela, encerrados ou não conforme o pedido."""
+    """O que a revogação fez. `vinculos`: os que valiam até ela, encerrados ou não conforme o pedido. `producao_retirada`: caiu
+    chave que valia e tinha `producao`."""
 
     chaves_encerradas: int
     vinculos: list[tuple[VinculoConsumidor, str]]
     lotes_interrompidos: int
+    producao_retirada: bool
 
 
 async def revogar_acesso(
-    sessao: AsyncSession, tenant_id: uuid.UUID, *, ator: str, encerrar_vinculos: bool
+    sessao: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    ator: str,
+    encerrar_vinculos: bool,
+    reconferir: Reconferir | None = None,
 ) -> AcessoRevogado:
     """Corta toda chave da empresa e, se pedido, os vínculos vigentes, na mesma transação, e para o lote que elas deixaram na
     fila. Não espera pela trilha: quem chama confirma e então registra (`revogacao.registrar_a_parte`).
 
     Tenant inexistente: `ErroDeTenant`. O vínculo é credencial de outro consumidor: sem o pedido explícito, continua
-    valendo e volta na resposta.
+    valendo e volta na resposta. `reconferir`: a credencial de quem pede; a pessoa da plataforma não tem o que reconferir.
     """
+    empresa = await tenant_service.travar(sessao, tenant_id)
+    if reconferir is not None:
+        await reconferir()
+    producao = await chaves.producao_em_vigor(sessao, empresa)
     tenant, encerradas = await tenant_service.revogar_chaves(sessao, tenant_id, ator=ator)
     # Com a empresa travada, ninguém autoriza, revoga nem emite credencial de vínculo até o fim desta transação.
     vigentes = set(
@@ -642,7 +725,7 @@ async def revogar_acesso(
             )
         await sessao.flush()
     interrompidos = await lotes.interromper(sessao, tenant, dos_vinculos=encerrar_vinculos)
-    return AcessoRevogado(encerradas, vinculos, interrompidos)
+    return AcessoRevogado(encerradas, vinculos, interrompidos, producao)
 
 
 async def listar_vinculos_do_consumidor(
@@ -667,6 +750,7 @@ async def emitir_credencial_de_vinculo(
     vinculo_id: uuid.UUID,
     *,
     reconferir: Reconferir,
+    origem: str | None = None,
 ) -> tuple[VinculoConsumidor, str]:
     """Credencial (chave de tenant `nb_`) do consumidor vinculado. Emitir de novo invalida a anterior.
 
@@ -688,6 +772,7 @@ async def emitir_credencial_de_vinculo(
     vinculo.chave_prefixo = prefixo
     vinculo.chave_hash = chave_hash
     vinculo.chave_emitida_em = datetime.now(UTC)
+    vinculo.chave_origem = origem
     await sessao.flush()
     return vinculo, chave
 

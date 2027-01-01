@@ -39,6 +39,7 @@ def _tenant() -> SimpleNamespace:
         api_key_revogada_em=None,
         api_key_expira_em=None,
         api_key_escopos=None,
+        api_key_origem=None,
     )
 
 

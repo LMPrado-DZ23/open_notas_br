@@ -144,10 +144,19 @@ async def repetir_empresa(
 
 
 async def repetir_consumidor(
-    sessao: AsyncSession, feita: CriacaoIdempotente, *, ator: str
+    sessao: AsyncSession,
+    feita: CriacaoIdempotente,
+    *,
+    pedida_por: str,
+    ator: str,
+    servico_id: uuid.UUID | None,
+    reconferir: Reconferir,
 ) -> tuple[Consumidor, tuple[CredencialConsumidor, str] | None]:
-    """O consumidor já criado, com a credencial inicial reposta quando dá."""
-    consumidor = await sessao.get_one(Consumidor, feita.consumidor_criado_id)
+    """O consumidor já criado, com a credencial inicial reposta quando dá. Se saiu do alcance do serviço, `RecursoNaoEncontrado`."""
+    consumidor = await service.travar_consumidor(
+        sessao, cast(uuid.UUID, feita.consumidor_criado_id), servico_id=servico_id
+    )
+    await reconferir()
     perdida = await sessao.scalar(
         select(CredencialConsumidor)
         .where(
@@ -157,13 +166,22 @@ async def repetir_consumidor(
         )
         .with_for_update()
     )
-    if perdida is None or not await _pode_repor(
-        sessao, feita, ator, UsoConsumidor.consumidor_id == consumidor.id
+    if (
+        perdida is None
+        or perdida.primeiro_uso_em is not None
+        or not await _pode_repor(
+            sessao, feita, pedida_por, UsoConsumidor.consumidor_id == consumidor.id
+        )
     ):
         return consumidor, None
     await service.revogar_credencial(sessao, consumidor.id, perdida.id)
     credencial, chave = await service.emitir_credencial(
-        sessao, consumidor.id, nome=perdida.nome, escopos=perdida.escopos, dias_validade=None
+        sessao,
+        consumidor.id,
+        nome=perdida.nome,
+        escopos=perdida.escopos,
+        dias_validade=None,
+        origem=perdida.origem,
     )
     feita.prefixo = credencial.prefixo
     await auditoria.registrar(

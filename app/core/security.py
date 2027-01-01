@@ -12,6 +12,8 @@ import secrets
 PREFIXO_API_KEY = "nb_"
 #: Chave de **consumidor** (ADR 0015). Prefixo próprio: quem lê a chave sabe que ela não abre rota de tenant.
 PREFIXO_CHAVE_CONSUMIDOR = "nbc_"
+#: Chave de **serviço**, que administra consumidores (`app/servicos`). Vai em `X-Admin-Key` e é separada da estática por aqui.
+PREFIXO_CHAVE_SERVICO = "nbs_"
 TAMANHO_TOKEN_BYTES = 32
 TAMANHO_PREFIXO_VISIVEL = 8
 

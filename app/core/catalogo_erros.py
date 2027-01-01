@@ -262,6 +262,10 @@ class CodigoErro(StrEnum):
     #: A empresa já tem o máximo de chaves adicionais em vigor (ou de principais anteriores em sobreposição).
     CHAVES_LIMITE = "CHAVES_LIMITE"
     REVOGACAO_SIMULTANEA = "REVOGACAO_SIMULTANEA"
+    PRODUCAO_SERIA_PERDIDA = "PRODUCAO_SERIA_PERDIDA"
+    SUSPENSO_PELA_PLATAFORMA = "SUSPENSO_PELA_PLATAFORMA"
+    CREDENCIAL_JA_EM_USO = "CREDENCIAL_JA_EM_USO"
+    CONSUMIDOR_NAO_ADOTAVEL = "CONSUMIDOR_NAO_ADOTAVEL"
 
 
 @dataclass(frozen=True, slots=True)
@@ -933,6 +937,37 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Limite de chaves da empresa",
         mensagem="a empresa já tem o máximo de chaves em vigor; nada foi criado nem trocado",
         proxima_acao="revogue uma chave em DELETE /v1/consumidor/tenants/{tenant_id}/chaves/{chave_id} e repita o pedido",
+    ),
+    CodigoErro.PRODUCAO_SERIA_PERDIDA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="A empresa pararia de emitir em produção",
+        mensagem="a chave atual emite em produção e a nova não emitiria; nada foi trocado",
+        proxima_acao=(
+            "confirme com quem é dono da empresa e repita com `confirmar_perda_de_producao: true`; quem devolve a produção é a "
+            "plataforma"
+        ),
+    ),
+    CodigoErro.SUSPENSO_PELA_PLATAFORMA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Suspenso pela plataforma",
+        mensagem="a plataforma suspendeu este consumidor, e só ela o reativa; nada mudou",
+        proxima_acao="fale com a administração da plataforma",
+    ),
+    CodigoErro.CONSUMIDOR_NAO_ADOTAVEL: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Consumidor que o serviço não pode adotar",
+        mensagem="há na lista consumidor de outro serviço, ou o padrão do motor; nenhum foi adotado",
+        proxima_acao="tire da lista os ids de `recusados`, ou tire cada um do outro serviço antes",
+    ),
+    CodigoErro.CREDENCIAL_JA_EM_USO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="A credencial deste pedido já foi usada ou encerrada",
+        mensagem="este pedido já foi atendido e a credencial dele não se repõe mais; nada mudou",
+        proxima_acao="use a credencial já entregue; se ela se perdeu, repita com outra `Idempotency-Key`",
     ),
     CodigoErro.EXPORTACAO_NAO_CONCLUIDA: Definicao(
         origem=OrigemErro.VALIDACAO,

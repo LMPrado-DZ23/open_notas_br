@@ -34,7 +34,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app import documentacao as contrato_publicado
-from app.api import documentacao, mcp
+from app.api import documentacao, mcp, porta_do_servico
 from app.api.v1 import bpe as bpe_v1
 from app.api.v1 import bpe_variantes as bpe_variantes_v1
 from app.api.v1 import capacidades, health, rejeicoes
@@ -98,6 +98,10 @@ TAGS_METADATA = [
             "Multiconsumidor (ADR 0015): consumidor → tenant → empresa → estabelecimento, credenciais de "
             "consumidor, vínculos autorizados pelo tenant, relatório de uso e trilha por consumidor."
         ),
+    },
+    {
+        "name": "servicos",
+        "description": "Chaves de serviço (`nbs_`): sistema que administra consumidores pela plataforma.",
     },
 ]
 
@@ -346,6 +350,8 @@ def criar_app() -> FastAPI:
         expose_headers=["X-Request-ID", avisos_do_impresso.CABECALHO],
     )
 
+    # Antes de qualquer rota de `/v1/admin`.
+    porta_do_servico.instalar(app)
     # Health no root (usado pelo healthcheck do container) e também sob /v1.
     app.include_router(health.router)
     # BP-e antes do agregado do v1: rota genérica de lá nunca captura `/v1/bpe/...`.
