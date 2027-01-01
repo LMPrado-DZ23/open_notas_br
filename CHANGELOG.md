@@ -5,6 +5,15 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## Não lançado
 
+### Guia do Brizu: nota de serviço e de produto
+
+* `docs/integrations/brizu.md` cobre NFS-e, NFC-e, NF-e, o atendimento com os dois (duas notas), consulta, cancelamento,
+  substituição, queda de rede, webhooks e erros comuns; todo bloco é executado nos testes.
+* A NFC-e sem o grupo `nfce` diz que `{}` basta, e o conector do Brizu, com desfecho desconhecido, manda reconciliar em vez
+  de emitir outra nota. Só mudou o texto.
+* `docs/WEBHOOKS.md`: o segredo devolvido pela API é hexadecimal, e a chave do HMAC são os bytes desse texto; o exemplo
+  de verificação decodificava base64 e não conferia.
+
 ### Cupom da NFC-e em 58 mm
 
 * `Cliente.pdf_v2(..., largura="58")` (Python), `pdfV2` e `representacaoContingencia` (TypeScript) aceitam a largura da
