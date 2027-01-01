@@ -476,6 +476,9 @@ def _conferir(c: _Item) -> None:
 
 
 def _guardar_o_cobrado(c: _Item, item_v2: dict[str, Any]) -> None:
+    if item_v2 == c.saida:  # nada mudou de lugar: é o mesmo item, já conferido
+        c.cobrado = item_v2, c.det or {}
+        return
     erros = _Coletor()
     item = ItemV2In(**item_v2)
     det: dict[str, object] = {
