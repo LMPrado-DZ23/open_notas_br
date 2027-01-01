@@ -1235,6 +1235,9 @@ class TestCredencialDeConsumidorDuranteOPedido:
         criadas = 0
         for rodada in range(12):
             vazada = await _outra_nbc(cliente, cenario["dono"])
+            # Já em uso: o registro do primeiro uso atrasaria os pedidos, e a revogação chegaria sempre antes.
+            usada = await cliente.get("/v1/consumidor", headers=vazada["cab"])
+            assert usada.status_code == 200
             corpo = {"nome": "nova", "escopos": ["leitura"], "dias_validade": 1}
 
             async def revogar(credencial: str = vazada["id"], vez: int = rodada) -> int:

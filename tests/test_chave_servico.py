@@ -17,6 +17,7 @@ from app.api.admin_operador import (
     exigir_super_admin,
 )
 from app.consumidores import cota
+from app.core.config import Settings
 from app.core.security import hash_api_key
 from app.db.models.consumidor import Consumidor
 from app.db.models.servico import ChaveDeServico
@@ -196,6 +197,28 @@ class TestCredencial:
         configurar(app_teste, admin_servico_origens="10.0.0.0/8, 127.0.0.1")
         await consumidor_do(cliente, servico)
 
+    @pytest.mark.parametrize(
+        ("origens", "endereco", "aceito"),
+        [
+            ("", None, True),
+            (" , ", "203.0.113.9", True),
+            ("10.1.0.0/16,203.0.113.9", "10.1.2.3", True),
+            ("10.1.0.0/16,203.0.113.9", "::ffff:203.0.113.9", True),
+            ("10.1.0.0/16,", "10.2.0.1", False),
+            ("10.1.0.0/16", None, False),
+            ("10.1.0.0/16", "nao-e-endereco", False),
+            ("2001:db8::/32", "2001:db8::1", True),
+            ("2001:db8::/32", "10.1.2.3", False),
+        ],
+    )
+    def test_enderecos_aceitos(self, origens, endereco, aceito) -> None:
+        conf = Settings(_env_file=None, environment="test", admin_servico_origens=origens)
+        assert conf.servico_aceito_de(endereco) is aceito
+
+    def test_origem_ilegivel_impede_a_subida(self) -> None:
+        with pytest.raises(ValueError, match="admin_servico_origens"):
+            Settings(_env_file=None, environment="test", admin_servico_origens="10.0.0.0/8,painel")
+
     async def test_com_token_de_pessoa_a_chave_de_servico_nao_e_lida(
         self,
         cliente,
@@ -211,7 +234,7 @@ class TestCredencial:
 
     async def test_administracao_desligada_esconde_tudo(self, cliente, app_teste, servico) -> None:
         configurar(app_teste, admin_habilitado=False)
-        for metodo, molde in sorted(ABERTAS):
+        for metodo, molde in sorted(_administrativas()):
             resposta = await cliente.request(metodo, _caminho(molde), json={}, headers=servico.cab)
             assert resposta.status_code == 404
         assert await eventos("servico.recusa") == []
@@ -667,6 +690,10 @@ class TestChaveDaEmpresa:
             assert de_novo.json()["producao_retirada"] is False
         feita = await _trocar_principal(cliente, servico.cab, id_)
         assert feita.status_code == 201 and feita.json()["producao_retirada"] is False
+
+    async def test_empresa_inexistente_tambem_para_a_plataforma(self, cliente, conta) -> None:
+        resposta = await _trocar_principal(cliente, CAB_ADMIN, str(uuid.uuid4()))
+        assert resposta.status_code == 404
 
     async def test_a_plataforma_troca_sem_confirmar_e_a_resposta_avisa(
         self, cliente, conta
