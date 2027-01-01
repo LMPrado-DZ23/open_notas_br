@@ -102,7 +102,9 @@ class Gravador:
             return
         dono = id(conn.connection.dbapi_connection)
         texto = statement.lower()
-        if "pg_try_advisory_xact_lock" in texto:
+        # Só a trava exclusiva: a compartilhada é da consulta da prova (`app.contrato_v2.processamento`), leva a lista de
+        # chaves num parâmetro só e não entra na ordem.
+        if "pg_try_advisory_xact_lock(" in texto:
             valores = parameters.values() if isinstance(parameters, dict) else parameters or ()
             for valor in valores:
                 chave = self.chaves.get(valor)

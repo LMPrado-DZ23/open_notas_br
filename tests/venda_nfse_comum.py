@@ -43,7 +43,7 @@ class Nacional:
         self.sefin.falhar_emissao = _rejeicao()
         pedido = corpo(**extra)
         resposta = await nacional.emitir(self.cliente, self.quem, pedido)
-        assert resposta.json()["estado"] == "rejeitado", resposta.text
+        assert resposta.json().get("estado") == "rejeitado", resposta.text
         self.sefin.falhar_emissao = None
         referencia: str = pedido["referencia"]
         return referencia
@@ -55,7 +55,7 @@ class Nacional:
     async def substituir(self, original: str) -> str:
         nova = nacional.substituta(documento__valores__vServPrest__vServ_cents=9900)
         resposta = await nacional.substituir(self.cliente, self.quem, original, nova)
-        assert resposta.json()["estado"] == "autorizado", resposta.text
+        assert resposta.json().get("estado") == "autorizado", resposta.text
         referencia: str = nova["referencia"]
         return referencia
 
@@ -119,7 +119,7 @@ class Municipal:
     async def rejeitada(self, **extra: Any) -> str:
         self.transporte.respostas["GerarNfse"] = [gerar_recusado("E10")]
         referencia, resposta = await self.emitir(**extra)
-        assert resposta.json()["estado"] == "rejeitado", resposta.text
+        assert resposta.json().get("estado") == "rejeitado", resposta.text
         self.autorizar()
         return str(referencia)
 
@@ -144,7 +144,7 @@ class Municipal:
         resposta = await municipal.emitir(
             self.cliente, self.quem, nova, f"{municipal.BASE}/{original}/substituicao"
         )
-        assert resposta.json()["estado"] == "autorizado", resposta.text
+        assert resposta.json().get("estado") == "autorizado", resposta.text
         referencia: str = nova["referencia"]
         return referencia
 
@@ -199,7 +199,7 @@ def nfse(request) -> Any:
 
 async def autorizada(cena: Any, **extra: Any) -> str:
     referencia, resposta = await cena.emitir(**extra)
-    assert resposta.json()["estado"] == "autorizado", resposta.text
+    assert resposta.json().get("estado") == "autorizado", resposta.text
     return str(referencia)
 
 

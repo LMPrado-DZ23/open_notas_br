@@ -123,9 +123,9 @@ class Cena:
         """A normal rejeitada (A) e a off-line que a substitui (B), rejeitada na transmissão posterior."""
         self.recusar()
         a, resposta = await self.emitir()
-        assert resposta.json()["estado"] == "rejeitado", resposta.text
+        assert resposta.json().get("estado") == "rejeitado", resposta.text
         b, resposta = await self.emitir(offline=True, substitui_referencia=a)
-        assert resposta.json()["estado"] == "em_contingencia", resposta.text
+        assert resposta.json().get("estado") == "em_contingencia", resposta.text
         assert (await self.acao(b, "regularizar")).json()["estado"] == "rejeitado"
         self.autorizar()
         return a, b

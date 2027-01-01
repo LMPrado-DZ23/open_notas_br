@@ -45,13 +45,13 @@ class Venda:
 
     async def rejeitada(self, **extra: Any) -> str:
         referencia, resposta = await self.emitir(cenario_simulacao="rejeitar", **extra)
-        assert resposta.json()["estado"] == "rejeitado", resposta.text
+        assert resposta.json().get("estado") == "rejeitado", resposta.text
         return referencia
 
     async def autorizada(self, **extra: Any) -> str:
         referencia, resposta = await self.emitir(**extra)
         assert resposta.status_code == 201, resposta.text
-        assert resposta.json()["estado"] == "autorizado", resposta.text
+        assert resposta.json().get("estado") == "autorizado", resposta.text
         return referencia
 
     async def cancelar(self, referencia: str) -> None:
