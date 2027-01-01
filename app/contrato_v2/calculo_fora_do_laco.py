@@ -39,14 +39,14 @@ class ComoVeio:
     """`Annotated[Any, Body(), ComoVeio(Modelo)]`: a rota não valida, e o OpenAPI mostra o modelo."""
 
     def __init__(self, modelo: type[BaseModel]) -> None:
-        self._modelo = modelo
+        self.modelo = modelo
 
     def __get_pydantic_core_schema__(
         self, _origem: object, gerador: GetCoreSchemaHandler
     ) -> CoreSchema:
         # O FastAPI valida o JSON já lido (o lado `python`); o esquema publicado sai do lado `json`.
         return core_schema.json_or_python_schema(
-            json_schema=gerador.generate_schema(self._modelo),
+            json_schema=gerador.generate_schema(self.modelo),
             python_schema=core_schema.any_schema(),
         )
 
