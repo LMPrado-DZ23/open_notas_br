@@ -58,7 +58,7 @@ class TestEstado:
 
     def test_state_expirado_recusado(self) -> None:
         tenant = uuid.uuid4()
-        payload = f"{tenant}.{int(time.time()) - frete_service.VALIDADE_ESTADO - 10}"
+        payload = f"{tenant}.{int(time.time()) - frete_service.VALIDADE_ESTADO - 10}.s"
         estado = f"{payload}.{frete_service._assinar(payload, CONF)}"
         with pytest.raises(frete_service.EstadoInvalido, match="expirado"):
             frete_service.ler_estado(estado, CONF)
@@ -132,10 +132,11 @@ class TestPedidoDeAutorizacao:
         assert len(provedor) == 1
 
     async def test_pedido_novo_encerra_o_anterior(self, cliente, provedor, monkeypatch) -> None:
+        """Também no mesmo segundo: o relógio fica parado entre os dois."""
+        agora = time.time()
+        monkeypatch.setattr(frete_service.time, "time", lambda: agora)
         tenant = await tenant_com_escopo(cliente)
         antigo = await self.pedir(cliente, tenant)
-        agora = time.time()
-        monkeypatch.setattr(frete_service.time, "time", lambda: agora + 2)
         novo = await self.pedir(cliente, tenant)
         assert await self.retornar(cliente, antigo) == 400
         assert await self.retornar(cliente, novo) == 200
