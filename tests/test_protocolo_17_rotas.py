@@ -9,9 +9,11 @@ from __future__ import annotations
 import io
 import json
 import re
+from datetime import timedelta
 
 import pytest
 from app.db.models.contrato_v2 import DocumentoV2
+from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.invoice import FiscalDocument, NfeEvento, NfeEventoRTC, NfeInutilizacao
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.nfe.evento import SEM_110112_COM_17, cancelamento, cancelamento_substituicao
@@ -79,6 +81,15 @@ async def nota_de_17(svrs, sessao_db, monkeypatch):
     return svrs
 
 
+async def _periodo_de(sessao_db, emissao) -> dict[str, str]:
+    """O pedido de exportação em torno da emissão do único documento do teste, que é a do relógio."""
+    momento = await sessao_db.scalar(select(emissao))
+    return {
+        "inicio": (momento - timedelta(days=1)).isoformat(),
+        "fim": (momento + timedelta(days=1)).isoformat(),
+    }
+
+
 async def _cancelar_v1(cliente, cab: dict, modelo: str, chave: str):
     if modelo == "nfce":
         return await _cancelar_nfce_v1(cliente, cab, chave, JUST["justificativa"])
@@ -122,7 +133,8 @@ async def test_nota_de_17_e_consultada_impressa_corrigida_cancelada_e_exportada(
     status = await sessao_db.scalar(select(FiscalDocument.codigo_status))
     assert status == "CANCELADA"
 
-    pedida = await exportacao_comum.pedir(cliente, cab, documentos=[modelo])
+    periodo = await _periodo_de(sessao_db, FiscalDocument.emitido_em)
+    pedida = await exportacao_comum.pedir(cliente, cab, documentos=[modelo], **periodo)
     assert pedida.status_code == 201, pedida.text
     await exportacao_comum.processar()
     arquivo, _, _ = await exportacao_comum.baixar(cliente, cab, pedida.json()["id"])
@@ -390,7 +402,10 @@ async def test_recebido_com_17_na_nota_e_no_evento(
     pdf = await cliente.get(f"/v2/recebidos/{chave}/pdf", headers=cab)
     assert pdf.status_code == 200, pdf.text
 
-    pedida = await exportacao_comum.pedir(cliente, cab, documentos=["nfe"], direcoes=["recebidos"])
+    periodo = await _periodo_de(sessao_db, DocumentoRecebido.emissao)
+    pedida = await exportacao_comum.pedir(
+        cliente, cab, documentos=["nfe"], direcoes=["recebidos"], **periodo
+    )
     await exportacao_comum.processar()
     arquivo, _, _ = await exportacao_comum.baixar(cliente, cab, pedida.json()["id"])
     xmls = b"".join(arquivo.read(nome) for nome in arquivo.namelist() if nome[-4:] == ".xml")
