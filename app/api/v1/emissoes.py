@@ -621,7 +621,13 @@ async def reconciliar_emissao(
         raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
     except emissao_service.CertificadoAusente as exc:
         await db.rollback()
-        raise ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE, detalhe=str(exc)) from exc
+        # Só fatura sem desfecho chega à consulta: a nota pode existir.
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe=str(exc),
+            invoice_id=str(invoice_id),
+            pode_ter_sido_processada=True,
+        ) from exc
     except emissao_service.ConfiguracaoFiscalAusente as exc:
         await db.rollback()
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc

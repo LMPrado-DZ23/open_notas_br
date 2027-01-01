@@ -111,9 +111,10 @@ async def test_reconciliacao_e_reenvio_do_atalho(
         "/v1/integracoes/brizu/atendimentos", json=ATENDIMENTO, headers=cabecalho(tenant)
     )
 
-    _conferir(reconciliar)
-    corpo = _conferir(reenvio)
+    corpo = _conferir(reconciliar)
     assert corpo["invoice_id"] == invoice_id and corpo["pode_ter_sido_processada"] is True
+    # No atalho, dentro da reserva, a resposta é a de quem repete enquanto o envio espera.
+    assert reenvio.status_code == 409 and reenvio.json()["invoice_id"] == invoice_id
 
 
 def test_certificado_ausente_continua_sendo_erro_de_emissao() -> None:

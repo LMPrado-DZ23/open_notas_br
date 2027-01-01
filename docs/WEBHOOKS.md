@@ -85,7 +85,8 @@ nenhuma tentativa da venda assinou (o `409 AUTORIZACAO_DE_OUTRO_XML` da reconsul
 
 Nacional e municipal. Cada fato avisa uma vez, na mesma transação que grava o desfecho, também quando ele vem da
 reconciliação ou da varredura. A nota emitida pelo `/v2` não repete estes avisos: avisa o `documento.estado_alterado` dela,
-mesmo cancelada pela `/v1`.
+mesmo cancelada pela `/v1`. Na substituição, a nota antiga do `/v2` avisa `estado: cancelado`, igual a um cancelamento:
+para saber se foi substituída, consulte a nota.
 
 ## Aviso de serviço (`servico.degradado`)
 

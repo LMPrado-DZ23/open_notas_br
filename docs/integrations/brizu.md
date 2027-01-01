@@ -205,7 +205,11 @@ Idempotency-Key: brizu:ag-9876
 
 Produção é `ambiente: "producao"`, com três coisas: o cadastro fiscal **de produção** (outro `PUT`, igual ao da
 seção 1), a habilitação da empresa pela operação e uma chave com o escopo `producao`. Faltando o cadastro, é `422`;
-com ele e sem as outras duas, `403`. Nos dois casos nada é enviado:
+com ele e sem as outras duas, `403`. Nos dois casos nada é enviado.
+
+> **`ambiente: "producao"` emite nota de verdade**, também nos atalhos. Quem já mandava esse campo e recebia nota de
+> teste precisa tirá-lo antes de a empresa ter produção habilitada. Nenhum envio a governo foi testado ainda: não
+> habilite produção antes de validar em homologação.
 
 <!-- exemplo: status=200 -->
 ```http
@@ -953,6 +957,10 @@ A queda aqui responde **`504`** (`AUTORIZADOR_TIMEOUT`), com o `invoice_id` e `p
 certa é `422`, também com o `invoice_id` quando a nota ficou registrada. **Reenvie o mesmo `evento_id`**: o motor
 pergunta pela nota antes de qualquer reenvio e nunca emite outra. Enquanto o primeiro envio ainda espera a resposta,
 é `409 IDEMPOTENCIA_EM_ANDAMENTO`.
+
+Se a repetição esbarrar em outro problema (certificado vencido, cadastro alterado, chave sem permissão, falha do motor),
+a resposta continua trazendo `invoice_id` e `pode_ter_sido_processada: true`: **corrija o que ela apontar e repita o
+mesmo `evento_id`; não emita outra.** Só um `422` sem `pode_ter_sido_processada` garante que não há nota.
 
 <!-- exemplo: status=504 queda=rede guarda=do_atalho:invoice_id espera=pode_ter_sido_processada:true -->
 ```http

@@ -1,6 +1,6 @@
 # Painel (vista derivada)
 
-> Gerado por `python -m scripts.gerar_painel` em 2026-12-31. **Não editar à mão.**
+> Gerado por `python -m scripts.gerar_painel` em 2027-01-01. **Não editar à mão.**
 > Intenção: `docs/ROADMAP.md` e `docs/DECISOES.md`. Estado: código + testes medidos agora.
 
 ## Baseline medida
