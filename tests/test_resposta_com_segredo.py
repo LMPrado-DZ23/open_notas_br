@@ -36,7 +36,8 @@ def _modelos(tipo: Any) -> Iterator[type[BaseModel]]:
 
 def _mostra_segredo(rota: APIRoute) -> bool:
     return any(
-        CAMPOS & set(modelo.model_fields) or modelo.__name__ == "CredencialConsumidorEmitidaOut"
+        CAMPOS & set(modelo.model_fields)
+        or modelo.__name__ in {"CredencialConsumidorEmitidaOut", "ChaveDeServicoEmitidaOut"}
         for modelo in _modelos(rota.response_model)
     )
 
@@ -59,7 +60,7 @@ def test_inventario_toda_rota_que_mostra_segredo_usa_a_dependencia() -> None:
     }
 
     assert mostram == protegidas
-    assert len(mostram) == 13
+    assert len(mostram) == 16
 
 
 @pytest.fixture
@@ -71,7 +72,7 @@ def admin(app_teste):
 
 async def test_cada_rota_responde_com_o_cabecalho(cliente, admin) -> None:
     dono = await criar_consumidor(cliente, escopos=[*ESCOPOS_CONSUMIDOR_PADRAO, "chaves"])
-    vinculado = await criar_consumidor(cliente)
+    vinculado, outro = [await criar_consumidor(cliente) for _ in range(2)]
     tenant = await criar_tenant(cliente, dono)
     vinculo = await vincular(cliente, tenant, vinculado, ["leitura"])
     credencial = {"nome": "outra", "escopos": ["leitura"]}
@@ -80,6 +81,11 @@ async def test_cada_rota_responde_com_o_cabecalho(cliente, admin) -> None:
     pedidos: list[tuple[str, dict[str, Any], dict[str, str]]] = [
         ("/v1/admin/consumidores", {"slug": "nova-conta", "nome": "Conta"}, CAB_ADMIN),
         (f"/v1/admin/consumidores/{dono['id']}/credenciais", credencial, CAB_ADMIN),
+        (
+            f"/v1/admin/consumidores/{outro['id']}/credenciais/substituir",
+            credencial,
+            {**CAB_ADMIN, "Idempotency-Key": "troca-0001"},
+        ),
         ("/v1/consumidor/credenciais", credencial, dono["cab"]),
         ("/v1/consumidor/webhook", webhook, vinculado["cab"]),
         ("/v1/consumidor/tenants", {"slug": "nova-empresa", "nome": "Empresa"}, dono["cab"]),

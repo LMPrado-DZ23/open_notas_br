@@ -109,6 +109,7 @@ class TestServicoEChaves:
         rota = f"/v1/admin/servicos/{corpo['id']}/chaves"
         segunda = await cliente.post(rota, json={"dias_validade": 365}, headers=pessoa)
         assert segunda.status_code == 201 and segunda.json()["expira_em"]
+        assert segunda.headers["Cache-Control"] == "no-store"
         terceira = await cliente.post(rota, json={"dias_validade": None}, headers=pessoa)
         assert terceira.status_code == 409 and terceira.json()["codigo"] == "CHAVES_LIMITE"
         assert "serviço" in terceira.json()["detail"]

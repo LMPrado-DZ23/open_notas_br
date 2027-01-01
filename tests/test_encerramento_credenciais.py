@@ -70,7 +70,10 @@ async def _adicional(cliente, cab: dict, tenant: dict, nome: str = "ia") -> dict
 
 
 async def _empresa_vale(cliente, chave: str) -> bool:
-    return (await cliente.get("/v1/me", headers={"X-API-Key": chave})).status_code == 200
+    """Adicional e vínculo autenticam e recebem 403, porque não administram a empresa."""
+    codigo = (await cliente.get("/v1/me", headers={"X-API-Key": chave})).status_code
+    assert codigo in (200, 401, 403)
+    return codigo != 401
 
 
 async def _contar(modelo: Any) -> int:

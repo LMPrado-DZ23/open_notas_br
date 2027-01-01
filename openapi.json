@@ -3422,7 +3422,7 @@
           "admin"
         ],
         "summary": "Emite uma API key nova para um tenant que já existe (operação de plataforma)",
-        "description": "A saída de quem não consegue mais trocar a própria chave: vencida, revogada, ou sem o escopo de que precisa.\n\nA anterior deixa de valer na hora e a nova aparece só nesta resposta. O escopo `producao` não basta para emitir em\nprodução: o modelo ainda precisa estar habilitado (`PUT /v1/admin/tenants/{tenant_id}/producao`).",
+        "description": "A saída de quem não consegue mais trocar a própria chave: vencida, revogada, ou sem o escopo de que precisa.\n\nA anterior deixa de valer na hora e a nova aparece só nesta resposta. O escopo `producao` não basta para emitir em\nprodução: o modelo ainda precisa estar habilitado (`PUT /v1/admin/tenants/{tenant_id}/producao`).\n\nA chave de serviço só dá `leitura`, `emissao`, `eventos` e `recebidos`. Se a chave em vigor tem `producao`, ela precisa de\n`confirmar_perda_de_producao`: a empresa para de emitir em produção até a plataforma dar outra chave.",
         "operationId": "emitir_chave_do_tenant_v1_admin_tenants__tenant_id__chave_post",
         "parameters": [
           {
@@ -3484,7 +3484,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TenantKeyRotacionadaOut"
+                  "$ref": "#/components/schemas/ChaveEmitidaOut"
                 }
               }
             }
@@ -6423,7 +6423,7 @@
           "consumidores"
         ],
         "summary": "Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)",
-        "description": "Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor.",
+        "description": "Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor. Com a chave de serviço, só os escopos que ela pode dar.",
         "operationId": "emitir_credencial_admin_v1_admin_consumidores__consumidor_id__credenciais_post",
         "parameters": [
           {
@@ -6506,13 +6506,123 @@
         }
       }
     },
+    "/v1/admin/consumidores/{consumidor_id}/credenciais/substituir": {
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Encerra todas as credenciais de um consumidor e emite a que as substitui (operação de plataforma)",
+        "description": "Para credencial vazada. Uma transação: ou caem todas e sai a nova, ou nada muda. Quando a resposta chega, nenhum pedido com credencial encerrada é aceito, e o que ela criou aparece em `chaves`. Nenhuma chave de empresa cai sem `revogar_chaves_criadas`, e a principal nunca cai aqui: troque-a em `POST /v1/admin/tenants/{tenant_id}/chave`. Repetir a mesma `Idempotency-Key` com o mesmo corpo responde `200` com outra credencial, se a emitida nunca foi usada; usada, encerrada ou vencida, é `409 CREDENCIAL_JA_EM_USO`.",
+        "operationId": "substituir_credenciais_v1_admin_consumidores__consumidor_id__credenciais_substituir_post",
+        "parameters": [
+          {
+            "name": "consumidor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Consumidor Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubstituirCredenciaisIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredenciaisSubstituidasOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Repetição: a credencial perdida foi trocada por esta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredenciaisSubstituidasOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
     "/v1/admin/consumidores/{consumidor_id}": {
       "patch": {
         "tags": [
           "consumidores"
         ],
         "summary": "Suspende/reativa o consumidor e define a cota dele (operação de plataforma)",
-        "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa, e para os lotes que ele deixou na fila (`lotes_interrompidos`): a linha em curso termina, as outras não são emitidas. Reativar religa as chaves, não os lotes. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração.",
+        "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa, e para os lotes que ele deixou na fila (`lotes_interrompidos`): a linha em curso termina, as outras não são emitidas. Reativar religa as chaves, não os lotes. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração. Com a chave de serviço, só a situação muda, e o que a plataforma suspendeu só ela reativa (`409 SUSPENSO_PELA_PLATAFORMA`).",
         "operationId": "ajustar_consumidor_v1_admin_consumidores__consumidor_id__patch",
         "parameters": [
           {
@@ -6824,6 +6934,503 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ChaveAdicionalOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/servicos": {
+      "post": {
+        "tags": [
+          "servicos"
+        ],
+        "summary": "Cria um serviço e a primeira chave dele (pessoa SUPER_ADMIN com MFA)",
+        "operationId": "criar_servico_v1_admin_servicos_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServicoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicoCriadoOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já existe serviço com este nome"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "servicos"
+        ],
+        "summary": "Serviços e chaves deles, sem segredo (pessoa SUPER_ADMIN com MFA)",
+        "operationId": "listar_servicos_v1_admin_servicos_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServicoOut"
+                  },
+                  "title": "Response Listar Servicos V1 Admin Servicos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/servicos/{servico_id}/chaves": {
+      "post": {
+        "tags": [
+          "servicos"
+        ],
+        "summary": "Emite outra chave do serviço, sem tocar na que existe (pessoa SUPER_ADMIN com MFA)",
+        "description": "As duas têm o mesmo alcance. Com duas em vigor, `409 CHAVES_LIMITE`: revogue uma antes.",
+        "operationId": "emitir_chave_de_servico_v1_admin_servicos__servico_id__chaves_post",
+        "parameters": [
+          {
+            "name": "servico_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Servico Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChaveDeServicoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaveDeServicoEmitidaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v1/admin/servicos/{servico_id}/chaves/{chave_id}": {
+      "delete": {
+        "tags": [
+          "servicos"
+        ],
+        "summary": "Revoga uma chave do serviço na hora (pessoa SUPER_ADMIN com MFA)",
+        "description": "O pedido em curso com ela termina antes ou recebe `401`. Consumidores, empresas e a outra chave do serviço não mudam. Repetir não muda nada.",
+        "operationId": "revogar_chave_de_servico_v1_admin_servicos__servico_id__chaves__chave_id__delete",
+        "parameters": [
+          {
+            "name": "servico_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Servico Id"
+            }
+          },
+          {
+            "name": "chave_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Chave Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaveDeServicoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/servicos/{servico_id}/consumidores": {
+      "post": {
+        "tags": [
+          "servicos"
+        ],
+        "summary": "Passa ao serviço consumidores que já existem (pessoa SUPER_ADMIN com MFA)",
+        "description": "Todos ou nenhum. Id inexistente é `404`. Consumidor de outro serviço, ou o padrão do motor, é `409 CONSUMIDOR_NAO_ADOTAVEL`, com os ids em `recusados`.",
+        "operationId": "adotar_consumidores_v1_admin_servicos__servico_id__consumidores_post",
+        "parameters": [
+          {
+            "name": "servico_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Servico Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdocaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdocaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v1/admin/servicos/{servico_id}/consumidores/{consumidor_id}": {
+      "delete": {
+        "tags": [
+          "servicos"
+        ],
+        "summary": "Tira um consumidor do alcance do serviço (pessoa SUPER_ADMIN com MFA)",
+        "operationId": "soltar_consumidor_v1_admin_servicos__servico_id__consumidores__consumidor_id__delete",
+        "parameters": [
+          {
+            "name": "servico_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Servico Id"
+            }
+          },
+          {
+            "name": "consumidor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Consumidor Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumidorSoltoOut"
                 }
               }
             }
@@ -37607,6 +38214,11 @@
             "title": "Lotes Interrompidos",
             "description": "Lotes pedidos pelo acesso cortado que estavam na fila ou em curso: as linhas ainda não emitidas não serão"
           },
+          "producao_retirada": {
+            "type": "boolean",
+            "title": "Producao Retirada",
+            "description": "Caiu chave que valia e tinha `producao`: a empresa parou de emitir em produção"
+          },
           "registro_pendente": {
             "type": "boolean",
             "title": "Registro Pendente",
@@ -37620,6 +38232,7 @@
           "vinculos_encerrados",
           "vinculos_ativos",
           "lotes_interrompidos",
+          "producao_retirada",
           "registro_pendente"
         ],
         "title": "AcessoRevogadoOut"
@@ -37759,6 +38372,58 @@
           "cFabricante"
         ],
         "title": "AdiIn"
+      },
+      "AdocaoIn": {
+        "properties": {
+          "consumidor_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Consumidor Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "consumidor_ids"
+        ],
+        "title": "AdocaoIn"
+      },
+      "AdocaoOut": {
+        "properties": {
+          "servico_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Servico Id"
+          },
+          "adotados": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Adotados"
+          },
+          "ja_eram": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Ja Eram"
+          }
+        },
+        "type": "object",
+        "required": [
+          "servico_id",
+          "adotados",
+          "ja_eram"
+        ],
+        "title": "AdocaoOut"
       },
       "AereoIn": {
         "properties": {
@@ -48863,6 +49528,256 @@
         ],
         "title": "ChaveAdicionalOut"
       },
+      "ChaveDeServicoEmitidaOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "prefixo": {
+            "type": "string",
+            "title": "Prefixo"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "revogada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revogada Em"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "chave": {
+            "type": "string",
+            "title": "Chave",
+            "description": "Chave em claro (`X-Admin-Key`). Guarde agora: o servidor guarda só o hash e não a exibe de novo."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "prefixo",
+          "expira_em",
+          "revogada_em",
+          "created_at",
+          "chave"
+        ],
+        "title": "ChaveDeServicoEmitidaOut"
+      },
+      "ChaveDeServicoIn": {
+        "properties": {
+          "dias_validade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Validade",
+            "description": "Obrigatório; `null` = sem prazo"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dias_validade"
+        ],
+        "title": "ChaveDeServicoIn"
+      },
+      "ChaveDeServicoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "prefixo": {
+            "type": "string",
+            "title": "Prefixo"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "revogada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revogada Em"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "prefixo",
+          "expira_em",
+          "revogada_em",
+          "created_at"
+        ],
+        "title": "ChaveDeServicoOut"
+      },
+      "ChaveDeixadaOut": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "principal",
+              "adicional",
+              "anterior",
+              "vinculo"
+            ],
+            "title": "Tipo",
+            "description": "`anterior`: principal trocada, em sobreposição. `vinculo`: a chave do consumidor em empresa de outro dono"
+          },
+          "chave_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Id",
+            "description": "Nulo na principal; no vínculo, o id do vínculo"
+          },
+          "prefixo": {
+            "type": "string",
+            "title": "Prefixo"
+          },
+          "origem": {
+            "type": "string",
+            "enum": [
+              "credencial_encerrada",
+              "desconhecida"
+            ],
+            "title": "Origem",
+            "description": "`desconhecida`: anterior ao registro de origem"
+          },
+          "revogada": {
+            "type": "boolean",
+            "title": "Revogada",
+            "description": "Cortada por este pedido"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "tipo",
+          "chave_id",
+          "prefixo",
+          "origem",
+          "revogada"
+        ],
+        "title": "ChaveDeixadaOut",
+        "description": "Chave de empresa que valia quando as credenciais foram encerradas."
+      },
+      "ChaveEmitidaOut": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "api_key": {
+            "type": "string",
+            "title": "Api Key"
+          },
+          "api_key_prefix": {
+            "type": "string",
+            "title": "Api Key Prefix"
+          },
+          "api_key_expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key Expira Em"
+          },
+          "api_key_escopos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key Escopos"
+          },
+          "producao_retirada": {
+            "type": "boolean",
+            "title": "Producao Retirada",
+            "description": "A chave que deixou de valer tinha `producao`, e a nova não tem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "api_key",
+          "api_key_prefix",
+          "producao_retirada"
+        ],
+        "title": "ChaveEmitidaOut"
+      },
       "ChavePrincipalOut": {
         "properties": {
           "prefixo": {
@@ -53205,6 +54120,26 @@
         ],
         "title": "ConsumidorOut"
       },
+      "ConsumidorSoltoOut": {
+        "properties": {
+          "servico_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Servico Id"
+          },
+          "consumidor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Consumidor Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "servico_id",
+          "consumidor_id"
+        ],
+        "title": "ConsumidorSoltoOut"
+      },
       "ConsumoNFAgIn": {
         "properties": {
           "CompetFat": {
@@ -54381,6 +55316,56 @@
           "cCredPres"
         ],
         "title": "CredPresOperIn"
+      },
+      "CredenciaisSubstituidasOut": {
+        "properties": {
+          "consumidor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Consumidor Id"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "description": "Repetição: outra credencial no lugar da que ninguém usou. As listas são as da primeira vez"
+          },
+          "credencial": {
+            "$ref": "#/components/schemas/CredencialConsumidorEmitidaOut"
+          },
+          "credenciais_encerradas": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Credenciais Encerradas"
+          },
+          "credenciais_poupadas": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Credenciais Poupadas"
+          },
+          "chaves": {
+            "items": {
+              "$ref": "#/components/schemas/ChaveDeixadaOut"
+            },
+            "type": "array",
+            "title": "Chaves"
+          }
+        },
+        "type": "object",
+        "required": [
+          "consumidor_id",
+          "ja_existia",
+          "credencial",
+          "credenciais_encerradas",
+          "credenciais_poupadas",
+          "chaves"
+        ],
+        "title": "CredenciaisSubstituidasOut"
       },
       "CredencialConsumidorEmitidaOut": {
         "properties": {
@@ -64509,6 +65494,12 @@
               }
             ],
             "title": "Escopos"
+          },
+          "confirmar_perda_de_producao": {
+            "type": "boolean",
+            "title": "Confirmar Perda De Producao",
+            "description": "Só a chave de serviço precisa: sem ele, a troca que tiraria `producao` de chave em vigor é `409 PRODUCAO_SERIA_PERDIDA`",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -64518,7 +65509,7 @@
           "escopos"
         ],
         "title": "EmitirChaveIn",
-        "description": "Chave nova emitida pela plataforma para um tenant que já existe. Pode ampliar o que a atual tem.\n\nOs dois campos são obrigatórios, para ninguém dar acesso amplo por esquecimento: `null` em `escopos` é chave sem\nrestrição, e em `dias_validade`, sem prazo. Lista vazia é \"nenhum escopo\"."
+        "description": "Chave nova emitida pela plataforma para um tenant que já existe. Pode ampliar o que a atual tem.\n\nOs dois campos são obrigatórios, para ninguém dar acesso amplo por esquecimento: `null` em `escopos` é chave sem\nrestrição, e em `dias_validade`, sem prazo. Lista vazia é \"nenhum escopo\".\n\nCom a chave de serviço, `escopos` é lista, sem `producao`."
       },
       "EmitirComprovante": {
         "properties": {
@@ -105862,6 +106853,35 @@
         ],
         "title": "ServMunicipalIn"
       },
+      "ServicoCriadoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "chave": {
+            "$ref": "#/components/schemas/ChaveDeServicoEmitidaOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "created_at",
+          "chave"
+        ],
+        "title": "ServicoCriadoOut"
+      },
       "ServicoEpecOut": {
         "properties": {
           "servico": {
@@ -105904,6 +106924,79 @@
           "pendencias"
         ],
         "title": "ServicoEpecOut"
+      },
+      "ServicoIn": {
+        "properties": {
+          "dias_validade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Validade",
+            "description": "Obrigatório; `null` = sem prazo"
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Nome",
+            "examples": [
+              "painel"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dias_validade",
+          "nome"
+        ],
+        "title": "ServicoIn"
+      },
+      "ServicoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "consumidores": {
+            "type": "integer",
+            "title": "Consumidores",
+            "description": "Quantos consumidores o serviço administra"
+          },
+          "chaves": {
+            "items": {
+              "$ref": "#/components/schemas/ChaveDeServicoOut"
+            },
+            "type": "array",
+            "title": "Chaves"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "created_at",
+          "consumidores",
+          "chaves"
+        ],
+        "title": "ServicoOut"
       },
       "SimplesIn": {
         "properties": {
@@ -107485,6 +108578,64 @@
         ],
         "title": "SubstituicaoV2In",
         "description": "A NFS-e nova e o motivo da troca; o ambiente e o município são os da nota substituída."
+      },
+      "SubstituirCredenciaisIn": {
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Nome"
+          },
+          "escopos": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "leitura",
+                "tenants",
+                "vinculos",
+                "credenciais",
+                "webhooks",
+                "chaves"
+              ]
+            },
+            "type": "array",
+            "title": "Escopos"
+          },
+          "dias_validade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Validade"
+          },
+          "poupar_integracao": {
+            "type": "boolean",
+            "title": "Poupar Integracao",
+            "description": "Mantém a credencial que não tem `credenciais` **e** foi emitida pela plataforma ou por chave de serviço. A emitida por outra credencial do consumidor cai sempre, e a de origem desconhecida também",
+            "default": false
+          },
+          "revogar_chaves_criadas": {
+            "type": "boolean",
+            "title": "Revogar Chaves Criadas",
+            "description": "Corta também as chaves de empresa de `origem: credencial_encerrada`, menos a principal. Sem ele, elas só aparecem",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nome",
+          "escopos"
+        ],
+        "title": "SubstituirCredenciaisIn",
+        "description": "A credencial nova e o que fazer com o resto."
       },
       "SuspensaoMit": {
         "properties": {
@@ -117540,6 +118691,10 @@
     {
       "name": "consumidores",
       "description": "Multiconsumidor (ADR 0015): consumidor → tenant → empresa → estabelecimento, credenciais de consumidor, vínculos autorizados pelo tenant, relatório de uso e trilha por consumidor."
+    },
+    {
+      "name": "servicos",
+      "description": "Chaves de serviço (`nbs_`): sistema que administra consumidores pela plataforma."
     }
   ]
 }

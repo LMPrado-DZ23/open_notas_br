@@ -78,6 +78,12 @@ ROTAS_ADMIN: dict[str, str] = {
     "(ADR 0015)",
     "PATCH /v1/admin/consumidores/{consumidor_id}": "suspensão e cota do consumidor definidas pelo operador "
     "(ADR 0015, 2ª fatia)",
+    "POST /v1/admin/consumidores/{consumidor_id}/credenciais/substituir": "troca de todas as credenciais pelo operador; "
+    "alcance da chave de serviço em tests/test_chave_servico.py",
+    "POST /v1/admin/servicos/{servico_id}/chaves": "chave de serviço emitida por SUPER_ADMIN",
+    "DELETE /v1/admin/servicos/{servico_id}/chaves/{chave_id}": "chave de serviço revogada por SUPER_ADMIN",
+    "POST /v1/admin/servicos/{servico_id}/consumidores": "consumidores passados ao serviço por SUPER_ADMIN",
+    "DELETE /v1/admin/servicos/{servico_id}/consumidores/{consumidor_id}": "consumidor tirado do serviço por SUPER_ADMIN",
 }
 
 

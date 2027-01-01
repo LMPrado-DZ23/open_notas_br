@@ -135,7 +135,8 @@ async def eventos(acao: str) -> list[AuditoriaEvento]:
 async def ate_esperar_por(sessao, tarefa: asyncio.Task) -> None:
     """Até alguém ficar na fila de uma trava que `sessao` segura. Se `tarefa` terminar antes, não houve espera: falha."""
     esperando = text(
-        "SELECT count(*) FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))"
+        # `pg_stat_activity` fica congelada dentro da transação; `pg_locks` é sempre a de agora.
+        "SELECT count(*) FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))"
     )
     while not await sessao.scalar(esperando):
         assert not tarefa.done(), f"terminou sem esperar pela trava: {tarefa.result()}"

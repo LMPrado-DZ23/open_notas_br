@@ -1032,6 +1032,24 @@ Corpo: `application/json`: CredencialConsumidorIn
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
+### `POST /v1/admin/consumidores/{consumidor_id}/credenciais/substituir`
+
+Encerra todas as credenciais de um consumidor e emite a que as substitui (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `consumidor_id` | path | sim | string |  |
+| `Idempotency-Key` | header | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: SubstituirCredenciaisIn
+
+- `201`: Successful Response
+- `200`: Repetição: a credencial perdida foi trocada por esta
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
 ### `PATCH /v1/admin/consumidores/{consumidor_id}`
 
 Suspende/reativa o consumidor e define a cota dele (operação de plataforma)
@@ -5561,6 +5579,96 @@ Apaga um CSRT (revogado na SEFAZ); idempotente
 | `id_csrt` | path | sim | string |  |
 
 - `204`: Successful Response
+- `422`: Validation Error
+
+## servicos
+
+### `POST /v1/admin/servicos`
+
+Cria um serviço e a primeira chave dele (pessoa SUPER_ADMIN com MFA)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: ServicoIn
+
+- `201`: Successful Response
+- `409`: Já existe serviço com este nome
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `GET /v1/admin/servicos`
+
+Serviços e chaves deles, sem segredo (pessoa SUPER_ADMIN com MFA)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/admin/servicos/{servico_id}/chaves`
+
+Emite outra chave do serviço, sem tocar na que existe (pessoa SUPER_ADMIN com MFA)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `servico_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: ChaveDeServicoIn
+
+- `201`: Successful Response
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `DELETE /v1/admin/servicos/{servico_id}/chaves/{chave_id}`
+
+Revoga uma chave do serviço na hora (pessoa SUPER_ADMIN com MFA)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `servico_id` | path | sim | string |  |
+| `chave_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/admin/servicos/{servico_id}/consumidores`
+
+Passa ao serviço consumidores que já existem (pessoa SUPER_ADMIN com MFA)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `servico_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: AdocaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `DELETE /v1/admin/servicos/{servico_id}/consumidores/{consumidor_id}`
+
+Tira um consumidor do alcance do serviço (pessoa SUPER_ADMIN com MFA)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `servico_id` | path | sim | string |  |
+| `consumidor_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+- `200`: Successful Response
 - `422`: Validation Error
 
 ## tabelas
