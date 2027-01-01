@@ -17,7 +17,8 @@ esse padrão, não precisa escrever verificador.
 
 **Mensagem assinada:** `"{webhook-id}.{webhook-timestamp}.{corpo}"` — exatamente os bytes do corpo recebido.
 
-**Chave:** o segredo tem o formato `whsec_<base64>`; a chave HMAC é o base64 decodificado.
+**Chave:** o `segredo` que a API devolve é um texto hexadecimal, e a chave HMAC são os bytes desse texto (não
+decodifique o hexadecimal). Biblioteca do padrão pede `whsec_<base64>`: informe `whsec_` seguido do base64 desses bytes.
 
 ```
 assinatura = base64( HMAC-SHA256( chave, f"{id}.{timestamp}.{corpo}" ) )
@@ -96,7 +97,7 @@ import base64, hashlib, hmac, time
 def confere(
     segredo: str, corpo: bytes, cabecalho: dict[str, str], agora: int | None = None
 ) -> bool:
-    chave = base64.b64decode(segredo.removeprefix("whsec_"))
+    chave = segredo.encode()
     momento = int(cabecalho["webhook-timestamp"])
     if abs((agora or int(time.time())) - momento) > 300:
         return False
