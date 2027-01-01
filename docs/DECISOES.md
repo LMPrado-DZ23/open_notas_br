@@ -5714,3 +5714,29 @@ Geral (`MOC7_Visao_Geral.pdf`, p. 127) repete a regra, e nenhuma nota técnica v
 - **Totais exatos.** W07-10 (564) e W16-10 (610) somam o `vProd` informado, sem tolerância.
 - **`/v1`.** A emissão calcula o `vProd`; não há valor informado para recusar.
 - O arredondamento dos tributos não mudou.
+
+## 2027-01-01 — Tributos da venda: o código é da loja, e o que falta é dito
+
+Rota `POST /v1/tributario/venda/calcular`. Código: `app/contrato_v2/tributos_venda.py` (contas e conferência), `tributos_venda_campos.py` (o que cada
+código pede), `tributos_venda_schemas.py`, `app/api/v1/tributario_venda.py`. Testes: `tests/test_tributos_venda.py` (contas) e
+`tests/test_tributos_venda_tabela.py` (cada código emitido no simulador e validado no XSD). Sem migration.
+
+- **O problema.** `regime/calcular` faz um item por vez e escolhe o CST. A loja tem a venda inteira e o código de cada produto, e dois projetos
+  refariam rateio, totais e grupos fora do motor.
+- **As contas não se repetem.** Tributos, memória e grupos saem de `app/tributario/regimes.py`; totais, de `app/nfe/totais.py`; regras, das mesmas funções
+  da `/v2`. O item só volta `calculado` se passou por elas.
+- **Código da loja.** Confere regime, modelo e data, e nunca troca. Não coube: `recusado`, com a regra.
+- **Nada inventado.** Alíquota de UF e de município, MVA, redução, FCP, crédito do Simples, DIFAL e cClassTrib são informados. Faltou: `pendente`, com o
+  campo e de onde ele vem. FCP 0 tem de ser dito.
+- **Simples a consumidor de outro Estado, sem DIFAL.** A NA01-20 (694), exceção 12, dispensa o grupo no CRT 1 e no 4, e não há norma versionada que
+  cobre o valor fora do DAS. Sai com aviso.
+- **Simples sem a opção, desde 01/03/2027, sem `gTribSN`.** A NT 2026.005 v1.01 prevê o grupo, o algoritmo por item não foi publicado e nenhuma regra
+  vigente recusa a nota sem ele. Sai com aviso.
+- **Simples com a opção.** A resposta traz `tpRegimeIBSCBS` 1 em `v2.emitente`: sem ele a tabela do item 2.3 da NT veda o `gIBSCBS`.
+- **PIS, COFINS e IPI no DAS.** CST 01 a 03 (e IPI 00 e 50) ficam pendentes: não há norma versionada que mande destacá-los no item. Os de "outras
+  operações" saem zerados.
+- **Rateio.** Frete e seguro entre mercadorias; outras despesas e desconto entre todos. O centavo que sobra vai à maior fração e, no empate, ao
+  primeiro item.
+- **Nota que não cobra.** O CFOP (indicadores de remessa e retorno da Tabela CFOP, e a lista `CFOP_SEM_COBRANCA`) leva a `tPag` 90 na NF-e. A loja pode
+  dizer o contrário. A NFC-e não aceita `tPag` 90 (899).
+- **Fora.** Diferimento e crédito presumido do IBS e da CBS, ST por pauta, importação e Imposto Seletivo.

@@ -16385,6 +16385,64 @@
         }
       }
     },
+    "/v1/tributario/venda/calcular": {
+      "post": {
+        "tags": [
+          "tributario"
+        ],
+        "summary": "Tributos da venda inteira, prontos para o pedido /v2 da NF-e e da NFC-e",
+        "description": "Síncrona de propósito: uma venda grande é só conta, e roda fora do laço de eventos.",
+        "operationId": "calcular_venda_v1_tributario_venda_calcular_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TributosDaVendaIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TributosDaVendaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "PEDIDO_INVALIDO: formato, desconto maior que a venda frete sem mercadoria, item sem valor ou total que não cabe no leiaute (com `motivo`)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
     "/v1/nfe/recibos/{recibo}": {
       "post": {
         "tags": [
@@ -37701,6 +37759,50 @@
         ],
         "title": "AcompanhamentoSimplesOut"
       },
+      "AcrescimosOut": {
+        "properties": {
+          "vST_cents": {
+            "type": "integer",
+            "title": "Vst Cents"
+          },
+          "vFCPST_cents": {
+            "type": "integer",
+            "title": "Vfcpst Cents"
+          },
+          "vICMSMonoReten_cents": {
+            "type": "integer",
+            "title": "Vicmsmonoreten Cents"
+          },
+          "vIPI_cents": {
+            "type": "integer",
+            "title": "Vipi Cents"
+          },
+          "vIBS_cents": {
+            "type": "integer",
+            "title": "Vibs Cents"
+          },
+          "vCBS_cents": {
+            "type": "integer",
+            "title": "Vcbs Cents"
+          },
+          "soma_cents": {
+            "type": "integer",
+            "title": "Soma Cents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vST_cents",
+          "vFCPST_cents",
+          "vICMSMonoReten_cents",
+          "vIPI_cents",
+          "vIBS_cents",
+          "vCBS_cents",
+          "soma_cents"
+        ],
+        "title": "AcrescimosOut",
+        "description": "O que os tributos cobrados por fora somam ao preço."
+      },
       "AdiIn": {
         "properties": {
           "nAdicao": {
@@ -40447,6 +40549,40 @@
         "type": "object",
         "title": "AutorizadoIn",
         "description": "Quem passa a poder baixar o XML: um CNPJ ou um CPF."
+      },
+      "AvisoDaVendaOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "mensagem": {
+            "type": "string",
+            "title": "Mensagem"
+          },
+          "fonte": {
+            "type": "string",
+            "title": "Fonte"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "mensagem",
+          "fonte"
+        ],
+        "title": "AvisoDaVendaOut"
       },
       "AvisoOut": {
         "properties": {
@@ -47060,6 +47196,37 @@
         "description": "Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo com dhEmi, emitente e documento nas tags do leiaute. Os dois formatos não se misturam no mesmo pedido",
         "deprecated": true
       },
+      "CalculoIn-Output": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "motor": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Motor"
+          },
+          "arredondamento": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Arredondamento"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "motor",
+          "arredondamento"
+        ],
+        "title": "CalculoIn",
+        "description": "Rastreio do cálculo feito pelo cliente (ONB-015): guardado e devolvido, nunca interpretado."
+      },
       "CalculoOut": {
         "properties": {
           "tributo": {
@@ -49578,6 +49745,62 @@
           "codigos"
         ],
         "title": "CodigosOut"
+      },
+      "CofinsDaVendaIn": {
+        "properties": {
+          "CST": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cst"
+          },
+          "qBCProd_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qbcprod Dec"
+          },
+          "vAliqProd_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valiqprod Dec"
+          },
+          "pCOFINS_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pcofins Ppm"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CofinsDaVendaIn"
       },
       "CofinsEfetNF3eIn": {
         "properties": {
@@ -59005,6 +59228,50 @@
           "pDifCBS_ppm"
         ],
         "title": "DifNfseIn"
+      },
+      "DifalDaVendaIn": {
+        "properties": {
+          "metodo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetodoDifal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pICMSUFDest_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picmsufdest Ppm"
+          },
+          "pFCPUFDest_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfcpufdest Ppm",
+            "description": "0 quando a UF não cobra"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DifalDaVendaIn"
       },
       "DifalIn": {
         "properties": {
@@ -73542,6 +73809,50 @@
         "title": "IbsCbsCteTag",
         "description": "`IBSCBS` (`TTribCTe`). `CST` e `cClassTrib` são do chamador, conferidos nas tabelas oficiais."
       },
+      "IbsCbsDaVendaIn": {
+        "properties": {
+          "CST": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cst"
+          },
+          "cClassTrib": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cclasstrib"
+          },
+          "gIBSCBSMono": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gibscbsmono",
+            "description": "pronto, no formato do pedido /v2; só no CST 620"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IbsCbsDaVendaIn"
+      },
       "IbsCbsDfeIn": {
         "properties": {
           "CST": {
@@ -76493,6 +76804,419 @@
         "type": "object",
         "title": "IcmsCteTag",
         "description": "`imp/ICMS` do CT-e (`TImp`): os grupos do CT-e OS e o `ICMS60`."
+      },
+      "IcmsDaVendaIn": {
+        "properties": {
+          "orig": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-8]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orig",
+            "description": "origem da mercadoria"
+          },
+          "CSOSN": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csosn",
+            "description": "Simples e MEI (CRT 1 e 4)"
+          },
+          "CST": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cst",
+            "description": "CRT 2 e 3; o monofásico (02, 15, 53 e 61), em qualquer regime"
+          },
+          "pICMS_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picms Ppm",
+            "description": "alíquota da operação própria; no CSOSN 201 a 203, a da dedução"
+          },
+          "pRedBC_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Predbc Ppm"
+          },
+          "pFCP_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfcp Ppm",
+            "description": "0 quando a UF não cobra"
+          },
+          "pFCPDif_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfcpdif Ppm",
+            "description": "parte do FCP diferida (CST 51)"
+          },
+          "pDif_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdif Ppm",
+            "description": "parte do ICMS diferida (CST 51 e 53)"
+          },
+          "pMVAST_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pmvast Ppm"
+          },
+          "pICMSST_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picmsst Ppm",
+            "description": "alíquota interna do destino"
+          },
+          "pRedBCST_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Predbcst Ppm"
+          },
+          "pFCPST_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfcpst Ppm",
+            "description": "0 quando a UF não cobra"
+          },
+          "pCredSN_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pcredsn Ppm",
+            "description": "crédito de ICMS do Simples (LC 123/2006, art. 23, §2º)"
+          },
+          "vICMSDeson_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsdeson Cents"
+          },
+          "motDesICMS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motdesicms"
+          },
+          "indDeduzDeson": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "0",
+                  "1"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inddeduzdeson"
+          },
+          "vBCSTRet_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbcstret Cents"
+          },
+          "pST_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pst Ppm"
+          },
+          "vICMSSubstituto_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmssubstituto Cents"
+          },
+          "vICMSSTRet_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsstret Cents"
+          },
+          "vBCFCPSTRet_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbcfcpstret Cents"
+          },
+          "pFCPSTRet_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfcpstret Ppm"
+          },
+          "vFCPSTRet_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfcpstret Cents"
+          },
+          "pRedBCEfet_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Predbcefet Ppm"
+          },
+          "pICMSEfet_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picmsefet Ppm"
+          },
+          "qBCMono_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qbcmono Dec"
+          },
+          "adRemICMS_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adremicms Dec",
+            "description": "sem ele, a alíquota da tabela nacional na data"
+          },
+          "qBCMonoReten_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qbcmonoreten Dec"
+          },
+          "adRemICMSReten_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adremicmsreten Dec"
+          },
+          "qBCMonoRet_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qbcmonoret Dec"
+          },
+          "adRemICMSRet_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adremicmsret Dec"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IcmsDaVendaIn"
       },
       "IcmsIn": {
         "properties": {
@@ -84522,6 +85246,64 @@
         ],
         "title": "InutilizacaoV2Out"
       },
+      "IpiDaVendaIn": {
+        "properties": {
+          "CST": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cst"
+          },
+          "cEnq": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenq"
+          },
+          "pIPI_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pipi Ppm"
+          },
+          "vBC_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbc Cents",
+            "description": "exigida quando há desconto"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IpiDaVendaIn"
+      },
       "IpiDevolIn": {
         "properties": {
           "vIPIDevol_cents": {
@@ -84930,6 +85712,92 @@
         "additionalProperties": false,
         "type": "object",
         "title": "IssRegimeIn"
+      },
+      "IssqnDaVendaIn": {
+        "properties": {
+          "vAliq_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "le": 50000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valiq Ppm",
+            "description": "até 5% (LC 116/2003, art. 8º, II)"
+          },
+          "cMunFG": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cmunfg"
+          },
+          "cListServ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2}\\.[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clistserv"
+          },
+          "indISS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-7]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indiss"
+          },
+          "indIncentivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indincentivo"
+          },
+          "vISSRet_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vissret Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IssqnDaVendaIn"
       },
       "IssqnIn": {
         "properties": {
@@ -85502,6 +86370,245 @@
           "redacao"
         ],
         "title": "ItemCfopOut"
+      },
+      "ItemDaVendaIn": {
+        "properties": {
+          "NCM": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$",
+            "title": "Ncm"
+          },
+          "CFOP": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "title": "Cfop"
+          },
+          "qCom_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$",
+            "title": "Qcom Dec"
+          },
+          "vUnCom_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vuncom Cents"
+          },
+          "vUnCom_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vuncom Dec"
+          },
+          "vProd_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vprod Cents",
+            "description": "o que o caixa cobrou ou a etiqueta da balança traz; até 1 centavo de quantidade x preço. Sem ele, o motor faz a conta. Os tributos saem deste valor"
+          },
+          "vFrete_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vfrete Cents",
+            "default": 0
+          },
+          "vSeg_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vseg Cents",
+            "default": 0
+          },
+          "vOutro_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Voutro Cents",
+            "default": 0
+          },
+          "vDesc_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vdesc Cents",
+            "default": 0
+          },
+          "cProdANP": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{9}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cprodanp",
+            "description": "só combustível"
+          },
+          "ICMS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IcmsDaVendaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ISSQN": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssqnDaVendaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "PIS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PisDaVendaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "COFINS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CofinsDaVendaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "IPI": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IpiDaVendaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ICMSUFDest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DifalDaVendaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "IBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IbsCbsDaVendaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "NCM",
+          "CFOP",
+          "qCom_dec"
+        ],
+        "title": "ItemDaVendaIn"
+      },
+      "ItemDaVendaOut": {
+        "properties": {
+          "item": {
+            "type": "integer",
+            "title": "Item",
+            "description": "posição no pedido, a partir de 1"
+          },
+          "situacao": {
+            "type": "string",
+            "enum": [
+              "calculado",
+              "pendente",
+              "recusado"
+            ],
+            "title": "Situacao"
+          },
+          "v2": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "V2",
+            "description": "campos do item para o pedido /v2"
+          },
+          "memoria": {
+            "items": {
+              "$ref": "#/components/schemas/MemoriaRegimeOut"
+            },
+            "type": "array",
+            "title": "Memoria"
+          },
+          "pendencias": {
+            "items": {
+              "$ref": "#/components/schemas/PendenciaDaVendaOut"
+            },
+            "type": "array",
+            "title": "Pendencias"
+          },
+          "recusas": {
+            "items": {
+              "$ref": "#/components/schemas/RecusaDaVendaOut"
+            },
+            "type": "array",
+            "title": "Recusas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item",
+          "situacao",
+          "v2",
+          "memoria",
+          "pendencias",
+          "recusas"
+        ],
+        "title": "ItemDaVendaOut"
       },
       "ItemDoLoteV2In": {
         "properties": {
@@ -98379,6 +99486,31 @@
         "title": "PendenciaApuracaoOut",
         "description": "Fatura cujo tributo não pôde ser apurado — o motivo de a apuração estar `pending`."
       },
+      "PendenciaDaVendaOut": {
+        "properties": {
+          "campo": {
+            "type": "string",
+            "title": "Campo",
+            "description": "o campo do pedido que falta; `itens[1]` é o primeiro item"
+          },
+          "motivo": {
+            "type": "string",
+            "title": "Motivo"
+          },
+          "detalhe": {
+            "type": "string",
+            "title": "Detalhe",
+            "description": "o que falta e quem costuma ter o dado, em português simples"
+          }
+        },
+        "type": "object",
+        "required": [
+          "campo",
+          "motivo",
+          "detalhe"
+        ],
+        "title": "PendenciaDaVendaOut"
+      },
       "PendenciaSimplesOut": {
         "properties": {
           "codigo": {
@@ -99025,6 +100157,62 @@
           "CST"
         ],
         "title": "PisCofinsNfseIn"
+      },
+      "PisDaVendaIn": {
+        "properties": {
+          "CST": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cst"
+          },
+          "qBCProd_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qbcprod Dec"
+          },
+          "vAliqProd_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valiqprod Dec"
+          },
+          "pPIS_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ppis Ppm"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PisDaVendaIn"
       },
       "PisEfetNF3eIn": {
         "properties": {
@@ -101209,6 +102397,42 @@
         ],
         "title": "ProgressoOut"
       },
+      "ProntoParaV2Out": {
+        "properties": {
+          "emitente": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Emitente",
+            "description": "para juntar ao emitente do pedido: crt e, no Simples com opção pelo regime regular do IBS e da CBS, tpRegimeIBSCBS"
+          },
+          "itens": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Itens"
+          },
+          "total": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Total"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/CalculoIn-Output"
+          }
+        },
+        "type": "object",
+        "required": [
+          "emitente",
+          "itens",
+          "total",
+          "calculo"
+        ],
+        "title": "ProntoParaV2Out"
+      },
       "PropTag": {
         "properties": {
           "CPF": {
@@ -103290,6 +104514,32 @@
         "type": "object",
         "title": "ReconciliarIn"
       },
+      "RecusaDaVendaOut": {
+        "properties": {
+          "campo": {
+            "type": "string",
+            "title": "Campo"
+          },
+          "regra": {
+            "type": "string",
+            "title": "Regra"
+          },
+          "esperado": {
+            "title": "Esperado"
+          },
+          "recebido": {
+            "title": "Recebido"
+          }
+        },
+        "type": "object",
+        "required": [
+          "campo",
+          "regra",
+          "esperado",
+          "recebido"
+        ],
+        "title": "RecusaDaVendaOut"
+      },
       "RedBcIn": {
         "properties": {
           "vRedBCIBS_cents": {
@@ -103693,6 +104943,17 @@
         ],
         "title": "RegimeAnterior",
         "description": "Um regime que o prestador já teve, com o primeiro e o último dia."
+      },
+      "RegimeDaVenda": {
+        "type": "string",
+        "enum": [
+          "simples_nacional",
+          "simples_excesso_sublimite",
+          "lucro_presumido",
+          "lucro_real",
+          "mei"
+        ],
+        "title": "RegimeDaVenda"
       },
       "RegimeReceita": {
         "type": "string",
@@ -112301,6 +113562,346 @@
           "IS"
         ],
         "title": "TributoRegime"
+      },
+      "TributosDaVendaIn": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "55",
+              "65"
+            ],
+            "title": "Modelo"
+          },
+          "regime": {
+            "$ref": "#/components/schemas/RegimeDaVenda"
+          },
+          "data_emissao": {
+            "type": "string",
+            "format": "date",
+            "title": "Data Emissao",
+            "description": "dia do `dhEmi` em Brasília; na contingência off-line, o da emissão off-line"
+          },
+          "uf_emitente": {
+            "type": "string",
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO"
+            ],
+            "title": "Uf Emitente"
+          },
+          "uf_destino": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AC",
+                  "AL",
+                  "AM",
+                  "AP",
+                  "BA",
+                  "CE",
+                  "DF",
+                  "ES",
+                  "GO",
+                  "MA",
+                  "MG",
+                  "MS",
+                  "MT",
+                  "PA",
+                  "PB",
+                  "PE",
+                  "PI",
+                  "PR",
+                  "RJ",
+                  "RN",
+                  "RO",
+                  "RR",
+                  "RS",
+                  "SC",
+                  "SE",
+                  "SP",
+                  "TO"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uf Destino",
+            "description": "NF-e"
+          },
+          "indFinal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "0",
+                  "1"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indfinal",
+            "description": "NF-e"
+          },
+          "indIEDest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "9"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indiedest",
+            "description": "NF-e"
+          },
+          "sem_pagamento": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sem Pagamento",
+            "description": "nota sem cobrança (`tPag` 90); sem o campo, vale o CFOP: remessa, retorno, transferência, baixa de estoque e a entrega de venda já faturada"
+          },
+          "vFrete_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vfrete Cents",
+            "default": 0
+          },
+          "vSeg_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vseg Cents",
+            "default": 0
+          },
+          "vOutro_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Voutro Cents",
+            "default": 0
+          },
+          "vDesc_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vdesc Cents",
+            "default": 0
+          },
+          "simples_regime_regular": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simples Regime Regular",
+            "description": "opção do art. 41, §3º, da LC 214/2025; pedida desde 2027"
+          },
+          "excluir_icms_pis_cofins": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluir Icms Pis Cofins",
+            "description": "Lucro Presumido"
+          },
+          "aliquota_cbs_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Cbs Ppm",
+            "description": "CBS de 2028, já reduzida"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemDaVendaIn"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Itens"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "modelo",
+          "regime",
+          "data_emissao",
+          "uf_emitente",
+          "itens"
+        ],
+        "title": "TributosDaVendaIn"
+      },
+      "TributosDaVendaOut": {
+        "properties": {
+          "situacao": {
+            "type": "string",
+            "enum": [
+              "calculado",
+              "pendente",
+              "recusado"
+            ],
+            "title": "Situacao"
+          },
+          "crt": {
+            "type": "string",
+            "title": "Crt"
+          },
+          "v2": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProntoParaV2Out"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`emitente` (para juntar ao da loja), `itens`, `total` e `calculo` do pedido /v2; null enquanto houver pendência ou recusa"
+          },
+          "valor_das_mercadorias_cents": {
+            "type": "integer",
+            "title": "Valor Das Mercadorias Cents",
+            "description": "soma de quantidade x preço, serviços incluídos, antes de desconto, frete e tributo"
+          },
+          "acrescimos": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AcrescimosOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valor_da_nota_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Da Nota Cents"
+          },
+          "total_a_pagar_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total A Pagar Cents",
+            "description": "o que `pag.detPag` tem de fechar; 0 quando a nota não cobra nada, com a razão ao lado"
+          },
+          "razao_do_total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Razao Do Total",
+            "description": "por que o total a pagar é 0"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemDaVendaOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          },
+          "pendencias": {
+            "items": {
+              "$ref": "#/components/schemas/PendenciaDaVendaOut"
+            },
+            "type": "array",
+            "title": "Pendencias",
+            "description": "o que falta no cabeçalho"
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoDaVendaOut"
+            },
+            "type": "array",
+            "title": "Avisos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "situacao",
+          "crt",
+          "v2",
+          "valor_das_mercadorias_cents",
+          "acrescimos",
+          "valor_da_nota_cents",
+          "total_a_pagar_cents",
+          "razao_do_total",
+          "itens",
+          "pendencias",
+          "avisos"
+        ],
+        "title": "TributosDaVendaOut"
       },
       "TributosFederaisIn": {
         "properties": {
