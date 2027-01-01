@@ -1,0 +1,2666 @@
+{
+ "antigo_autorizado_que_pedia_producao": {
+  "ambiente_invalido": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "ambiente_producao": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "autorizador_em_circuito_aberto": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "banco_fora_depois_de_ler_a_fatura": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "cadastro": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "campo_reservado": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "certificado_ambiguo": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "certificado_vencido": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "cofre": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "credencial_ilegivel": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "documento_numerico": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "erro_interno": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "mesmo_conteudo": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "municipio_sem_registro": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "outra_descricao": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "outro_valor": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "recusa_local": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "sem_certificado": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "valor_true": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "valor_zero": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 409
+  }
+ },
+ "antigo_recusado_que_pedia_producao": {
+  "ambiente_invalido": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  },
+  "ambiente_producao": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": false,
+   "status": 201
+  },
+  "autorizador_em_circuito_aberto": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 503
+  },
+  "banco_fora_depois_de_ler_a_fatura": {
+   "status": 500
+  },
+  "cadastro": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "mensagem",
+    "motivo",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "tenant_sem_pre_requisito",
+   "status": 422
+  },
+  "campo_reservado": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  },
+  "certificado_ambiguo": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "mensagem",
+    "motivo",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "certificado_invalido",
+   "status": 422
+  },
+  "certificado_vencido": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "CERTIFICADO_VENCIDO",
+   "status": 422
+  },
+  "cofre": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "mensagem",
+    "motivo",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "certificado_invalido",
+   "status": 422
+  },
+  "credencial_ilegivel": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  },
+  "documento_numerico": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "erro_interno": {
+   "status": 500
+  },
+  "mesmo_conteudo": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": false,
+   "status": 201
+  },
+  "municipio_sem_registro": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "pendencia",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "NFSE_MUNICIPIO_SEM_REGISTRO",
+   "status": 422
+  },
+  "outra_descricao": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "outro_valor": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "recusa_local": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "mensagem",
+    "motivo",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "pedido_recusado",
+   "status": 422
+  },
+  "sem_certificado": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "CERTIFICADO_AUSENTE",
+   "status": 422
+  },
+  "valor_true": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  },
+  "valor_zero": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  }
+ },
+ "autorizada": {
+  "ambiente_invalido": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "ambiente_producao": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "autorizador_em_circuito_aberto": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "banco_fora_depois_de_ler_a_fatura": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "cadastro": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "campo_reservado": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "certificado_ambiguo": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "certificado_vencido": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "cofre": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "credencial_ilegivel": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "documento_numerico": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "erro_interno": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "mesmo_conteudo": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "municipio_sem_registro": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "outra_descricao": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "outro_valor": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "recusa_local": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "sem_certificado": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "valor_true": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "valor_zero": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 409
+  }
+ },
+ "cancelada": {
+  "ambiente_invalido": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "ambiente_producao": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "autorizador_em_circuito_aberto": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "banco_fora_depois_de_ler_a_fatura": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "cadastro": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "campo_reservado": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "certificado_ambiguo": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "certificado_vencido": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "cofre": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "credencial_ilegivel": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "documento_numerico": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "erro_interno": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "mesmo_conteudo": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "municipio_sem_registro": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "outra_descricao": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "outro_valor": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "recusa_local": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "sem_certificado": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "valor_true": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "valor_zero": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 409
+  }
+ },
+ "em_duvida_com_a_reserva_vencida": {
+  "ambiente_invalido": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "ambiente_producao": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "autorizador_em_circuito_aberto": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 503
+  },
+  "banco_fora_depois_de_ler_a_fatura": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "cadastro": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "mensagem",
+    "motivo",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "tenant_sem_pre_requisito",
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "campo_reservado": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "certificado_ambiguo": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "mensagem",
+    "motivo",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "certificado_invalido",
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "certificado_vencido": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "CERTIFICADO_VENCIDO",
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "cofre": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "mensagem",
+    "motivo",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "certificado_invalido",
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "credencial_ilegivel": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "documento_numerico": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "erro_interno": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "mesmo_conteudo": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "municipio_sem_registro": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pendencia",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "NFSE_MUNICIPIO_SEM_REGISTRO",
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "outra_descricao": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "outro_valor": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "recusa_local": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "mensagem",
+    "motivo",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "pedido_recusado",
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "sem_certificado": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "valor_true": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "valor_zero": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 504
+  }
+ },
+ "em_duvida_na_reserva_e_o_autorizador_nao_tem": {
+  "ambiente_invalido": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "ambiente_producao": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "autorizador_em_circuito_aberto": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_EM_ANDAMENTO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "banco_fora_depois_de_ler_a_fatura": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_EM_ANDAMENTO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "cadastro": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_EM_ANDAMENTO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "campo_reservado": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "certificado_ambiguo": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_EM_ANDAMENTO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "certificado_vencido": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_EM_ANDAMENTO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "cofre": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_EM_ANDAMENTO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "credencial_ilegivel": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_EM_ANDAMENTO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "documento_numerico": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "erro_interno": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_EM_ANDAMENTO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "mesmo_conteudo": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "mensagem",
+    "motivo",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "AUTORIZADOR_TIMEOUT",
+   "motivo": "ambiguo",
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "municipio_sem_registro": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_EM_ANDAMENTO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "outra_descricao": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "outro_valor": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "recusa_local": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_EM_ANDAMENTO",
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "sem_certificado": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "invoice_id",
+    "mensagem",
+    "motivo",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "AUTORIZADOR_TIMEOUT",
+   "motivo": "ambiguo",
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "valor_true": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 504
+  },
+  "valor_zero": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 504
+  }
+ },
+ "em_duvida_na_reserva_e_o_autorizador_tem_a_nota": {
+  "ambiente_invalido": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "ambiente_producao": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "autorizador_em_circuito_aberto": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "banco_fora_depois_de_ler_a_fatura": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "cadastro": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "campo_reservado": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "certificado_ambiguo": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "certificado_vencido": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "cofre": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "credencial_ilegivel": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "documento_numerico": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "erro_interno": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "mesmo_conteudo": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "municipio_sem_registro": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "outra_descricao": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "outro_valor": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "recusa_local": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "sem_certificado": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": true,
+   "status": 200
+  },
+  "valor_true": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 409
+  },
+  "valor_zero": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "origem",
+    "pode_ter_sido_processada",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "pode_ter_sido_processada": true,
+   "status": 409
+  }
+ },
+ "novo": {
+  "ambiente_invalido": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  },
+  "ambiente_producao": {
+   "campos": [
+    "detail",
+    "mensagem",
+    "motivo",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "tenant_sem_pre_requisito",
+   "status": 422
+  },
+  "autorizador_em_circuito_aberto": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 503
+  },
+  "banco_fora_depois_de_ler_a_fatura": {
+   "status": 500
+  },
+  "cadastro": {
+   "campos": [
+    "detail",
+    "mensagem",
+    "motivo",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "tenant_sem_pre_requisito",
+   "status": 422
+  },
+  "campo_reservado": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  },
+  "certificado_ambiguo": {
+   "campos": [
+    "detail",
+    "mensagem",
+    "motivo",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "certificado_invalido",
+   "status": 422
+  },
+  "certificado_vencido": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "CERTIFICADO_VENCIDO",
+   "status": 422
+  },
+  "cofre": {
+   "campos": [
+    "detail",
+    "mensagem",
+    "motivo",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "certificado_invalido",
+   "status": 422
+  },
+  "credencial_ilegivel": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  },
+  "documento_numerico": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  },
+  "erro_interno": {
+   "status": 500
+  },
+  "evento_id_longo": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  },
+  "mesmo_conteudo": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": false,
+   "status": 201
+  },
+  "municipio_sem_registro": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "pendencia",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "NFSE_MUNICIPIO_SEM_REGISTRO",
+   "status": 422
+  },
+  "outra_descricao": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": false,
+   "status": 201
+  },
+  "outro_valor": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": false,
+   "status": 201
+  },
+  "recusa_local": {
+   "campos": [
+    "detail",
+    "mensagem",
+    "motivo",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "pedido_recusado",
+   "status": 422
+  },
+  "sem_certificado": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "CERTIFICADO_AUSENTE",
+   "status": 422
+  },
+  "valor_true": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  },
+  "valor_zero": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  }
+ },
+ "recusada": {
+  "ambiente_invalido": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  },
+  "ambiente_producao": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "autorizador_em_circuito_aberto": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 503
+  },
+  "banco_fora_depois_de_ler_a_fatura": {
+   "status": 500
+  },
+  "cadastro": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "mensagem",
+    "motivo",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "tenant_sem_pre_requisito",
+   "status": 422
+  },
+  "campo_reservado": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  },
+  "certificado_ambiguo": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "mensagem",
+    "motivo",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "certificado_invalido",
+   "status": 422
+  },
+  "certificado_vencido": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "CERTIFICADO_VENCIDO",
+   "status": 422
+  },
+  "cofre": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "mensagem",
+    "motivo",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "certificado_invalido",
+   "status": 422
+  },
+  "credencial_ilegivel": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  },
+  "documento_numerico": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "erro_interno": {
+   "status": 500
+  },
+  "mesmo_conteudo": {
+   "ambiente": "homologacao",
+   "campos": [
+    "ambiente",
+    "chave",
+    "evento_id",
+    "idempotency_key",
+    "invoice_id",
+    "ja_existia",
+    "parceiro",
+    "status"
+   ],
+   "ja_existia": false,
+   "status": 201
+  },
+  "municipio_sem_registro": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "pendencia",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "NFSE_MUNICIPIO_SEM_REGISTRO",
+   "status": 422
+  },
+  "outra_descricao": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "outro_valor": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "IDEMPOTENCIA_CONFLITO",
+   "status": 409
+  },
+  "recusa_local": {
+   "campos": [
+    "detail",
+    "invoice_id",
+    "mensagem",
+    "motivo",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "motivo": "pedido_recusado",
+   "status": 422
+  },
+  "sem_certificado": {
+   "campos": [
+    "codigo",
+    "detail",
+    "instance",
+    "origem",
+    "proxima_acao",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "codigo": "CERTIFICADO_AUSENTE",
+   "status": 422
+  },
+  "valor_true": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  },
+  "valor_zero": {
+   "campos": [
+    "detail",
+    "origem",
+    "retryable",
+    "status",
+    "title",
+    "type"
+   ],
+   "status": 422
+  }
+ }
+}
