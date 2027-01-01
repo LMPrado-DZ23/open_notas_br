@@ -27,6 +27,7 @@ from app.nfse import factory
 from pypdf import PdfReader
 from sqlalchemy import text, update
 
+from notasbr.cadastros import CnpjAlfanumericoNaoAceito
 from notasbr.chave import ChaveAcesso
 from tests import contrato_v2_comum, contrato_v2_nfse_comum, contrato_v2_transportes_comum
 from tests.impressos_comum import ler_paginas, marcas
@@ -667,3 +668,17 @@ async def test_transporte_com_cnpj_alfanumerico(cliente, chave_api) -> None:
     assert resposta.status_code in (200, 422), resposta.text
     if resposta.status_code == 422:
         assert resposta.json()["codigo"] in ("REGRA_LEIAUTE", "PEDIDO_INVALIDO")
+
+
+async def test_assinador_que_nao_aceita_cnpj_com_letra(cliente, chave_api, monkeypatch) -> None:
+    from app.api.v1 import transportes_transmissao
+
+    def _recusa(*_a, **_k):
+        raise CnpjAlfanumericoNaoAceito("este leiaute não aceita CNPJ com letra")
+
+    monkeypatch.setattr(transportes_transmissao, "gerar_cte", _recusa)
+    resposta = await cliente.post(
+        "/v2/cte/previa", json=contrato_v2_transportes_comum.pedido("cte"), headers=chave_api
+    )
+    assert resposta.status_code == 422, resposta.text
+    assert "não aceita CNPJ com letra" in resposta.json()["detail"]
