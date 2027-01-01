@@ -12,7 +12,6 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
-from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +20,7 @@ from app.api.v1.emissoes import (
     _buscar_por_idempotencia,
     _documento_da_fatura,
     _emissao_out,
+    _ja_existente,
     conferir_chave_do_cliente,
     obter_transporte_municipal,
 )
@@ -120,10 +120,8 @@ async def substituir_nfse(
                     "corpo). Reenvio idêntico devolve a original; para um pedido novo, use outra chave."
                 ),
             )
-        corpo = _emissao_out(existente, await _documento_da_fatura(db, existente), ja_existia=True)
-        return JSONResponse(  # type: ignore[return-value]
-            status_code=200, content=corpo.model_dump(mode="json")
-        )
+        documento = await _documento_da_fatura(db, existente)
+        return await _ja_existente(db, existente, documento)  # type: ignore[return-value]
 
     # Trava a substituída antes de olhar o estado: duas substituições simultâneas da mesma NFS-e passam por aqui em
     # fila, e a segunda vê a substituta da primeira (gravada antes da rede) em vez de mandar uma segunda DPS.

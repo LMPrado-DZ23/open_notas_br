@@ -1,7 +1,8 @@
 """O mês da contagem é o da emissão, mesmo quando a autorização chega meses depois, por consulta, varredor ou lote.
 
 Cada caminho deixa a nota em dúvida pela rota de verdade; o pedido é então datado de novembro de 2025, e a autorização
-acontece hoje. Em todos a nota conta em novembro.
+acontece hoje. Em todos a nota conta em novembro. Já a recusada em novembro e **enviada de novo** é outra emissão, e
+conta no mês do envio novo.
 """
 
 from __future__ import annotations
@@ -9,9 +10,11 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
+import pytest
 from app.core.config import get_settings
+from app.core.fiscal import FUSO_BRASILIA
 from app.db.models.enums import StatusFatura
-from app.db.models.invoice import FiscalDocument, Invoice
+from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.nfe import reconciliacao
 from app.nfse import servico as emissao_service
 from app.nfse.abrasf204.driver import ErroTransporteAbrasf
@@ -192,3 +195,39 @@ async def test_post_repetido_da_recusada_traz_a_data(
     assert (repetida.status_code, repetida.json()["status"]) == (200, "rejected"), repetida.text
     uma = await cliente.get(f"/v1/emissoes/{repetida.json()['invoice_id']}", headers=chave)
     assert repetida.json()["recusada_em"] == uma.json()["recusada_em"] is not None
+
+
+@pytest.mark.parametrize(("aceita", "estado"), [(True, "autorizada"), (False, "rejeitada")])
+async def test_recusada_enviada_de_novo_conta_no_mes_do_envio_novo(
+    cliente, app_teste, sessao_db, monkeypatch, aceita, estado
+) -> None:
+    tenant = await _preparar(cliente, app_teste)
+    tenant_id = uuid.UUID(tenant["id"])
+    chave = {"X-API-Key": tenant["api_key"]}
+    venda = {"evento_id": "venda-recusada-1", "valor": 10, "descricao": "Servico"}
+
+    def recusar(self, dps_assinada):
+        raise ErroSefin(TipoErroFiscal.REJEICAO, "a SEFIN recusou", [MensagemSefin("E1", "x")])
+
+    with monkeypatch.context() as recusa:
+        recusa.setattr(SefinMockAdapter, "emitir", recusar)
+        primeira = await cliente.post("/v1/integracoes/dz23/vendas", json=venda, headers=chave)
+    assert primeira.status_code == 422, primeira.text
+    # A primeira tentativa inteira passa a ser de novembro.
+    await _datar_de_novembro(sessao_db, tenant_id)
+    await sessao_db.execute(
+        update(InvoiceEvent).where(InvoiceEvent.tenant_id == tenant_id).values(created_at=NOVEMBRO)
+    )
+    await sessao_db.commit()
+    assert await _contagem(sessao_db, tenant_id) == _em_novembro("nfse", "rejeitada")
+
+    if not aceita:
+        monkeypatch.setattr(SefinMockAdapter, "emitir", recusar)
+    antes = f"{datetime.now(FUSO_BRASILIA):%Y-%m}"
+    segunda = await cliente.post("/v1/integracoes/dz23/vendas", json=venda, headers=chave)
+    depois = f"{datetime.now(FUSO_BRASILIA):%Y-%m}"
+    assert segunda.status_code == (201 if aceita else 422), segunda.text
+    sessao_db.expire_all()
+    [(mes, modelo, situacao, total)] = await _contagem(sessao_db, tenant_id)
+    assert mes in (antes, depois)
+    assert (modelo, situacao, total) == ("nfse", estado, 1)

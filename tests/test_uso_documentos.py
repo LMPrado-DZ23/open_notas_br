@@ -8,7 +8,7 @@ from __future__ import annotations
 import base64
 import itertools
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -632,4 +632,47 @@ async def test_data_da_recusa_na_listagem_e_na_consulta(cliente, sessao_db, empr
     assert await _contar(cliente, empresa, "2026-03", "2026-04") == {
         ("2026-03", "nfse", "emitida", "producao", "em_duvida"): 1,
         ("2026-03", "nfse", "emitida", "producao", "rejeitada"): 2,
+    }
+
+
+@pytest.mark.parametrize("autorizada", [False, True])
+async def test_reenvio_depois_de_falha_conta_no_envio_da_ultima_emissao(
+    cliente, sessao_db, empresa, autorizada
+) -> None:
+    """Pedido em janeiro, recusado; reenviado em março, com erro; reenviado em maio, e retomado em junho. A retomada
+    não conta (é a mesma DPS): vale maio, tenha ou não autorizado."""
+    janeiro, marco, maio, junho = (datetime(2026, mes, 15, 12, tzinfo=UTC) for mes in (1, 3, 5, 6))
+    estado = StatusFatura.AUTORIZADA if autorizada else StatusFatura.PROCESSANDO
+    fatura = _fatura(empresa, estado, created_at=janeiro)
+    eventos = [
+        InvoiceEvent(
+            tenant_id=fatura.tenant_id,
+            invoice_id=fatura.id,
+            tipo=tipo,
+            created_at=quando + timedelta(minutes=minuto),
+        )
+        for tipo, quando, minuto in (
+            ("envio_iniciado", janeiro, 0),
+            ("rejeitada", janeiro, 1),
+            ("envio_iniciado", marco, 0),
+            ("erro_sefin", marco, 1),
+            ("envio_iniciado", maio, 0),
+            ("timeout_ambiguo", maio, 1),
+            ("envio_iniciado", junho, 0),
+        )
+    ]
+    nota = [
+        _documento(
+            empresa,
+            tipo_documento=TipoDocumento.NFSE,
+            invoice_id=fatura.id,
+            emitido_em=maio,
+            created_at=junho,
+        )
+    ]
+    await _gravar(sessao_db, fatura, *eventos, *(nota if autorizada else []))
+
+    esperado = ("2026-05", "nfse", "emitida", "producao")
+    assert await _contar(cliente, empresa, "2026-01", "2026-06") == {
+        (*esperado, "autorizada" if autorizada else "em_duvida"): 1
     }

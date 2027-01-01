@@ -1,8 +1,10 @@
 """Contagem mensal de documentos por empresa, modelo, direção, ambiente e estado, somada no banco.
 
 **O mês é sempre o da emissão**, nunca o da autorização: a autorização atrasada (consulta, varredor, lote) entra no mês
-antigo. No documento gravado é a menor entre `emitido_em`, a criação do registro e, na NFS-e, a criação da fatura (a
-NFS-e só ganha documento na autorização, e o envio síncrono de NF-e regrava `emitido_em` com a hora dela).
+antigo. No documento gravado é a menor entre `emitido_em`, a criação do registro e, na NFS-e, a data do pedido (a
+NFS-e só ganha documento na autorização, e o envio síncrono de NF-e regrava `emitido_em` com a hora dela). O pedido de
+NFS-e é a criação da fatura; a recusada ou com erro que é **enviada de novo** sai com outra DPS ou outro RPS, e o pedido
+passa a ser o primeiro envio dessa nova emissão (`_reenvios`).
 
 Três fontes, e nenhuma nota entra duas vezes:
 
@@ -38,16 +40,20 @@ from sqlalchemy import (
     select,
     union_all,
 )
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.contrato_v2.prova import CSTAT_DENEGADA, CSTAT_INCERTA, CSTAT_PROCESSANDO
+from app.core.ambiente import tp_amb
 from app.core.fiscal import FUSO_BRASILIA
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
-from app.db.models.invoice import FiscalDocument, Invoice
+from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.nfe.reconciliacao import CSTAT_ENCERRADO, TIPOS_TRANSPORTE
 from app.nfe.veredito import CSTAT_SEM_PROVA
+from app.nfse.tentativa import ENVIO_INICIADO
 
 #: Códigos que não são veredito: a autoridade pode ter o documento (ou ainda o processa).
 _EM_DUVIDA = sorted(
@@ -58,6 +64,8 @@ _NAO_CONSTA = ("NAO_CONSTA", "217")
 _CANCELADA = ["CANCELADA", *sorted(CSTAT_ENCERRADO - {"102"})]
 _MODELOS_COM_DENEGACAO = (TipoDocumento.NFE, TipoDocumento.NFCE)
 _MODELOS_NFSE_DO_V2 = ("nfse-nacional", "nfse-municipal")
+#: Os eventos que encerram uma emissão de NFS-e sem nota: o envio seguinte é outra DPS ou outro RPS.
+_FALHAS_DA_NFSE = ("rejeitada", "erro_sefin", "erro_local")
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,9 +133,50 @@ def _estado_do_documento() -> ColumnElement[str]:
     )
 
 
-def _data_de_emissao() -> ColumnElement[datetime]:
-    """Pede o `outerjoin` de `_fatura_da_nfse`. O `LEAST` do PostgreSQL ignora os nulos."""
-    return func.least(Invoice.created_at, FiscalDocument.emitido_em, FiscalDocument.created_at)
+def _reenvios(tenants: Collection[uuid.UUID]) -> CTE:
+    """As faturas enviadas de novo depois de uma falha, com o primeiro envio que veio depois da última delas.
+
+    A retomada de um envio sem desfecho não conta: não há falha antes dela, e a DPS é a mesma.
+    """
+    envio, falha = aliased(InvoiceEvent), aliased(InvoiceEvent)
+    pares = (
+        select(
+            envio.invoice_id,
+            envio.created_at.label("enviada"),
+            func.max(falha.created_at).label("falhou"),
+        )
+        .join(
+            falha,
+            and_(
+                falha.tenant_id == envio.tenant_id,
+                falha.invoice_id == envio.invoice_id,
+                falha.tipo.in_(_FALHAS_DA_NFSE),
+                falha.created_at < envio.created_at,
+            ),
+        )
+        .where(envio.tenant_id.in_(tenants), envio.tipo == ENVIO_INICIADO)
+        .group_by(envio.id)
+        .subquery("envios_apos_falha")
+    )
+    return (
+        select(pares.c.invoice_id, func.min(pares.c.enviada).label("pedida"))
+        .group_by(pares.c.invoice_id, pares.c.falhou)
+        .order_by(pares.c.invoice_id, pares.c.falhou.desc())
+        .ext(distinct_on(pares.c.invoice_id))
+        .cte("reenvios")
+    )
+
+
+def _data_do_pedido(reenvios: CTE) -> ColumnElement[datetime]:
+    """Pede o `outerjoin` de `reenvios` com a fatura."""
+    return func.coalesce(reenvios.c.pedida, Invoice.created_at)
+
+
+def _data_de_emissao(reenvios: CTE) -> ColumnElement[datetime]:
+    """Pede o `outerjoin` de `_fatura_da_nfse` e de `reenvios`. O `LEAST` do PostgreSQL ignora os nulos."""
+    return func.least(
+        _data_do_pedido(reenvios), FiscalDocument.emitido_em, FiscalDocument.created_at
+    )
 
 
 def _fatura_da_nfse() -> ColumnElement[bool]:
@@ -160,9 +209,14 @@ def _simulacoes(tenants: Collection[uuid.UUID]) -> tuple[CTE, CTE]:
 
 
 def _emitidos(
-    tenants: Collection[uuid.UUID], de: datetime, antes_de: datetime, simulados: CTE, faturas: CTE
+    tenants: Collection[uuid.UUID],
+    de: datetime,
+    antes_de: datetime,
+    simulados: CTE,
+    faturas: CTE,
+    reenvios: CTE,
 ) -> Select:
-    data = _data_de_emissao()
+    data = _data_de_emissao(reenvios)
     de_simulacao = or_(simulados.c.fiscal_document_id.is_not(None), faturas.c.chave.is_not(None))
     return (
         select(
@@ -183,6 +237,7 @@ def _emitidos(
             ),
         )
         .outerjoin(Invoice, _fatura_da_nfse())
+        .outerjoin(reenvios, reenvios.c.invoice_id == Invoice.id)
         .outerjoin(
             faturas,
             and_(
@@ -200,8 +255,9 @@ def _emitidos(
 
 
 def _nfse_sem_documento(
-    tenants: Collection[uuid.UUID], de: datetime, antes_de: datetime, faturas: CTE
+    tenants: Collection[uuid.UUID], de: datetime, antes_de: datetime, faturas: CTE, reenvios: CTE
 ) -> Select:
+    data = _data_do_pedido(reenvios)
     estado = case(
         (Invoice.status == StatusFatura.REJEITADA, "rejeitada"),
         (Invoice.status == StatusFatura.CANCELADA, "cancelada"),
@@ -220,7 +276,7 @@ def _nfse_sem_documento(
     return (
         select(
             Invoice.tenant_id.label("tenant_id"),
-            _mes_em_brasilia(Invoice.created_at).label("mes"),
+            _mes_em_brasilia(data).label("mes"),
             cast(Invoice.tipo_documento, String).label("modelo"),
             literal("emitida").label("direcao"),
             case(
@@ -228,6 +284,7 @@ def _nfse_sem_documento(
             ).label("ambiente"),
             estado.label("estado"),
         )
+        .outerjoin(reenvios, reenvios.c.invoice_id == Invoice.id)
         .outerjoin(
             faturas,
             and_(
@@ -239,7 +296,7 @@ def _nfse_sem_documento(
             Invoice.tenant_id.in_(tenants),
             Invoice.tipo_documento == TipoDocumento.NFSE,
             ~com_documento,
-            _no_periodo(Invoice.created_at, de, antes_de),
+            _no_periodo(data, de, antes_de),
         )
     )
 
@@ -284,7 +341,13 @@ def _recebidos(tenants: Collection[uuid.UUID], de: datetime, antes_de: datetime)
         _mes_em_brasilia(por_chave.c.data).label("mes"),
         cast(por_chave.c.modelo, String).label("modelo"),
         literal("recebida").label("direcao"),
-        case((por_chave.c.ambiente == "1", "producao"), else_="homologacao").label("ambiente"),
+        case(
+            (
+                por_chave.c.ambiente == tp_amb(AmbienteFiscal.PRODUCAO),
+                AmbienteFiscal.PRODUCAO.value,
+            ),
+            else_=AmbienteFiscal.HOMOLOGACAO.value,
+        ).label("ambiente"),
         case(
             (por_chave.c.peso == 3, "cancelada"),
             (por_chave.c.peso == 2, "denegada"),
@@ -304,9 +367,10 @@ async def contar(
         return []
     inicio, fim = inicio_do_mes(de), inicio_do_mes(mes_seguinte(ate))
     simulados, faturas = _simulacoes(tenants)
+    reenvios = _reenvios(tenants)
     documentos = union_all(
-        _emitidos(tenants, inicio, fim, simulados, faturas),
-        _nfse_sem_documento(tenants, inicio, fim, faturas),
+        _emitidos(tenants, inicio, fim, simulados, faturas, reenvios),
+        _nfse_sem_documento(tenants, inicio, fim, faturas, reenvios),
         _recebidos(tenants, inicio, fim),
     ).subquery("documentos")
     grupos = (
@@ -329,9 +393,11 @@ async def ultimas_emissoes(
     """
     if not tenants:
         return {}
+    reenvios = _reenvios(tenants)
     linhas = await sessao.execute(
-        select(FiscalDocument.tenant_id, func.max(_data_de_emissao()))
+        select(FiscalDocument.tenant_id, func.max(_data_de_emissao(reenvios)))
         .outerjoin(Invoice, _fatura_da_nfse())
+        .outerjoin(reenvios, reenvios.c.invoice_id == Invoice.id)
         .where(
             FiscalDocument.tenant_id.in_(tenants),
             FiscalDocument.ambiente == AmbienteFiscal.PRODUCAO,
