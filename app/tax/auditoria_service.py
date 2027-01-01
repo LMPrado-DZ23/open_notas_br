@@ -91,20 +91,6 @@ async def por_id(
     return (await sessao.execute(consulta)).scalar_one_or_none()
 
 
-async def do_documento(
-    sessao: AsyncSession, *, tenant_id: uuid.UUID, invoice_id: uuid.UUID
-) -> Sequence[CalculoAudit]:
-    consulta = (
-        select(CalculoAudit)
-        .where(
-            CalculoAudit.tenant_id == tenant_id,
-            CalculoAudit.invoice_id == invoice_id,
-        )
-        .order_by(CalculoAudit.created_at)
-    )
-    return (await sessao.execute(consulta)).scalars().all()
-
-
 async def verificar_integridade(registro: CalculoAudit) -> bool:
     """Recalcula os hashes a partir do que está gravado.
 

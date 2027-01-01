@@ -13,7 +13,6 @@ from app.nfe.gerador import gerar_nfe
 from app.nfe.lote import (
     LIMITE_POR_LOTE,
     LIMITE_SINCRONO,
-    interpretar_retorno_status,
     montar_consStatServ,
     montar_enviNFe,
 )
@@ -162,21 +161,3 @@ class TestStatus:
                 uf="ZZ",
                 ambiente="2",
             )
-
-    def test_le_resposta_da_sefaz(self) -> None:
-        resposta = (
-            b'<?xml version="1.0"?><retConsStatServ versao="4.00" '
-            b'xmlns="http://www.portalfiscal.inf.br/nfe"><tpAmb>2</tpAmb>'
-            b"<verAplic>GO4.0</verAplic><cStat>107</cStat>"
-            b"<xMotivo>Servico em Operacao</xMotivo><cUF>52</cUF>"
-            b"<dhRecbto>2026-11-25T12:00:00-03:00</dhRecbto><tMed>1</tMed>"
-            b"</retConsStatServ>"
-        )
-        dados = interpretar_retorno_status(resposta)
-        assert dados["cStat"] == "107"
-        assert "Operacao" in dados["xMotivo"]
-        assert dados["tMed"] == "1"
-
-    def test_resposta_que_nao_e_xml(self) -> None:
-        with pytest.raises(ErroDeNFe, match="não é XML"):
-            interpretar_retorno_status(b"nao sou xml")

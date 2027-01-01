@@ -68,6 +68,7 @@ from app.nfse.servico import (
     decidir_rota_da_emissao,
     regime_declarado,
 )
+from app.nfse.simulada import conferir_substituicao, transporte_da_nota
 from app.nfse.substituicao import (
     SubstituicaoRecusada,
     confirmacao_aberta,
@@ -163,6 +164,7 @@ async def substituir(
             "já há uma substituição desta NFS-e aguardando o município ou com a troca ainda a confirmar: "
             "reconcilie a substituta em POST /v1/emissoes/{id}/reconciliar antes de pedir outra"
         )
+    await conferir_substituicao(sessao, original, chave)
     bruta = documento.resposta_bruta or {}
     if not bruta.keys() >= REFERENCIA_GRAVADA:
         faltam = ", ".join(sorted(REFERENCIA_GRAVADA - bruta.keys()))
@@ -268,7 +270,9 @@ async def substituir(
     )
     substitui = {"invoice_id": str(original.id), "numero_nfse": numero_antigo}
 
-    driver = emissor.montar_driver(transporte=transporte, certificado=certificado)
+    driver = emissor.montar_driver(
+        transporte=await transporte_da_nota(sessao, original, transporte), certificado=certificado
+    )
     try:
         preparado = driver.preparar_substituicao(pedido, rps)
     except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:

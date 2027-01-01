@@ -101,7 +101,7 @@ def test_homologacao_e_contingencia(certificado) -> None:
     dados = extrair_dace(offline)
     assert texto_do_protocolo(dados) == "EMITIDA EM CONTINGÊNCIA"
     _, sem_protocolo = _xml(certificado)
-    assert texto_do_protocolo(extrair_dace(sem_protocolo)) == "sem protocolo no XML"
+    assert texto_do_protocolo(extrair_dace(sem_protocolo)) == ""
 
 
 def test_transportadora_cnpj_e_id_outros(certificado) -> None:
@@ -121,7 +121,9 @@ def test_emissao_propria_sem_grupo_d(certificado) -> None:
     _, xml = _xml(certificado, emissor={"tipo": "emissao_propria"}, documento=documento)
     dados = extrair_dace(xml)
     assert dados.emissor_rotulo == ""
-    assert "IDENTIFICAÇÃO DO FISCO" not in _texto(gerar_representacao("dce", xml, formato="dace"))
+    # O quadro é do modelo do Anexo II §2.5.1: sai em branco quando a DC-e não tem o grupo D.
+    texto = _texto(gerar_representacao("dce", xml, formato="dace"))
+    assert "IDENTIFICAÇÃO DO FISCO" in texto and "MARKETPLACE TESTE" not in texto
 
 
 def test_xml_que_nao_e_dce() -> None:

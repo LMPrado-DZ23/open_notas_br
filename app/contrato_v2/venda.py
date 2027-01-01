@@ -13,12 +13,17 @@ Ordem única das travas, em todo modelo (`ORDEM_DAS_TRAVAS`; `tests/test_venda_o
 3. as referências que já existem na cadeia (`v2:<modelo>:<ref>`: a anterior, a dona da assinatura);
 4. o pedido de evento (`v2ev:<registro>:<idempotencia>`) e depois o evento (`evento:...`), que é o mesmo por qualquer rota;
 5. a chave em contingência (`contingencia:<chave>`);
-6. as linhas: a da contingência antes do documento dela, os documentos fiscais (na ordem de `tentativas_da_cadeia`), os
+6. o contador da numeração (`numeracao.travar_contador` e a reserva do número, com a trava da série que cada um toma antes), que
+   a emissão, a inutilização e a contingência disputam;
+7. as linhas: a da contingência antes do documento dela, os documentos fiscais (na ordem de `tentativas_da_cadeia`), os
    registros, os pedidos de evento, a fatura e a trilha.
 
+Na NFS-e o desfecho é da fatura, que é travada antes do documento e do registro (`app.api.v2.nfse._gravar_estado`).
+
 O pedido de evento só é gravado com o documento e o registro travados: a chave estrangeira dele pede a trava do registro, e
-dois pedidos do mesmo documento se esperariam. Nenhuma trava consultiva é pedida com linha travada: quem volta da rede
-termina a transação antes de tomá-la outra vez.
+dois pedidos do mesmo documento se esperariam. Quem reenvia a nota em contingência trava o contador antes da linha dela: a
+substituta da mesma venda já o segura quando confere as linhas da cadeia. Nenhuma trava consultiva é pedida com linha de
+documento travada: quem volta da rede termina a transação antes de tomá-la outra vez.
 
 A referência anterior vem depois da venda, e não antes: quem já segura a venda (a devolução da chave da NF-e, que só
 descobre a dona da assinatura lendo sob a trava da venda) trava referências existentes depois dela, e a anterior antes
@@ -94,7 +99,7 @@ async def travar_cadeia(db: AsyncSession, tenant: Tenant, modelo: ModeloV2, refe
 
     1. consultivas: a venda (`v2cadeia`), as referências (`v2:<modelo>:<ref>`: a nova, a anterior, a dona da
        assinatura), a contingência (`contingencia:<chave>`) e o número;
-    2. de linha: a linha da contingência, o contador da numeração, os documentos fiscais (os da cadeia na ordem de
+    2. de linha: o contador da numeração, a linha da contingência, os documentos fiscais (os da cadeia na ordem de
        `tentativas_da_cadeia`), os registros do `/v2`, a fatura e, por último, a cabeça da trilha de auditoria
        (`app.core.auditoria.registrar`).
 
@@ -144,6 +149,7 @@ ORDEM_DAS_TRAVAS = (
     "pedido_de_evento",
     "evento",
     "chave_em_contingencia",
+    "contador",
     "contingencia",
     "documento",
     "registro",
@@ -588,12 +594,39 @@ async def conferir_raiz(
         )
 
 
-async def travar_anterior(db: AsyncSession, tenant: Tenant, modelo: ModeloV2, anterior: str) -> str:
-    """A venda e a referência anterior, nessa ordem, com a raiz conferida de novo. Devolve a raiz."""
+async def travar_anterior(
+    db: AsyncSession, tenant: Tenant, modelo: ModeloV2, anterior: str, *, ambiente: str
+) -> tuple[str, DocumentoV2]:
+    """A venda e a referência anterior, nessa ordem, com a raiz conferida de novo. Devolve a raiz e a anterior, relida.
+
+    Entre `simulacao` e `homologacao` não há substituição: as duas usam o `tpAmb` 2, e a nota simulada levaria o número, a
+    chave e a linha de contingência da que está no autorizador, ou o contrário."""
     raiz = await travar_cadeia(db, tenant, modelo, anterior)
     await _travar(db, tenant.id, f"v2:{modelo}:{anterior}")
     await conferir_raiz(db, tenant, modelo, anterior, raiz)
-    return raiz
+    registro = await db.scalar(
+        select(DocumentoV2)
+        .where(
+            DocumentoV2.tenant_id == tenant.id,
+            DocumentoV2.modelo == str(modelo),
+            DocumentoV2.referencia == anterior,
+        )
+        .execution_options(populate_existing=True)
+    )
+    if registro is None:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe=f"substitui_referencia {anterior} não existe"
+        )
+    if {registro.ambiente, ambiente} == {"simulacao", "homologacao"}:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                f"substitui_referencia {anterior} é de {registro.ambiente} e este pedido é de {ambiente}: a simulação e a "
+                "homologação não se substituem"
+            ),
+            proxima_acao="emita sem `substitui_referencia`, ou no mesmo ambiente da tentativa anterior",
+        )
+    return raiz, registro
 
 
 async def conferir_e_soltar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2) -> None:

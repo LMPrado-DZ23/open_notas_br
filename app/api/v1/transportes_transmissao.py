@@ -73,6 +73,7 @@ from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.idempotencia import travar
 from app.core.identificadores import ChaveDeAcesso
+from app.core.marca_simulada import SobreDocumento
 from app.core.rejeicoes import CSTAT_NAO_CONSTA
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
@@ -197,7 +198,7 @@ class MDFeTransmissaoIn(MDFeIn):
     )
 
 
-class DocumentoEmitidoOut(ComAvisos):
+class DocumentoEmitidoOut(ComAvisos, SobreDocumento):
     chave: str
     cstat: str
     motivo: str | None = None

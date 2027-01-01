@@ -172,9 +172,3 @@ def validar(xml: bytes) -> None:
         _conferir(
             isolado, _validador(schema_do_modal), rotulo=f"modal {_ROTULO_DO_MODAL[nome]} do CT-e"
         )
-
-
-def validar_ou_levantar(xml: bytes, *, resumo: str = "CT-e") -> bytes:
-    """Conveniência para o futuro gerador: valida e devolve o mesmo XML."""
-    validar(xml)
-    return xml

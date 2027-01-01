@@ -43,7 +43,8 @@ app = [
   "opentelemetry-api>=1.45.2,<1.47",
   "uvicorn[standard]>=0.30",
   "python-multipart>=0.0.9",
-  "sqlalchemy[asyncio]>=2.0.30",
+  # 2.1: `distinct_on` (`app/webhooks/avisos.py`) não existe na 2.0.
+  "sqlalchemy[asyncio]>=2.1",
   "asyncpg>=0.29",
   "alembic>=1.13",
   "pydantic-settings>=2.3",
@@ -74,11 +75,6 @@ app = [
 otel = [
   "opentelemetry-sdk>=1.45.2,<1.47",
   "opentelemetry-exporter-otlp-proto-http>=1.45.2,<1.47",
-]
-# Geração local de DANFSe/DANFE (Fase 4).
-pdf = [
-  "weasyprint>=62",
-  "jinja2>=3.1",
 ]
 # Verificação e geração de XMLDSig (Fase 2).
 assinatura = [

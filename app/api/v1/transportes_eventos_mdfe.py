@@ -20,13 +20,14 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.contrato_v2.tipos import Estrito
 from app.core.identificadores import ChaveDeAcesso
+from app.core.marca_simulada import SobreDocumento
 from app.core.retorno_de_evento import recusa_em_duvida
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.db.models.tenant import Tenant
@@ -160,7 +161,7 @@ class ConfirmacaoServicoMDFeIn(Estrito):
     )
 
 
-class EventoMDFeOut(BaseModel):
+class EventoMDFeOut(SobreDocumento):
     chave: str
     tipo_evento: str
     sequencia: int

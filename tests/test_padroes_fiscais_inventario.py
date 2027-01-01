@@ -119,7 +119,6 @@ MANTIDOS: dict[str, str] = {
     "nfse/dps.py:*": NFSE,
     "nfse/servico.py:*": NFSE,
     "nfse/abrasf204/driver.py:*": TECNICO,
-    "nfse/drivers_*": TECNICO,
     "nfe/nfeproc_verificacao.py:*": TECNICO,
     "api/v1/fretes.py:*": TECNICO,
     "api/v1/integra_contador.py:*": TECNICO,

@@ -47,7 +47,7 @@ from sqlalchemy import func, select
 
 from notasbr.chave import montar_chave
 from tests import cteos_comum, ctesimp_comum, dce_comum, nf3e_comum
-from tests.nfe_comum import retorno_nfe
+from tests.nfe_comum import chave_emitida_pelo_operador, retorno_nfe
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_nfe_emissao_servico import PEDIDO
 from tests.test_transporte_inventario import CONHECIDAS, _dependencias, _rotas_do_app
@@ -418,12 +418,14 @@ def test_o_lote_chega_ao_servico_com_a_trava() -> None:
 def test_a_regularizacao_da_nfce_chega_a_trava() -> None:
     """`regularizar_nfce_offline` (worker) → `processar_pendentes` → `_uma`, que confere a trava antes da rede."""
     from app.contingencia import regularizacao_nfce
+    from app.tenants import chaves
     from app.worker import main
 
     assert _chama(main.regularizar_nfce_offline, "processar_pendentes")
     assert _chama(regularizacao_nfce.processar_pendentes, "_uma")
     assert _chama(regularizacao_nfce._uma, "exigir_producao_habilitada")
-    assert _chama(regularizacao_nfce._uma, "exigir_escopo_de_emissao")
+    assert _chama(regularizacao_nfce._uma, "exigir_emissao_da_empresa")
+    assert _chama(chaves.exigir_emissao_da_empresa, "exigir_escopo_de_emissao")
 
 
 def test_a_regularizacao_do_v2_chega_a_trava() -> None:
@@ -433,7 +435,7 @@ def test_a_regularizacao_do_v2_chega_a_trava() -> None:
     from app.worker import main
 
     assert _chama(main.regularizar_contingencia_v2, "processar_pendentes")
-    assert _chama(regularizacao_v2.processar_pendentes, "exigir_escopo_de_emissao")
+    assert _chama(regularizacao_v2.processar_pendentes, "exigir_emissao_da_empresa")
     assert _chama(regularizacao_v2.processar_pendentes, "dar_um_passo")
     assert _chama(contingencia.regularizar, "dar_um_passo")
     for passo in ("transmitir_linha", "enviar_epec_da_linha"):
@@ -1003,13 +1005,7 @@ async def tenant_de_producao(cliente, app_teste, sessao_db, monkeypatch):
         "/v1/tenants", json={"slug": f"prod-trava-{uuid.uuid4().hex[:8]}", "nome": "Emitente"}
     )
     assert criado.status_code == 201, criado.text
-    rotacao = await cliente.post(
-        "/v1/me/rotacionar-chave",
-        json={"escopos": ESCOPOS_COMPLETOS},
-        headers={"X-API-Key": criado.json()["api_key"]},
-    )
-    assert rotacao.status_code == 200, rotacao.text
-    cabecalho = {"X-API-Key": rotacao.json()["api_key"]}
+    cabecalho = await chave_emitida_pelo_operador(criado.json()["id"], ESCOPOS_COMPLETOS)
     enviado = await cliente.post(
         "/v1/me/certificados",
         files={"arquivo": ("c.pfx", gerar_pfx(), "application/x-pkcs12")},

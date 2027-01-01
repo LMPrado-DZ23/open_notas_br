@@ -133,11 +133,11 @@ async def _substitutas_autorizadas(
 
     A substituta não pode ser cancelada (rejeição 574 no CT-e, 524 na NFCom, NFAg e NFGás, 505 na NF3e). Se ainda assim
     está cancelada aqui, ou uma consulta a disse encerrada, a situação da original não se conclui: quem chama a dá por
-    confirmar.
+    confirmar. A de simulação só vale para a original de simulação: o ambiente gravado das duas é homologação.
     """
     if documento.tipo_documento not in SUBSTITUIVEIS:
         return []
-    return list(
+    achadas = list(
         await db.scalars(
             select(FiscalDocument).where(
                 FiscalDocument.tenant_id == documento.tenant_id,
@@ -147,6 +147,10 @@ async def _substitutas_autorizadas(
             )
         )
     )
+    if not achadas:
+        return []
+    simulado = bool(await e_de_simulacao(db, documento))
+    return [s for s in achadas if bool(await e_de_simulacao(db, s)) == simulado]
 
 
 async def _da_nfse(db: AsyncSession, documento: FiscalDocument) -> SituacaoImpressa:

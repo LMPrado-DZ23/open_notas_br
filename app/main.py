@@ -47,7 +47,7 @@ from app.certificates.cofre import ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
 from app.consumidores.cota import LimiteDoConsumidor
 from app.contrato_v2 import processamento
-from app.core import rastreamento, trace
+from app.core import marca_simulada, rastreamento, trace
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings, validar_ambiente_de_execucao
@@ -59,7 +59,7 @@ from app.core.middleware_corpo import LimiteDoCorpo, declarar_413
 from app.core.middleware_ratelimit import problema_de_limite
 from app.core.redis import fechar_redis
 from app.core.texto_limpo import exigir_texto_limpo
-from app.danfe import fora_do_laco
+from app.danfe import avisos_do_impresso, fora_do_laco
 from app.db.session import dispose_engine
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
 from app.versao import APP_VERSION
@@ -145,7 +145,12 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
         try:
             inicio = time.perf_counter()
             try:
-                resposta = await call_next(request)
+                with avisos_do_impresso.coletar() as ausentes:
+                    resposta = await call_next(request)
+                if ausentes:
+                    resposta.headers[avisos_do_impresso.CABECALHO] = (
+                        f"campos ausentes no XML: {', '.join(ausentes)}"
+                    )
             except Exception:
                 duracao = (time.perf_counter() - inicio) * 1000
                 logger.exception(
@@ -307,7 +312,9 @@ def criar_app() -> FastAPI:
         dependencies=[Depends(exigir_texto_limpo)],
     )
     gerar_openapi = app.openapi
-    app.openapi = lambda: declarar_413(declarar_envio(gerar_openapi()))  # type: ignore[method-assign]
+    app.openapi = lambda: avisos_do_impresso.declarar_no_openapi(  # type: ignore[method-assign]
+        declarar_413(declarar_envio(gerar_openapi()))
+    )
 
     # Rate limit por tenant. **Registrado sempre**; o próprio middleware não faz nada quando
     # `RATE_LIMIT_HABILITADO=false` (o padrão). Antes desta linha o middleware existia e nunca era
@@ -331,7 +338,7 @@ def criar_app() -> FastAPI:
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["*"],
-        expose_headers=["X-Request-ID"],
+        expose_headers=["X-Request-ID", avisos_do_impresso.CABECALHO],
     )
 
     # Health no root (usado pelo healthcheck do container) e também sob /v1.
@@ -422,15 +429,16 @@ def criar_app() -> FastAPI:
         from app.db.models.dlq import ItemDLQ
         from app.db.models.enums import StatusFatura
         from app.db.models.invoice import Invoice
+        from app.db.models.tenant import Tenant
         from app.db.session import obter_sessionmaker
 
         agora = time.monotonic()
-        estado_banco: tuple[float, dict[str, int], int] | None = getattr(
+        estado_banco: tuple[float, dict[str, int], int, int] | None = getattr(
             app.state, "metricas_estado", None
         )
         if estado_banco is None or agora - estado_banco[0] > 5.0:
             dlq: dict[str, int] = {}
-            pendentes = 0
+            pendentes = por_registrar = 0
             try:
                 async with obter_sessionmaker()() as sessao:
                     resultado = await sessao.execute(
@@ -443,11 +451,21 @@ def criar_app() -> FastAPI:
                         )
                         or 0
                     )
+                    por_registrar = int(
+                        await sessao.scalar(
+                            select(func.count()).where(Tenant.revogacoes_a_registrar.is_not(None))
+                        )
+                        or 0
+                    )
             except Exception:  # banco fora já aparece em /health; métrica não derruba o scrape
                 logger.warning("metricas_estado_indisponivel")
-            estado_banco = (agora, dlq, pendentes)
+            estado_banco = (agora, dlq, pendentes, por_registrar)
             app.state.metricas_estado = estado_banco
-        corpo += renderizar_estado(dlq=estado_banco[1], pendentes=estado_banco[2])
+        corpo += renderizar_estado(
+            dlq=estado_banco[1],
+            pendentes=estado_banco[2],
+            revogacoes_por_registrar=estado_banco[3],
+        )
 
         from app.core.metrics import renderizar_avisos
         from app.webhooks import proativos
@@ -490,8 +508,11 @@ def criar_app() -> FastAPI:
         corpo: dict[str, Any],
         cabecalhos: dict[str, str] | None = None,
     ) -> JSONResponse:
-        """Saída única dos problemas: no `/v2`, todos dizem se o pedido pode ter sido processado (ONB-080)."""
+        """Saída única dos problemas: no `/v2`, todos dizem se o pedido pode ter sido processado (ONB-080); no `/v1`, o
+        de documento simulado diz que é simulação (ONB-070)."""
         await processamento.declarar(request, corpo, status=status)
+        if marca_simulada.algum():
+            corpo["simulada"] = True
         return JSONResponse(
             status_code=status,
             content=corpo,

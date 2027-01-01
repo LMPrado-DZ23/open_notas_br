@@ -10,8 +10,8 @@ inventar nada. Leia junto de `docs/auditoria_inicial.md`.
 | Tabela de endpoints por UF/ambiente/serviço | `webservices_sefaz` (migration 0005 + 0008) | ✅ |
 | Procedência obrigatória | `fonte_url` NOT NULL + CHECK `https://` | ✅ |
 | Tabela de municípios (5571 reais, IBGE) | `municipios_nfse` (migration 0004) | ✅ |
-| Fábrica de driver por município | `app/nfse/drivers_factory.py` | ✅ |
-| Motor ABRASF + assinatura do RPS | `drivers_abrasf.py`, `assinatura_rps.py` | ✅ |
+| Emissor por município | `app/nfse/abrasf204/roteamento.py` | ✅ |
+| Driver ABRASF 2.04 | `app/nfse/abrasf204/` | ✅ |
 | Validação de lote com procedência | `app/catalogo/__init__.py` | ✅ |
 | Importador com `dry-run` | `scripts/importar_catalogo.py` | ✅ |
 | Relatório de cobertura medido | `scripts/cobertura_fiscal.py` | ✅ |
@@ -71,8 +71,8 @@ arquivo.
 ### 2. Prefeituras
 
 O município já existe pelo IBGE. Falta `provedor`, `url_producao`, `url_homologacao`,
-`namespace_xml`, `encoding`, `assina_rps`, `assina_lote` e `fonte_url`. A fábrica
-(`criar_driver`) **recusa** município sem URL ou sem fonte — não há caminho que emita contra
+`namespace_xml`, `encoding`, `assina_rps`, `assina_lote` e `fonte_url`. O roteamento
+(`resolver_emissor`) **recusa** município sem URL ou sem fonte — não há caminho que emita contra
 URL suposta.
 
 ### 3. Confira a cobertura
@@ -295,8 +295,8 @@ pronim, ipm, megasoft, futurize, el, elotech, sintese…), totalizando 36 valore
 tributus (72), fisco (47), centi (45), elmar (40), abase (38), speedgov (36), tecnos (33),
 aspec (28) — extensão de dado, não de capacidade.
 
-**Adicionar provedor ao enum NÃO significa suportar emissão.** `criar_driver` continua
-recusando quem não está em `MOTOR_ABRASF`, com motivo factual.
+**Adicionar provedor ao enum NÃO significa suportar emissão.** `resolver_emissor` só atende
+`abrasf_2_04` e recusa os demais com `NFSE_PROVEDOR_MUNICIPAL_SEM_DRIVER`.
 
 ### Pendência
 

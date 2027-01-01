@@ -24,9 +24,11 @@ LIMITE_PADRAO = UM_MIB
 #: Rota de arquivo -> teto: o arquivo que ela aceita mais a folga do envelope (multipart ou JSON).
 LIMITES_DE_ARQUIVO: tuple[tuple[re.Pattern[str], int], ...] = (
     # MDF-e: a mensagem vai até 2048 KB (MOC MDF-e 3.00b, Visão Geral, p. 33,
-    # `sources/oficiais/insumos-2026-12-03/mdfe/manuais/MOC-MDFe-VisaoGeral-v3.00b.pdf`).
+    # `sources/oficiais/insumos-2026-12-03/mdfe/manuais/MDFe-MOC-MDF-e-Viso-Geral-Verso-3.0b-Agosto-2022.pdf`).
     (re.compile(r"/v2/mdfe/documentos$"), 2 * UM_MIB),
     (re.compile(r"/v1/transportes/mdfe(/emitir)?$"), 2 * UM_MIB),
+    # Logotipo de até 1 MiB em base64 (contrato das logos).
+    (re.compile(r"/v1/me/logos/[^/]+$"), 2 * UM_MIB),
     # A1 de até 1 MiB.
     (re.compile(r"/v1/me/certificados$"), 2 * UM_MIB),
     # CSV e XML autorizado de até 5 MiB.

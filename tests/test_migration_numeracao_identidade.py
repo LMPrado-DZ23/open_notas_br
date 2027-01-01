@@ -525,6 +525,8 @@ def test_onb_023_quem_aparece_depois_parte_do_piso(tenant) -> None:
     _contador(tenant, 2, serie=2)
     _subir()
     assert _sequencias() == {(MATRIZ, a): 5000 for a in ("1", "2")}
+    # O motor roda no esquema atual, que tem mais colunas do que o da 0076.
+    assert _alembic("upgrade", "head").returncode == 0
 
     async def usar() -> list[int]:
         motor = create_async_engine(_url_banco_dedicado())

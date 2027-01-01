@@ -522,6 +522,14 @@
             "description": "Successful Response",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "422": {
@@ -1559,6 +1567,14 @@
             "description": "Successful Response",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "422": {
@@ -1961,6 +1977,14 @@
             "description": "Successful Response",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "422": {
@@ -3309,8 +3333,8 @@
         "tags": [
           "admin"
         ],
-        "summary": "Revoga a API key de um tenant (operação de plataforma)",
-        "description": "Mata a credencial sem emitir outra (adendo §5).\n\nQuem usa: operador diante de vazamento ou desligamento. O tenant fica **sem acesso** até que\noutra chave seja emitida — comportamento correto para credencial comprometida, e diferente de\nrotação, que já devolve a nova ao dono.\n\n`404` quando o admin não está habilitado (ADR 0001: quem não deve saber que a rota existe não\ndescobre pelo código de erro).",
+        "summary": "Revoga todas as chaves de um tenant e, se pedido, os vínculos dele (operação de plataforma)",
+        "description": "Mata as chaves da empresa sem emitir outra (adendo §5), diante de vazamento ou desligamento.\n\nCaem na mesma transação a principal, as anteriores em sobreposição e **todas** as adicionais. Nenhuma chave da empresa\nvale até que a plataforma ou o consumidor dono emita outra; para impedir também o dono, suspenda o consumidor.\n\n**O vínculo não cai sozinho:** é a credencial de outro consumidor, que continua acessando a empresa. A resposta lista\nos que seguem ativos, e `encerrar_vinculos=true` os encerra junto. Repetir com o parâmetro encerra os que ficaram.\n\n**O corte vale na hora, com qualquer volume de uso:** é confirmado antes do registro na trilha, e nenhum pedido que chegue\ndepois da resposta é aceito. O que já tinha sido aceito termina, menos o lote: as linhas que ele ainda não emitiu param. Se\na trilha não responder a tempo, `registro_pendente` vem verdadeiro (também na lista de chaves da empresa); repetir completa o registro sem duplicar.\n\n`404` quando o admin não está habilitado (ADR 0001: quem não deve saber que a rota existe não\ndescobre pelo código de erro).",
         "operationId": "revogar_chave_do_tenant_v1_admin_tenants__tenant_id__revogar_chave_post",
         "parameters": [
           {
@@ -3322,6 +3346,18 @@
               "format": "uuid",
               "title": "Tenant Id"
             }
+          },
+          {
+            "name": "encerrar_vinculos",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Encerra também as autorizações a outros consumidores. Sem isso, elas continuam valendo",
+              "default": false,
+              "title": "Encerrar Vinculos"
+            },
+            "description": "Encerra também as autorizações a outros consumidores. Sem isso, elas continuam valendo"
           },
           {
             "name": "Authorization",
@@ -3357,8 +3393,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Successful Response"
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcessoRevogadoOut"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -4184,7 +4227,7 @@
           "tenants"
         ],
         "summary": "Gera nova API key e invalida a anterior",
-        "description": "Gera nova chave e define prazo/escopos, se pedido (§73, §75).\n\nO que não for pedido é herdado da chave atual. A nova nunca pode mais que ela: escopo a mais ou prazo maior\nresponde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem restrição pode pedir qualquer escopo.",
+        "description": "Gera nova chave e define prazo/escopos, se pedido (§73, §75).\n\nO que não for pedido é herdado da chave atual. A nova nunca pode mais que ela: escopo a mais ou prazo maior\nresponde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem escopos\ndeclarados pode pedir qualquer um, menos `producao`, que só a administração da plataforma concede.",
         "operationId": "rotacionar_chave_v1_me_rotacionar_chave_post",
         "parameters": [
           {
@@ -4914,8 +4957,27 @@
           "consumidores"
         ],
         "summary": "Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)",
+        "description": "A chave nasce com os escopos de `escopos` (sem o campo: leitura, emissao, eventos e recebidos), nunca com `producao`, e com prazo que não passa do da credencial que cria a empresa. Com `Idempotency-Key`, repetir o mesmo corpo responde `200` com `ja_existia: true` e o mesmo `id`, sem criar de novo; outro corpo com a mesma chave é `409 IDEMPOTENCIA_CONFLITO`. Se a credencial entregue na criação nunca foi usada e ainda não passaram 15 minutos, a repetição pedida por quem criou (a mesma credencial ou o mesmo operador) traz uma nova e anula a perdida; fora disso, vem nula.",
         "operationId": "criar_tenant_v1_consumidor_tenants_post",
         "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
           {
             "name": "X-API-Key",
             "in": "header",
@@ -4940,7 +5002,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TenantCreate"
+                "$ref": "#/components/schemas/TenantDoConsumidorIn"
               }
             }
           }
@@ -4948,6 +5010,16 @@
         "responses": {
           "201": {
             "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDoConsumidorCriadoOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Já criado por esta chave",
             "content": {
               "application/json": {
                 "schema": {
@@ -4978,6 +5050,55 @@
         "summary": "Tenants que o consumidor alcança (dono ou vinculado)",
         "operationId": "listar_tenants_v1_consumidor_tenants_get",
         "parameters": [
+          {
+            "name": "slug",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 200,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sem o campo, todos",
+              "title": "Limite"
+            },
+            "description": "Sem o campo, todos"
+          },
+          {
+            "name": "deslocamento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Deslocamento"
+            }
+          },
           {
             "name": "X-API-Key",
             "in": "header",
@@ -5082,6 +5203,286 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/tenants/{tenant_id}/chaves": {
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Chaves da empresa: a principal e as adicionais, sem segredo",
+        "operationId": "listar_chaves_da_empresa_v1_consumidor_tenants__tenant_id__chaves_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChavesDaEmpresaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Cria uma chave adicional da empresa, sem tocar nas que já existem",
+        "description": "Nome, escopos e validade próprios, e revogação própria. A chave não troca nem cria chave, não alcança certificado, CSC, credencial nem vínculo e não tem `producao`. Prazo maior que o da credencial que a cria é `403 ESCOPO_INSUFICIENTE`.",
+        "operationId": "criar_chave_da_empresa_v1_consumidor_tenants__tenant_id__chaves_post",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChaveAdicionalIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaveAdicionalCriadaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v1/consumidor/tenants/{tenant_id}/chaves/{chave_id}": {
+      "delete": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Revoga uma chave adicional da empresa; as outras continuam valendo",
+        "operationId": "revogar_chave_da_empresa_v1_consumidor_tenants__tenant_id__chaves__chave_id__delete",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "chave_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Chave Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaveAdicionalOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/tenants/{tenant_id}/rotacionar-chave": {
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Troca a chave principal da empresa sem a atual (perdida, vencida ou revogada)",
+        "description": "A conta, a numeração, os documentos e a idempotência são os mesmos: só a credencial muda. A anterior deixa de valer na hora ou, com `sobreposicao_segundos` (até 900), ao fim desse intervalo. Repetir gera outra chave. A troca nunca cria, devolve nem prolonga `producao`: veja `escopos`, `dias_validade` e `producao_retirada`.",
+        "operationId": "trocar_chave_da_empresa_v1_consumidor_tenants__tenant_id__rotacionar_chave_post",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrocarChaveIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaveTrocadaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -5811,8 +6212,27 @@
           "consumidores"
         ],
         "summary": "Cria um consumidor e a primeira credencial (operação de plataforma)",
+        "description": "Com `Idempotency-Key`, repetir o mesmo corpo responde `200` com `ja_existia: true` e o mesmo `id`, sem criar de novo; outro corpo com a mesma chave é `409 IDEMPOTENCIA_CONFLITO`. Se a credencial entregue na criação nunca foi usada e ainda não passaram 15 minutos, a repetição pedida por quem criou (a mesma credencial ou o mesmo operador) traz uma nova e anula a perdida; fora disso, vem nula.",
         "operationId": "criar_consumidor_v1_admin_consumidores_post",
         "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
           {
             "name": "Authorization",
             "in": "header",
@@ -5867,6 +6287,16 @@
               }
             }
           },
+          "200": {
+            "description": "Já criado por esta chave",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumidorCriadoOut"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -5879,6 +6309,110 @@
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Consumidores, em página; `slug` acha um (operação de plataforma)",
+        "operationId": "listar_consumidores_v1_admin_consumidores_get",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "deslocamento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Deslocamento"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaConsumidores"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -5978,7 +6512,7 @@
           "consumidores"
         ],
         "summary": "Suspende/reativa o consumidor e define a cota dele (operação de plataforma)",
-        "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa; reativar religa. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração.",
+        "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa, e para os lotes que ele deixou na fila (`lotes_interrompidos`): a linha em curso termina, as outras não são emitidas. Reativar religa as chaves, não os lotes. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração.",
         "operationId": "ajustar_consumidor_v1_admin_consumidores__consumidor_id__patch",
         "parameters": [
           {
@@ -6040,7 +6574,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConsumidorOut"
+                  "$ref": "#/components/schemas/ConsumidorAjustadoOut"
                 }
               }
             }
@@ -6061,12 +6595,259 @@
         }
       }
     },
+    "/v1/admin/tenants/{tenant_id}/chaves": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Chaves de um tenant, sem segredo (operação de plataforma)",
+        "operationId": "listar_pela_plataforma_v1_admin_tenants__tenant_id__chaves_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChavesDaEmpresaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Cria uma chave adicional para um tenant (operação de plataforma)",
+        "operationId": "criar_pela_plataforma_v1_admin_tenants__tenant_id__chaves_post",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChaveAdicionalIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaveAdicionalCriadaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v1/admin/tenants/{tenant_id}/chaves/{chave_id}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Revoga uma chave adicional de um tenant (operação de plataforma)",
+        "operationId": "revogar_pela_plataforma_v1_admin_tenants__tenant_id__chaves__chave_id__delete",
+        "parameters": [
+          {
+            "name": "chave_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Chave Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaveAdicionalOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/vinculos": {
       "post": {
         "tags": [
           "consumidores"
         ],
         "summary": "Autoriza outro consumidor a operar este tenant (sem duplicar certificado nem numeração)",
+        "description": "A resposta é a mesma quando o identificador informado não é de nenhum consumidor: a autorização fica gravada e não dá acesso a ninguém. O acesso está de pé quando `chave_emitida_em` deixa de ser nulo em `GET /v1/me/vinculos`.",
         "operationId": "autorizar_vinculo_v1_me_vinculos_post",
         "parameters": [
           {
@@ -7246,6 +8027,14 @@
             "description": "PDF do DANFSe, gerado aqui do XML autorizado (`X-DANFSe-Origem: propria`). `X-DANFSe-Reserva` traz o motivo de não ser o do ADN; o padrão é `rota-sem-fonte`: a documentação oficial disponível não publica o endereço dessa API, e a consulta fica desligada. Só numa instalação cujo operador configurou o endereço a origem pode ser `adn`.",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "404": {
@@ -7282,11 +8071,33 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "danfe_simplificado (NF-e) ou danfse (NFS-e)",
+              "description": "danfe_simplificado (NF-e), cupom (NFC-e) ou danfse (NFS-e)",
               "default": "danfe_simplificado",
               "title": "Formato"
             },
-            "description": "danfe_simplificado (NF-e) ou danfse (NFS-e)"
+            "description": "danfe_simplificado (NF-e), cupom (NFC-e) ou danfse (NFS-e)"
+          },
+          {
+            "name": "largura",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "80",
+                    "58"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58",
+              "title": "Largura"
+            },
+            "description": "Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58"
           },
           {
             "name": "X-API-Key",
@@ -7312,6 +8123,14 @@
             "description": "PDF da representação",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "404": {
@@ -9253,6 +10072,194 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/logos/{documento}": {
+      "put": {
+        "tags": [
+          "logos"
+        ],
+        "summary": "Guarda ou troca o logotipo do emitente que sai nos impressos",
+        "operationId": "gravar_logo_v1_me_logos__documento__put",
+        "parameters": [
+          {
+            "name": "documento",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Documento"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoOut"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Primeiro logotipo deste documento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "LOGO_FORMATO_NAO_ACEITO, LOGO_GRANDE_DEMAIS, LOGO_PIXELS_DEMAIS, LOGO_ILEGIVEL ou documento inválido; a logo anterior continua valendo"
+          },
+          "503": {
+            "description": "LOGO_OCUPADO: logos demais em decodificação; repetir após `Retry-After`"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "logos"
+        ],
+        "summary": "Dados do logotipo do emitente (a imagem não volta)",
+        "operationId": "ler_logo_v1_me_logos__documento__get",
+        "parameters": [
+          {
+            "name": "documento",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Documento"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "logos"
+        ],
+        "summary": "Remove o logotipo do emitente; idempotente",
+        "operationId": "apagar_logo_v1_me_logos__documento__delete",
+        "parameters": [
+          {
+            "name": "documento",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Documento"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -13562,6 +14569,28 @@
             "description": "NFC-e e BP-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4; MOC BP-e 1.00b Anexo II §2.2.10)"
           },
           {
+            "name": "largura",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "80",
+                    "58"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58",
+              "title": "Largura"
+            },
+            "description": "Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58"
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -13585,6 +14614,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "409": {
@@ -13806,6 +14843,14 @@
             "description": "PDF do DANFE",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "404": {
@@ -16724,6 +17769,28 @@
             "description": "Etiquetas: quantas gerar a partir de `volume_inicial`. Sem isso, até o último volume."
           },
           {
+            "name": "largura",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "80",
+                    "58"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58",
+              "title": "Largura"
+            },
+            "description": "Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58"
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -16757,6 +17824,14 @@
             "description": "PDF da representação",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "413": {
@@ -20155,6 +21230,14 @@
             "description": "Successful Response",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "422": {
@@ -20851,6 +21934,14 @@
             "description": "Successful Response",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "422": {
@@ -21547,6 +22638,14 @@
             "description": "Successful Response",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "422": {
@@ -22272,6 +23371,14 @@
             "description": "Successful Response",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "422": {
@@ -23107,6 +24214,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -24207,6 +25322,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -24741,6 +25864,14 @@
             "description": "Successful Response",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "409": {
@@ -25363,6 +26494,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -25986,6 +27125,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -26609,6 +27756,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -27232,6 +28387,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -28069,6 +29232,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -30243,6 +31414,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -30954,6 +32133,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -31665,6 +32852,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -32238,6 +33433,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -33652,7 +34855,7 @@
             "description": "Mesma referência e mesmo corpo: o mesmo resultado, sem retransmitir"
           },
           "409": {
-            "description": "Referência com outro corpo"
+            "description": "Referência com outro corpo; NUMERO_EM_USO: a faixa tem nota na rede ou ainda sem desfecho, ou cruza outra já inutilizada (`faltam` traz os números a pedir); ou IDEMPOTENCIA_EM_ANDAMENTO: a mesma faixa, ou outra que a cruza, está sendo inutilizada ou ficou sem resposta"
           },
           "504": {
             "description": "Autorizador sem resposta: repita a mesma referência"
@@ -34022,6 +35225,28 @@
             "description": "NFC-e off-line: `estabelecimento` imprime a 2ª via, que fica à disposição do Fisco até a autorização (MOC 7.0 Anexo IV §4)"
           },
           {
+            "name": "largura",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "80",
+                    "58"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58",
+              "title": "Largura"
+            },
+            "description": "Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58"
+          },
+          {
             "name": "If-None-Match",
             "in": "header",
             "required": false,
@@ -34061,6 +35286,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -35207,6 +36440,14 @@
             "description": "PDF",
             "content": {
               "application/pdf": {}
+            },
+            "headers": {
+              "X-Representacao-Avisos": {
+                "description": "Presente quando falta no XML campo que o impresso mostra: os nomes deles.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "304": {
@@ -36333,6 +37574,55 @@
           "longGPS"
         ],
         "title": "AcessanteNF3eIn"
+      },
+      "AcessoRevogadoOut": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "chaves_encerradas": {
+            "type": "integer",
+            "title": "Chaves Encerradas",
+            "description": "Chaves que caíram além da principal: adicionais e anteriores ainda em sobreposição"
+          },
+          "vinculos_encerrados": {
+            "items": {
+              "$ref": "#/components/schemas/VinculoOut"
+            },
+            "type": "array",
+            "title": "Vinculos Encerrados"
+          },
+          "vinculos_ativos": {
+            "items": {
+              "$ref": "#/components/schemas/VinculoOut"
+            },
+            "type": "array",
+            "title": "Vinculos Ativos",
+            "description": "Autorizações a outros consumidores que **continuam valendo**; `encerrar_vinculos=true` as encerra"
+          },
+          "lotes_interrompidos": {
+            "type": "integer",
+            "title": "Lotes Interrompidos",
+            "description": "Lotes pedidos pelo acesso cortado que estavam na fila ou em curso: as linhas ainda não emitidas não serão"
+          },
+          "registro_pendente": {
+            "type": "boolean",
+            "title": "Registro Pendente",
+            "description": "O acesso está cortado, mas a trilha não respondeu a tempo. Repita a chamada: ela só completa o registro, com o autor da primeira"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "chaves_encerradas",
+          "vinculos_encerrados",
+          "vinculos_ativos",
+          "lotes_interrompidos",
+          "registro_pendente"
+        ],
+        "title": "AcessoRevogadoOut"
       },
       "AcompanhamentoSimplesOut": {
         "properties": {
@@ -39033,6 +40323,38 @@
         "title": "AutXmlIn",
         "description": "`autXML`: CNPJ ou CPF autorizado ao download do XML."
       },
+      "AutXmlNfeIn": {
+        "properties": {
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AutXmlNfeIn",
+        "description": "`autXML` (grupo GA): quem também pode baixar o XML. Exatamente um de `CNPJ` e `CPF` (XSD)."
+      },
       "AutXmlTag": {
         "properties": {
           "CNPJ": {
@@ -39322,6 +40644,18 @@
       },
       "BPeOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -40498,6 +41832,18 @@
       },
       "CTeOSGravadoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -46335,6 +47681,18 @@
       },
       "CancelamentoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "invoice_id": {
             "type": "string",
             "format": "uuid",
@@ -46401,6 +47759,18 @@
       },
       "CancelamentoSubstituicaoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -47285,6 +48655,363 @@
         ],
         "title": "CertificadoOut",
         "description": "Metadados do certificado. Sem PFX, sem senha, sem chave privada."
+      },
+      "ChaveAdicionalCriadaOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "prefixo": {
+            "type": "string",
+            "title": "Prefixo"
+          },
+          "escopos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escopos"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "revogada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revogada Em"
+          },
+          "principal_anterior": {
+            "type": "boolean",
+            "title": "Principal Anterior",
+            "description": "A chave principal que foi trocada e ainda vale até `expira_em` (sobreposição da troca)",
+            "default": false
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "api_key": {
+            "type": "string",
+            "title": "Api Key",
+            "description": "Chave em claro (`X-API-Key`). Guarde agora: o servidor guarda só o hash e não a exibe de novo."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "prefixo",
+          "created_at",
+          "api_key"
+        ],
+        "title": "ChaveAdicionalCriadaOut"
+      },
+      "ChaveAdicionalIn": {
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Nome",
+            "examples": [
+              "IA do cliente"
+            ]
+          },
+          "escopos": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "leitura",
+                "emissao",
+                "eventos",
+                "recebidos",
+                "webhook",
+                "cadastro_fiscal"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Escopos",
+            "description": "Só leitura: `[\"leitura\"]`. `webhook` (`/v1/me/webhook` e `/v2/webhooks`) e `cadastro_fiscal` (`/v1/me/config-fiscal`, sem trocar de ambiente) só entram quando pedidos"
+          },
+          "dias_validade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Validade",
+            "description": "`null` = sem prazo próprio: vale o da credencial que cria a chave, se ela tiver"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nome",
+          "escopos",
+          "dias_validade"
+        ],
+        "title": "ChaveAdicionalIn",
+        "description": "Chave adicional da empresa. Os três campos são obrigatórios: acesso amplo ou sem prazo é escolha escrita."
+      },
+      "ChaveAdicionalOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "prefixo": {
+            "type": "string",
+            "title": "Prefixo"
+          },
+          "escopos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escopos"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "revogada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revogada Em"
+          },
+          "principal_anterior": {
+            "type": "boolean",
+            "title": "Principal Anterior",
+            "description": "A chave principal que foi trocada e ainda vale até `expira_em` (sobreposição da troca)",
+            "default": false
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "prefixo",
+          "created_at"
+        ],
+        "title": "ChaveAdicionalOut"
+      },
+      "ChavePrincipalOut": {
+        "properties": {
+          "prefixo": {
+            "type": "string",
+            "title": "Prefixo"
+          },
+          "escopos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escopos",
+            "description": "Nulo = chave antiga, sem escopos declarados"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "revogada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revogada Em"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prefixo",
+          "escopos",
+          "expira_em",
+          "revogada_em"
+        ],
+        "title": "ChavePrincipalOut",
+        "description": "A chave principal da empresa, sem segredo."
+      },
+      "ChaveTrocadaOut": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "api_key": {
+            "type": "string",
+            "title": "Api Key"
+          },
+          "api_key_prefix": {
+            "type": "string",
+            "title": "Api Key Prefix"
+          },
+          "api_key_expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key Expira Em"
+          },
+          "api_key_escopos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key Escopos"
+          },
+          "chave_anterior_valida_ate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Anterior Valida Ate"
+          },
+          "producao_retirada": {
+            "type": "boolean",
+            "title": "Producao Retirada",
+            "description": "A anterior tinha `producao` (ou não tinha escopos declarados) e a nova não tem. Quem a concede de novo é a plataforma",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "api_key",
+          "api_key_prefix"
+        ],
+        "title": "ChaveTrocadaOut"
+      },
+      "ChavesDaEmpresaOut": {
+        "properties": {
+          "principal": {
+            "$ref": "#/components/schemas/ChavePrincipalOut"
+          },
+          "adicionais": {
+            "items": {
+              "$ref": "#/components/schemas/ChaveAdicionalOut"
+            },
+            "type": "array",
+            "title": "Adicionais"
+          },
+          "registro_pendente": {
+            "type": "boolean",
+            "title": "Registro Pendente",
+            "description": "Há revogação já feita que ainda não entrou na trilha. O acesso está cortado do mesmo jeito; a próxima criação, troca ou revogação de chave completa o registro"
+          }
+        },
+        "type": "object",
+        "required": [
+          "principal",
+          "adicionais",
+          "registro_pendente"
+        ],
+        "title": "ChavesDaEmpresaOut"
       },
       "CideIn": {
         "properties": {
@@ -49148,6 +50875,56 @@
         ],
         "title": "CompraGovIn",
         "description": "`ide/gCompraGov` (`TCompraGovReduzido` do `DFeTiposBasicos`): ente, redutor, operação e DF-e anteriores."
+      },
+      "CompraIn": {
+        "properties": {
+          "xNEmp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 22,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xnemp",
+            "description": "nota de empenho"
+          },
+          "xPed": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xped",
+            "description": "pedido de compra"
+          },
+          "xCont": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xcont",
+            "description": "contrato"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CompraIn",
+        "description": "`compra` (grupo ZB): nota de empenho, pedido e contrato. Só NF-e (762)."
       },
       "CompradorIn": {
         "properties": {
@@ -51185,6 +52962,58 @@
         "title": "ConsultarXmlDctfweb",
         "description": "`CONSXMLDECLARACAO38`: o XML de declaração ATIVA (assinado) ou a minuta da EM ANDAMENTO, para assinar e\ntransmitir pelo `TRANSDECLARACAO310`. Não muda a situação fiscal; a Receita guarda a minuta gerada para conferir\na assinatura depois (`TRANS07`)."
       },
+      "ConsumidorAjustadoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "limite_requisicoes_por_minuto": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite Requisicoes Por Minuto"
+          },
+          "lotes_interrompidos": {
+            "type": "integer",
+            "title": "Lotes Interrompidos",
+            "description": "Lotes deste consumidor, na fila ou em curso, que a mudança de situação parou"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "nome",
+          "status",
+          "created_at",
+          "lotes_interrompidos"
+        ],
+        "title": "ConsumidorAjustadoOut"
+      },
       "ConsumidorAjusteIn": {
         "properties": {
           "status": {
@@ -51249,7 +53078,8 @@
                 "tenants",
                 "vinculos",
                 "credenciais",
-                "webhooks"
+                "webhooks",
+                "chaves"
               ]
             },
             "type": "array",
@@ -51263,7 +53093,7 @@
           "nome"
         ],
         "title": "ConsumidorCreate",
-        "description": "Consumidor novo (operação de plataforma). Sem `escopos`, a primeira credencial recebe todos."
+        "description": "Consumidor novo (operação de plataforma).\n\nSem `escopos`, a primeira credencial recebe `leitura`, `tenants`, `vinculos`, `credenciais` e `webhooks`. Os demais, como\n`chaves`, só entram quando pedidos."
       },
       "ConsumidorCriadoOut": {
         "properties": {
@@ -51300,8 +53130,22 @@
             ],
             "title": "Limite Requisicoes Por Minuto"
           },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "description": "Repetição com a mesma `Idempotency-Key`: nada foi criado de novo",
+            "default": false
+          },
           "credencial": {
-            "$ref": "#/components/schemas/CredencialConsumidorEmitidaOut"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredencialConsumidorEmitidaOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A primeira credencial. Nula só na repetição, quando a credencial da criação já foi usada, trocada ou passou de 15 minutos: emita outra em `POST /v1/admin/consumidores/{consumidor_id}/credenciais`"
           }
         },
         "type": "object",
@@ -51756,6 +53600,18 @@
               }
             ],
             "description": "o registro do EPEC, que não é autorização da nota"
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao",
+            "description": "o que fazer quando só a SEFAZ destrava o EPEC desta nota (MOC 7.0 §3.3.17.2)"
           }
         },
         "type": "object",
@@ -52610,7 +54466,8 @@
                 "tenants",
                 "vinculos",
                 "credenciais",
-                "webhooks"
+                "webhooks",
+                "chaves"
               ]
             },
             "type": "array",
@@ -53067,6 +54924,18 @@
       },
       "DCeOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -53160,6 +55029,48 @@
           "autorizado"
         ],
         "title": "DCeOut"
+      },
+      "DFeReferenciadoIn": {
+        "properties": {
+          "chaveAcesso": {
+            "type": "string",
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+            "title": "Chaveacesso"
+          },
+          "nItem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[1-9][0-9]?|[1-8][0-9]{2}|9[0-8][0-9]|990)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nitem",
+            "description": "item do documento referenciado (1 a 990)"
+          },
+          "indRefPerda": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-3]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indrefperda",
+            "description": "só na nota de débito de perda em estoque, ainda não montada (1331)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chaveAcesso"
+        ],
+        "title": "DFeReferenciadoIn",
+        "description": "`det/DFeReferenciado` (grupo VC): o documento, e o item dele, a que este item se refere. Só NF-e (708), e nunca\njunto de `NFref` (1010)."
       },
       "DadosAtorInteressadoIn": {
         "properties": {
@@ -58518,6 +60429,18 @@
       },
       "DocumentoEmitidoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -59225,7 +61148,7 @@
               }
             ],
             "title": "Rejeicao",
-            "description": "cStat e xMotivo literais da autoridade"
+            "description": "cStat e xMotivo literais da autoridade; `motivo`, quando vem, é a explicação do serviço (a nota em EPEC encerrada porque o evento nunca foi registrado)"
           },
           "contingencia": {
             "anyOf": [
@@ -59271,7 +61194,7 @@
               }
             ],
             "title": "Outra Nota Da Venda",
-            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e cancele-a se vier autorizada. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e cancele-a se vier autorizada. Na NF-e em EPEC encerrada porque o evento nunca foi registrado (`rejeitado` com cStat 217), só a outra vale: não há o que cancelar. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
           },
           "sequencia_aviso": {
             "type": "integer",
@@ -59410,7 +61333,7 @@
               }
             ],
             "title": "Rejeicao",
-            "description": "cStat e xMotivo literais da autoridade"
+            "description": "cStat e xMotivo literais da autoridade; `motivo`, quando vem, é a explicação do serviço (a nota em EPEC encerrada porque o evento nunca foi registrado)"
           },
           "contingencia": {
             "anyOf": [
@@ -59464,7 +61387,7 @@
               }
             ],
             "title": "Outra Nota Da Venda",
-            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e cancele-a se vier autorizada. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e cancele-a se vier autorizada. Na NF-e em EPEC encerrada porque o evento nunca foi registrado (`rejeitado` com cStat 217), só a outra vale: não há o que cancelar. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
           },
           "sequencia_aviso": {
             "type": "integer",
@@ -59865,7 +61788,7 @@
               }
             ],
             "title": "Rejeicao",
-            "description": "cStat e xMotivo literais da autoridade"
+            "description": "cStat e xMotivo literais da autoridade; `motivo`, quando vem, é a explicação do serviço (a nota em EPEC encerrada porque o evento nunca foi registrado)"
           },
           "contingencia": {
             "anyOf": [
@@ -59911,7 +61834,7 @@
               }
             ],
             "title": "Outra Nota Da Venda",
-            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e cancele-a se vier autorizada. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e cancele-a se vier autorizada. Na NF-e em EPEC encerrada porque o evento nunca foi registrado (`rejeitado` com cStat 217), só a outra vale: não há o que cancelar. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
           },
           "sequencia_aviso": {
             "type": "integer",
@@ -60449,6 +62372,18 @@
       },
       "EmissaoDetalheOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "invoice_id": {
             "type": "string",
             "format": "uuid",
@@ -60768,6 +62703,18 @@
       },
       "EmissaoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "invoice_id": {
             "type": "string",
             "format": "uuid",
@@ -60920,7 +62867,7 @@
               }
             ],
             "title": "Rejeicao",
-            "description": "cStat e xMotivo literais da autoridade"
+            "description": "cStat e xMotivo literais da autoridade; `motivo`, quando vem, é a explicação do serviço (a nota em EPEC encerrada porque o evento nunca foi registrado)"
           },
           "contingencia": {
             "anyOf": [
@@ -60966,7 +62913,7 @@
               }
             ],
             "title": "Outra Nota Da Venda",
-            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e cancele-a se vier autorizada. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Com a substituta ainda em contingência, os dois lados vêm nulos. Com o aviso `OUTRA_NOTA_SEM_RESPOSTA`, da NF-e e da NFC-e, só esta está autorizada: a outra segue sem resposta do autorizador; reconsulte-a, e cancele-a se vier autorizada. Na NF-e em EPEC encerrada porque o evento nunca foi registrado (`rejeitado` com cStat 217), só a outra vale: não há o que cancelar. Vale em todo modelo, menos na NFS-e municipal, que não aceita `substitui_referencia` e a traz sempre nula"
           },
           "sequencia_aviso": {
             "type": "integer",
@@ -66150,6 +68097,18 @@
       },
       "EventoBPeOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -66233,6 +68192,18 @@
       },
       "EventoCTeOSOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -66287,6 +68258,14 @@
             "title": "Comprovado",
             "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados. Cancelamento aceito sem prova (631) não cancela o documento aqui: chame GET /v1/transportes/consulta, que grava o evento com o protocolo desta autorização",
             "default": false
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "só no cancelamento do CT-e enviado agora, e não impedem o envio. `CANCELAMENTO_CTE_FORA_DO_PRAZO`: pedido depois de 168 h da autorização, com o prazo final e a próxima ação. `CTE_EM_MDFE_A_CONFIRMAR`: MDF-e que lista o CT-e sem autorização ou cancelamento conhecido. `COMPROVANTE_ENTREGA_A_CONFIRMAR`: comprovante de entrega, ou o cancelamento dele, sem prova"
           }
         },
         "type": "object",
@@ -66301,6 +68280,18 @@
       },
       "EventoDCeOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -66635,6 +68626,18 @@
       },
       "EventoMDFeOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -66760,6 +68763,18 @@
       },
       "EventoNFAgOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -66835,6 +68850,18 @@
       },
       "EventoNFComOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -66910,6 +68937,18 @@
       },
       "EventoNFGasOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -67116,6 +69155,18 @@
       },
       "EventoParceiroOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "parceiro": {
             "type": "string",
             "title": "Parceiro"
@@ -67388,6 +69439,18 @@
       },
       "EventoRTCOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -67450,6 +69513,18 @@
       },
       "EventoRTCRegistradoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -67665,6 +69740,18 @@
       },
       "EventoRegistradoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "invoice_id": {
             "type": "string",
             "format": "uuid",
@@ -67792,6 +69879,14 @@
             ],
             "title": "Respostas Fisco",
             "description": "só na prorrogação da suspensão do ICMS e no cancelamento dela: o que o Fisco respondeu a este evento, na ordem dele, e a última é a que vale. Vem da distribuição de DF-e (`POST /v2/recebidos/sincronizar`); lista vazia é resposta que ainda não chegou"
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "só no cancelamento do CT-e enviado agora, e não impedem o envio. `CANCELAMENTO_CTE_FORA_DO_PRAZO`: pedido depois de 168 h da autorização, com o prazo final e a próxima ação. `CTE_EM_MDFE_A_CONFIRMAR`: MDF-e que lista o CT-e sem autorização ou cancelamento conhecido. `COMPROVANTE_ENTREGA_A_CONFIRMAR`: comprovante de entrega, ou o cancelamento dele, sem prova"
           }
         },
         "type": "object",
@@ -68309,6 +70404,38 @@
           "tentativas"
         ],
         "title": "ExportacaoOut"
+      },
+      "FaixaEmInutilizacaoOut": {
+        "properties": {
+          "inicio": {
+            "type": "integer",
+            "title": "Inicio"
+          },
+          "fim": {
+            "type": "integer",
+            "title": "Fim"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "na_rede",
+              "sem_resposta"
+            ],
+            "title": "Estado"
+          },
+          "proxima_acao": {
+            "type": "string",
+            "title": "Proxima Acao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "inicio",
+          "fim",
+          "estado",
+          "proxima_acao"
+        ],
+        "title": "FaixaEmInutilizacaoOut"
       },
       "FaixaOut": {
         "properties": {
@@ -71171,6 +73298,18 @@
       },
       "HistoricoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -71192,6 +73331,18 @@
       },
       "HistoricoRtcOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -82205,7 +84356,7 @@
           "homologada": {
             "type": "boolean",
             "title": "Homologada",
-            "description": "true só com cStat 102"
+            "description": "true só com cStat 102; 563 diz que a mesma faixa já estava inutilizada"
           }
         },
         "type": "object",
@@ -82344,6 +84495,18 @@
               }
             ],
             "title": "Rejeicao"
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao",
+            "description": "o que fazer com a recusa, quando a faixa cruza outra já inutilizada (256)"
           }
         },
         "type": "object",
@@ -83562,6 +85725,18 @@
       },
       "ItemLoteRpsOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "invoice_id": {
             "type": "string",
             "format": "uuid",
@@ -84181,6 +86356,21 @@
       },
       "ItemV2In": {
         "properties": {
+          "DFeReferenciado": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DFeReferenciadoIn"
+                },
+                "type": "array",
+                "maxItems": 99
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dfereferenciado"
+          },
           "cEAN": {
             "anyOf": [
               {
@@ -84856,16 +87046,6 @@
               }
             ],
             "title": "Infprodnff",
-            "description": "não montado: 409"
-          },
-          "DFeReferenciado": {
-            "anyOf": [
-              {},
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dfereferenciado",
             "description": "não montado: 409"
           },
           "vItem_cents": {
@@ -85810,6 +87990,185 @@
         ],
         "title": "LocacaoIn"
       },
+      "LocalEntregaIn": {
+        "properties": {
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[0-9A-Z]{12}[0-9]{2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj",
+            "description": "CNPJ de quem recebe; vazio no exterior"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "xNome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xnome"
+          },
+          "xLgr": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xlgr"
+          },
+          "nro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nro"
+          },
+          "xCpl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xcpl"
+          },
+          "xBairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xbairro"
+          },
+          "cMun": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmun",
+            "description": "IBGE (278 e 279); 9999999 no exterior"
+          },
+          "xMun": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xmun",
+            "description": "EXTERIOR no exterior"
+          },
+          "UF": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Uf",
+            "description": "EX no exterior"
+          },
+          "CEP": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cep"
+          },
+          "cPais": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,4}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpais"
+          },
+          "xPais": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xpais"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6,14}$",
+                "description": "só dígitos, com DDD"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "IE": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[0-9]{2,14}|ISENTO)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ie"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xLgr",
+          "nro",
+          "xBairro",
+          "cMun",
+          "xMun",
+          "UF"
+        ],
+        "title": "LocalEntregaIn",
+        "description": "`entrega` (grupo G): local de entrega diferente do endereço do destinatário. Exatamente um de `CNPJ` e `CPF` (XSD); o\ndígito inválido sai com aviso (514 e 541, facultativas)."
+      },
       "LocalIn": {
         "properties": {
           "municipio_ibge": {
@@ -85958,6 +88317,130 @@
         "type": "object",
         "title": "LocalTag",
         "description": "`CEP`, ou `latitude` e `longitude`."
+      },
+      "LogoIn": {
+        "properties": {
+          "imagem_base64": {
+            "type": "string",
+            "title": "Imagem Base64",
+            "description": "PNG ou JPEG em base64, até 1.048.576 bytes e 4.000.000 de pixels"
+          },
+          "referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencia",
+            "description": "identificação livre do cliente"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "imagem_base64"
+        ],
+        "title": "LogoIn"
+      },
+      "LogoOut": {
+        "properties": {
+          "tem_logo": {
+            "type": "boolean",
+            "title": "Tem Logo"
+          },
+          "documento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documento"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256",
+            "description": "resumo dos bytes enviados"
+          },
+          "formato": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formato",
+            "description": "PNG ou JPEG, o do arquivo enviado"
+          },
+          "largura": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Largura",
+            "description": "do arquivo enviado, em pixels"
+          },
+          "altura": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Altura",
+            "description": "do arquivo enviado, em pixels"
+          },
+          "bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bytes",
+            "description": "tamanho do arquivo enviado"
+          },
+          "atualizado_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Atualizado Em"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tem_logo"
+        ],
+        "title": "LogoOut"
       },
       "LotacaoIn": {
         "properties": {
@@ -86306,6 +88789,18 @@
       },
       "LoteRpsOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -87565,6 +90060,18 @@
       },
       "ManifestacaoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -87800,6 +90307,18 @@
       },
       "ManifestacaoRegistradaOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -89298,6 +91817,18 @@
       },
       "NF3eOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -89703,6 +92234,18 @@
       },
       "NFAgOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -89946,6 +92489,18 @@
       },
       "NFComOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -90189,6 +92744,18 @@
       },
       "NFGasOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -90763,6 +93330,18 @@
       },
       "NfeEmitidaOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave",
@@ -90872,6 +93451,18 @@
       },
       "NfeGeradaOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "maxLength": 44,
@@ -92944,6 +95535,37 @@
         ],
         "title": "PagamentosVinculadosIn",
         "description": "`gPgtoVinc` (grupo YC): pagamentos iniciados antes da emissão. Não substitui o grupo `pag`."
+      },
+      "PaginaConsumidores": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limite": {
+            "type": "integer",
+            "title": "Limite"
+          },
+          "deslocamento": {
+            "type": "integer",
+            "title": "Deslocamento"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ConsumidorOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "limite",
+          "deslocamento",
+          "itens"
+        ],
+        "title": "PaginaConsumidores"
       },
       "PaginaTenants": {
         "properties": {
@@ -95075,6 +97697,41 @@
       },
       "PedidoV2NumeradoIn": {
         "properties": {
+          "entrega": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalEntregaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autXML": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AutXmlNfeIn"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autxml"
+          },
+          "compra": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompraIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "dhSaiEnt": {
             "anyOf": [
               {
@@ -95464,26 +98121,6 @@
             "title": "Retirada",
             "description": "não montado: 409"
           },
-          "entrega": {
-            "anyOf": [
-              {},
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entrega",
-            "description": "não montado: 409"
-          },
-          "autXML": {
-            "anyOf": [
-              {},
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Autxml",
-            "description": "não montado: 409"
-          },
           "exporta": {
             "anyOf": [
               {},
@@ -95492,16 +98129,6 @@
               }
             ],
             "title": "Exporta",
-            "description": "não montado: 409"
-          },
-          "compra": {
-            "anyOf": [
-              {},
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Compra",
             "description": "não montado: 409"
           },
           "cana": {
@@ -100575,6 +103202,18 @@
       },
       "ReconciliacaoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "maxLength": 44,
@@ -102374,7 +105013,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RotacionarChaveIn",
-        "description": "Parâmetros opcionais da rotação. O que for omitido é herdado da chave atual.\n\nA chave nova nunca pode mais que a atual: `escopos` cabe nos dela e o prazo não passa do dela. Chave sem restrição\npode pedir qualquer escopo; lista vazia é \"nenhum\".\n\n`escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). ONB-074 acrescenta três: `eventos` (pede\neventos do `/v2` sem poder emitir), `recebidos` (manifestação e distribuição de DF-e sem poder emitir) e\n`producao` (exigido, junto com a produção habilitada do tenant, para `ambiente=producao`)."
+        "description": "Parâmetros opcionais da rotação. O que for omitido é herdado da chave atual.\n\nA chave nova nunca pode mais que a atual: `escopos` cabe nos dela e o prazo não passa do dela. Chave sem escopos\ndeclarados pode pedir qualquer um, menos `producao`, que só a plataforma concede; lista vazia é \"nenhum\".\n\n`escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). ONB-074 acrescenta três: `eventos` (pede\neventos do `/v2` sem poder emitir), `recebidos` (manifestação e distribuição de DF-e sem poder emitir) e\n`producao` (exigido, junto com a produção habilitada do tenant, para `ambiente=producao`)."
       },
       "RoteiroOut": {
         "properties": {
@@ -103063,6 +105702,14 @@
             "type": "array",
             "title": "Inutilizadas"
           },
+          "em_inutilizacao": {
+            "items": {
+              "$ref": "#/components/schemas/FaixaEmInutilizacaoOut"
+            },
+            "type": "array",
+            "title": "Em Inutilizacao",
+            "description": "pedido de inutilização na rede ou sem resposta (`estado`), com o que fazer em `proxima_acao`; a emissão pula esses números"
+          },
           "lacunas": {
             "items": {
               "$ref": "#/components/schemas/FaixaOut"
@@ -103093,6 +105740,7 @@
           "denegados",
           "em_aberto",
           "inutilizadas",
+          "em_inutilizacao",
           "lacunas",
           "inutilizacao_disponivel"
         ],
@@ -103631,6 +106279,18 @@
       },
       "SituacaoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "maxLength": 44,
@@ -105298,10 +107958,53 @@
             "format": "date-time",
             "title": "Created At"
           },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "description": "Repetição com a mesma `Idempotency-Key`: nada foi criado de novo",
+            "default": false
+          },
           "api_key": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Api Key",
-            "description": "Chave do tenant, em claro, exibida uma única vez."
+            "description": "Chave do tenant, em claro, exibida uma única vez. Nula só na repetição, quando a chave da criação já foi usada, trocada ou passou de 15 minutos: gere outra em `POST /v1/consumidor/tenants/{tenant_id}/rotacionar-chave`"
+          },
+          "api_key_prefix": {
+            "type": "string",
+            "title": "Api Key Prefix"
+          },
+          "api_key_escopos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key Escopos"
+          },
+          "api_key_expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key Expira Em"
           },
           "webhook_secret": {
             "anyOf": [
@@ -105323,9 +108026,93 @@
           "status",
           "relacao",
           "created_at",
-          "api_key"
+          "api_key",
+          "api_key_prefix"
         ],
         "title": "TenantDoConsumidorCriadoOut"
+      },
+      "TenantDoConsumidorIn": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Slug",
+            "examples": [
+              "barbearia-centro"
+            ]
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Nome",
+            "examples": [
+              "Barbearia Centro LTDA"
+            ]
+          },
+          "email_contato": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Contato"
+          },
+          "webhook_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Url"
+          },
+          "escopos": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "leitura",
+                "emissao",
+                "eventos",
+                "recebidos"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Escopos",
+            "description": "Escopos da chave. Sem o campo: leitura, emissao, eventos e recebidos"
+          },
+          "dias_validade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Validade",
+            "description": "Prazo da chave. Sem o campo, vale o da credencial que cria a empresa"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "slug",
+          "nome"
+        ],
+        "title": "TenantDoConsumidorIn",
+        "description": "Empresa nova do consumidor. A chave dela nasce com escopos declarados e sem `producao`, e o prazo nunca passa do\nda credencial que a cria."
       },
       "TenantDoConsumidorOut": {
         "properties": {
@@ -108499,6 +111286,18 @@
       },
       "TransporteConsultaOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "documento": {
             "type": "string",
             "enum": [
@@ -109584,6 +112383,59 @@
         "additionalProperties": false,
         "type": "object",
         "title": "TributosFederaisIn"
+      },
+      "TrocarChaveIn": {
+        "properties": {
+          "escopos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "leitura",
+                    "emissao",
+                    "eventos",
+                    "recebidos",
+                    "producao"
+                  ]
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escopos",
+            "description": "Sem o campo, os da atual; se ela não tem escopos declarados, `leitura`, `emissao`, `eventos` e `recebidos`. `producao` só é aceito se a atual já tem, e só passa adiante com ela em vigor; vencida ou revogada, a nova sai sem `producao` e `producao_retirada` diz isso"
+          },
+          "dias_validade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Validade",
+            "description": "Sem o campo, o prazo da atual (vencida: `422`). `null` = sem prazo próprio. Com `producao`, o vencimento nunca passa do da atual: `null` fica com o dela, e mais que isso é `403`"
+          },
+          "sobreposicao_segundos": {
+            "type": "integer",
+            "maximum": 900.0,
+            "minimum": 0.0,
+            "title": "Sobreposicao Segundos",
+            "description": "Por quanto tempo a chave anterior ainda opera documentos. Ela não administra a empresa nem troca chave nesse intervalo. Sem o campo, deixa de valer na hora",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TrocarChaveIn",
+        "description": "Troca da chave principal pelo consumidor dono, sem a atual. O que for omitido é herdado."
       },
       "UfResumoOut": {
         "properties": {
@@ -111428,9 +114280,29 @@
             "title": "Tenant Id"
           },
           "consumidor_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Consumidor Id"
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumidor Id",
+            "description": "Para o tenant, nulo até o consumidor emitir a credencial do vínculo: antes disso, a autorização não diz se o identificador informado existe"
+          },
+          "consumidor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumidor",
+            "description": "Identificador do consumidor, como o tenant o informou"
           },
           "escopos": {
             "items": {
@@ -111709,9 +114581,29 @@
             "title": "Tenant Id"
           },
           "consumidor_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Consumidor Id"
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumidor Id",
+            "description": "Para o tenant, nulo até o consumidor emitir a credencial do vínculo: antes disso, a autorização não diz se o identificador informado existe"
+          },
+          "consumidor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumidor",
+            "description": "Identificador do consumidor, como o tenant o informou"
           },
           "escopos": {
             "items": {
@@ -112136,6 +115028,18 @@
       },
       "app__api__v1__nfe_documentos__DocumentoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "anyOf": [
               {
@@ -112257,6 +115161,18 @@
       },
       "app__api__v1__nfe_eventos__EventoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -112387,6 +115303,18 @@
       },
       "app__api__v1__transportes_eventos__EventoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -112441,6 +115369,14 @@
             "title": "Comprovado",
             "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados. Cancelamento aceito sem prova (631) não cancela o documento aqui: chame GET /v1/transportes/consulta, que grava o evento com o protocolo desta autorização",
             "default": false
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "só no cancelamento do CT-e enviado agora, e não impedem o envio. `CANCELAMENTO_CTE_FORA_DO_PRAZO`: pedido depois de 168 h da autorização, com o prazo final e a próxima ação. `CTE_EM_MDFE_A_CONFIRMAR`: MDF-e que lista o CT-e sem autorização ou cancelamento conhecido. `COMPROVANTE_ENTREGA_A_CONFIRMAR`: comprovante de entrega, ou o cancelamento dele, sem prova"
           }
         },
         "type": "object",
@@ -112717,6 +115653,18 @@
       },
       "app__contingencia__servico__ContingenciaOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "chave": {
             "type": "string",
             "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
@@ -113965,6 +116913,18 @@
       },
       "app__nfse__schemas__DocumentoOut": {
         "properties": {
+          "simulada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulada",
+            "description": "`true` quando o documento foi emitido em simulação: nada foi registrado em autorizador nenhum. Ausente no documento real"
+          },
           "id": {
             "type": "string",
             "format": "uuid",

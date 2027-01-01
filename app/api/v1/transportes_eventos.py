@@ -23,7 +23,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Path
 from lxml import etree
-from pydantic import AwareDatetime, BaseModel, Field, field_validator
+from pydantic import AwareDatetime, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -32,6 +32,7 @@ from app.api.v1.transportes import recusa_de_leiaute
 from app.contrato_v2.prova import PARSER_SEGURO
 from app.contrato_v2.tipos import Estrito
 from app.core.identificadores import ChaveDeAcesso, Cnpj
+from app.core.marca_simulada import SobreDocumento
 from app.core.retorno_de_evento import recusa_em_duvida
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as construtor
@@ -50,6 +51,7 @@ from app.cte.evento_servico import registrar
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfe.transporte import TransporteSOAP
+from app.tributario.aviso_total_dfe import AvisoOut
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
 
@@ -103,7 +105,16 @@ class CartaCorrecaoIn(Estrito):
         )
 
 
-class EventoOut(BaseModel):
+#: `avisos` das respostas de evento (também no CT-e OS e no /v2).
+AVISOS_DO_CANCELAMENTO = (
+    "só no cancelamento do CT-e enviado agora, e não impedem o envio. `CANCELAMENTO_CTE_FORA_DO_PRAZO`: pedido depois "
+    "de 168 h da autorização, com o prazo final e a próxima ação. `CTE_EM_MDFE_A_CONFIRMAR`: MDF-e que lista o CT-e "
+    "sem autorização ou cancelamento conhecido. `COMPROVANTE_ENTREGA_A_CONFIRMAR`: comprovante de entrega, ou o "
+    "cancelamento dele, sem prova"
+)
+
+
+class EventoOut(SobreDocumento):
     chave: str
     tipo_evento: str
     sequencia: int
@@ -128,6 +139,7 @@ class EventoOut(BaseModel):
             "protocolo desta autorização"
         ),
     )
+    avisos: list[AvisoOut] = Field(default_factory=list, description=AVISOS_DO_CANCELAMENTO)
 
 
 async def _registrar(**kwargs: Any) -> EventoOut:

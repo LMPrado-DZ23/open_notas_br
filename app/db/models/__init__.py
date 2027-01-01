@@ -10,6 +10,7 @@ from app.db.models.certificado_uso import CertificadoUso
 from app.db.models.consumidor import (
     Consumidor,
     CredencialConsumidor,
+    CriacaoIdempotente,
     Empresa,
     Estabelecimento,
     UsoConsumidor,
@@ -58,6 +59,7 @@ from app.db.models.invoice import (
     NfeEventoRTC,
     NfeManifestacao,
 )
+from app.db.models.logo_emitente import LogoEmitente
 from app.db.models.municipio import MunicipioNFSe
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
@@ -76,7 +78,7 @@ from app.db.models.rbac import (
 )
 from app.db.models.responsavel_tecnico import CsrtTenant, ResponsavelTecnicoTenant
 from app.db.models.tax import CalculoAudit, TenantAliquotaIbsCbs
-from app.db.models.tenant import Tenant, TenantCertificate, TenantFiscalConfig
+from app.db.models.tenant import ChaveDeTenant, Tenant, TenantCertificate, TenantFiscalConfig
 from app.db.models.vendas import RegrasDocumento, Venda
 from app.db.models.webservice_sefaz import WebserviceSefaz
 
@@ -86,12 +88,14 @@ __all__ = [
     "BatchJob",
     "CalculoAudit",
     "CertificadoUso",
+    "ChaveDeTenant",
     "Consumidor",
     "CredencialConsumidor",
     "CredencialIntegraContador",
     "CredencialMunicipalTenant",
     "CredencialServico",
     "CredencialTransportador",
+    "CriacaoIdempotente",
     "CsrtTenant",
     "DistribuicaoDfeControle",
     "DistribuicaoDfeDocumento",
@@ -113,6 +117,7 @@ __all__ = [
     "InvoiceEvent",
     "ItemDLQ",
     "LimiteIntegraContador",
+    "LogoEmitente",
     "MunicipioNFSe",
     "NfceCancelamento",
     "NfceConsultaRecibo",

@@ -50,7 +50,6 @@ from app.api.v2.documentos import (
     ProvaEventoOut,
     ProvaOut,
     avisar,
-    buscar_registro,
     descartar_intencao_ausente,
     desfazer_tentativa,
     emissao_pode_estar_ativa,
@@ -74,6 +73,7 @@ from app.api.v2.documentos import (
     verificar_cota,
     xml_servido,
 )
+from app.cadastro.logos import logo_do_emitente
 from app.certificates.cofre import ErroCertificado
 from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import prova as provas
@@ -284,13 +284,9 @@ async def _numero_reaproveitado(
     Tentativa que pode estar no autorizador (SOAP Fault, sem desfecho) não é substituída: reconsulte antes."""
     if pedido.substitui_referencia is None:
         return None
-    raiz = await travar_anterior(db, tenant, MODELO, pedido.substitui_referencia)
-    anterior = await buscar_registro(db, tenant, MODELO, pedido.substitui_referencia)
-    if anterior is None:
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO,
-            detalhe=f"substitui_referencia {pedido.substitui_referencia} não existe",
-        )
+    raiz, anterior = await travar_anterior(
+        db, tenant, MODELO, pedido.substitui_referencia, ambiente=pedido.ambiente
+    )
     if anterior.estado not in SUBSTITUIVEIS:
         raise ErroDeCliente(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
@@ -657,6 +653,7 @@ async def pdf_documento(
             formato=formato or "dace",
             simulacao=_simulacao(registro),
             situacao=await situacao_do_documento(db, documento),
+            logo=await logo_do_emitente(db, tenant.id, xml),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

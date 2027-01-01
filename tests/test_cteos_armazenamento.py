@@ -299,8 +299,8 @@ class TestRepresentacao:
         corpo = colapsar(texto_normalizado(pdf.content))
         chave_em_blocos = " ".join(CHAVE[i : i + 4] for i in range(0, 44, 4))
         assert chave_em_blocos in corpo
-        assert f"PROTOCOLO {PROTOCOLO} 26/11/2026 12:00:05" in corpo
-        assert "CT-e OS 1 Série 1 Modelo 67" in corpo
+        assert f"Protocolo de Autorização de Uso {PROTOCOLO} 26/11/2026 12:00:05" in corpo
+        assert "MODELO 67 SÉRIE 1 NÚMERO 1" in corpo
         assert "TIPO DO SERVIÇO 6-Transporte de Pessoas" in corpo
         # Emitido em homologação: o impresso leva a marca do Anexo II, item 2.20.
         assert f"EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO {chr(0x2013)} SEM VALOR FISCAL" in corpo

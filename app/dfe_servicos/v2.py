@@ -47,7 +47,6 @@ from app.api.v2.documentos import (
     ProvaOut,
     avisar,
     avisar_registrado,
-    buscar_registro,
     decidir_cancelamentos,
     desfazer_tentativa,
     emissao_pode_estar_ativa,
@@ -71,6 +70,7 @@ from app.api.v2.documentos import (
     verificar_cota,
     xml_servido,
 )
+from app.cadastro.logos import logo_do_emitente
 from app.certificates.cofre import ErroCertificado
 from app.contingencia import servico as contingencia
 from app.contrato_v2 import contingencia as contingencia_v2
@@ -277,13 +277,9 @@ async def _numero_reaproveitado(
     if pedido.substitui_referencia is None:
         return None
     # A venda e a anterior, na ordem única (`app.contrato_v2.venda`): duas substitutas da mesma venda não se cruzam.
-    raiz = await travar_anterior(db, tenant, motor.modelo, pedido.substitui_referencia)
-    anterior = await buscar_registro(db, tenant, motor.modelo, pedido.substitui_referencia)
-    if anterior is None:
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO,
-            detalhe=f"substitui_referencia {pedido.substitui_referencia} não existe",
-        )
+    raiz, anterior = await travar_anterior(
+        db, tenant, motor.modelo, pedido.substitui_referencia, ambiente=pedido.ambiente
+    )
     if anterior.estado not in SUBSTITUIVEIS:
         raise ErroDeCliente(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
@@ -677,6 +673,7 @@ async def pdf_documento(
             formato=formato or motor.perfil.formato_pdf,
             simulacao=_simulacao(registro),
             situacao=await situacao_do_documento(db, documento),
+            logo=await logo_do_emitente(db, tenant.id, xml),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

@@ -34,6 +34,8 @@ from tests.nf3e_comum import (
     ret_evento,
     ret_nf3e,
 )
+from tests.nfe_comum import chave_emitida_pelo_operador
+from tests.ordem_das_travas_comum import gravador
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.verificacao_xmldsig import (
     AssinaturaInvalida,
@@ -41,6 +43,8 @@ from tests.verificacao_xmldsig import (
     certificado_der,
     verificar_assinatura,
 )
+
+__all__ = ["gravador"]
 
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
 JUSTIFICATIVA = "Cancelamento por erro na leitura do medidor"
@@ -61,19 +65,14 @@ async def _tenant(
     criado = await cliente.post("/v1/tenants", json={"slug": slug, "nome": slug})
     assert criado.status_code == 201, criado.text
     corpo = criado.json()
-    rotacao = await cliente.post(
-        "/v1/me/rotacionar-chave",
-        json={"escopos": list(escopos)},
-        headers={"X-API-Key": corpo["api_key"]},
-    )
-    assert rotacao.status_code == 200, rotacao.text
+    cabecalho = await chave_emitida_pelo_operador(corpo["id"], list(escopos))
     pfx = gerar_pfx()
     await certificados.registrar(
         sessao_db, UUID(corpo["id"]), apelido="a1", pfx=pfx, senha=SENHA.decode()
     )
     await sessao_db.commit()
     return {
-        "cabecalho": {"X-API-Key": rotacao.json()["api_key"]},
+        "cabecalho": cabecalho,
         "tenant_id": UUID(corpo["id"]),
         "cert_der": certificado_der(pfx, SENHA.decode()),
     }
@@ -1303,3 +1302,8 @@ class TestRespostaAtrasada:
         )
         (documento,) = await _documentos()
         assert documento.protocolo == PROTOCOLO, "a prova da autorização fica gravada"
+
+
+async def test_a_emissao_trava_o_contador_na_ordem(cliente, emissor, autorizador, gravador) -> None:
+    assert (await _emitir(cliente, emissor)).status_code == 201
+    gravador.conferir_o_contador()

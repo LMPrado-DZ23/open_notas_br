@@ -52,6 +52,7 @@ from app.api.v1 import transportes_eventos_mdfe as ev_mdfe
 from app.api.v1 import transportes_mdfe_nao_encerrados as nao_encerrados_v1
 from app.api.v1.contingencia import xml_do_impresso
 from app.api.v1.transportes import recusa_de_leiaute
+from app.api.v1.transportes_eventos import AVISOS_DO_CANCELAMENTO
 from app.api.v2.documentos import (
     A_RECONSULTAR,
     DUPLICIDADE_DE_EVENTO,
@@ -87,6 +88,7 @@ from app.api.v2.documentos import (
     reproduz_o_hash,
     rotas_de_contingencia,
 )
+from app.cadastro.logos import logo_do_emitente
 from app.certificates.cofre import ErroCertificado
 from app.contingencia.regras import AUTORIZADOR_NORMAL
 from app.contrato_v2 import contingencia as contingencia_v2
@@ -156,7 +158,7 @@ from app.nfe.trilha_da_consulta import Origem, cancelado_pela_consulta
 from app.nfe.validacao import ErroValidacaoNFe
 from app.transportes.eventos_da_consulta import gravar_eventos, travar_cancelamento
 from app.transportes.reconciliacao import DocumentoNaoEncontrado, RetornoInconsistente
-from app.tributario.aviso_total_dfe import avisos_do_xml
+from app.tributario.aviso_total_dfe import AvisoOut, avisos_do_xml
 from notasbr.chave import cnpj_da_chave, codigo_uf, montar_chave
 from notasbr.erros import XmlInvalido
 
@@ -253,6 +255,7 @@ class ProvaEventoTransporteOut(ProvaEventoOut):
 
 class EventoTransporteV2Out(EventoV2Out):
     prova_evento: ProvaEventoTransporteOut
+    avisos: list[AvisoOut] = Field(default_factory=list, description=AVISOS_DO_CANCELAMENTO)
 
 
 # ---------------------------------------------------------------------------- o que muda por documento
@@ -645,12 +648,9 @@ async def _tentativa_anterior(
     """ONB-021/022: só tentativa terminada sem documento, numa venda sem outro documento; devolve o número dela, se livre
     e da mesma sequência (emitente, série e ambiente)."""
     substitui: str = pedido.substitui_referencia
-    raiz = await travar_anterior(db, tenant, doc.modelo, substitui)
-    anterior = await buscar_registro(db, tenant, doc.modelo, substitui)
-    if anterior is None:
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO, detalhe=f"substitui_referencia {substitui} não existe"
-        )
+    raiz, anterior = await travar_anterior(
+        db, tenant, doc.modelo, substitui, ambiente=pedido.ambiente
+    )
     documento = await _documento(db, anterior)
     # Trava a transmissão posterior da anterior: ela não sai enquanto a substituta nasce.
     await contingencia_v2.linha_da_anterior(db, tenant.id, documento, tp_emis=pedido.tipo_emissao)
@@ -999,6 +999,7 @@ async def _pdf(
             formato=formato,
             simulacao=registro.ambiente == "simulacao",
             situacao=await situacao_do_documento(db, documento),
+            logo=await logo_do_emitente(db, tenant.id, corpo),
         )
     except (ErroRepresentacao, XmlInvalido, etree.XMLSyntaxError) as exc:
         raise ErroDeCliente(
@@ -1248,7 +1249,10 @@ async def _pedir_evento(
         await _gravar_estado(db, tenant, registro, documento)
     await _auditar_evento(db, tenant, doc, evento, gravado, chave=chave, acao="evento")
     await db.commit()
-    return await _saida_evento(db, doc, evento, ja_existia=ja_existia)
+    saida = await _saida_evento(db, doc, evento, ja_existia=ja_existia)
+    # Só na resposta deste envio: a consulta e a repetição da `idempotencia` respondem do gravado, sem eles.
+    saida.avisos = list(getattr(resultado, "avisos", ()))
+    return saida
 
 
 async def _falha_do_evento(

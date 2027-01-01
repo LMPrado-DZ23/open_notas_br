@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 import pytest
 from app.api.v1.contingencia import _embrulhar
 from app.danfe import ErroRepresentacao
@@ -51,9 +53,12 @@ async def test_fsda_nao_transmite_e_vai_a_sefaz_de_origem_com_a_mesma_chave(
     assert corpo["chave"][34] == "5" and "/transmitir" in corpo["proxima_acao"]
     cont = corpo["contingencia"]
     assert (cont["modalidade"], cont["status"]) == ("FS-DA", "pendente")
-    # A fonte manda observar o prazo da legislação e não dá número: nada é suposto.
-    assert cont["prazo_transmissao"] is None and cont["fora_do_prazo"] is False
-    assert "legislação" in cont["prazo_regra"]
+    # O MOC manda observar o prazo da legislação: 168 horas (Ajuste SINIEF 07/05, cláusula décima primeira, § 7º).
+    emitido, prazo = (
+        datetime.fromisoformat(cont[campo]) for campo in ("emitido_em", "prazo_transmissao")
+    )
+    assert prazo - emitido == timedelta(hours=168) and cont["fora_do_prazo"] is False
+    assert "Ajuste SINIEF 07/05" in cont["prazo_regra"]
     documento = await sessao_db.scalar(select(FiscalDocument))
     validar_xsd(documento.xml_assinado.encode())
     ide = etree.fromstring(documento.xml_assinado.encode()).find(f".//{{{NS}}}ide")

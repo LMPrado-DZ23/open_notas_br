@@ -31,6 +31,7 @@ from app.api.deps import get_session, tenant_atual
 from app.api.v1.nfe_emissao import MODO_DE_EMISSAO, obter_cota, obter_transporte
 from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v1.transportes_transmissao import exigir_contingencia_so_no_offline
+from app.cadastro.logos import logo_do_emitente
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.modelos import ModeloV2
@@ -43,6 +44,7 @@ from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.idempotencia import travar
 from app.core.identificadores import ChaveDeAcesso
+from app.core.marca_simulada import SobreDocumento
 from app.core.resiliencia import chave_sefaz
 from app.core.retorno_de_evento import (
     EM_VOO,
@@ -121,7 +123,7 @@ class EventoNF3eOut(BaseModel):
     )
 
 
-class NF3eOut(ComAvisos):
+class NF3eOut(ComAvisos, SobreDocumento):
     chave: str
     numero: str | None = None
     serie: str | None = None
@@ -434,6 +436,7 @@ async def pdf_nf3e(
             xml.encode("utf-8"),
             simulacao=await e_de_simulacao(db, documento),
             situacao=await situacao_do_documento(db, documento),
+            logo=await logo_do_emitente(db, tenant.id, xml),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

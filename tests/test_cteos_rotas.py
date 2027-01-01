@@ -27,7 +27,10 @@ from sqlalchemy import select
 from notasbr.chave import ChaveAcesso
 from tests.cteos_comum import CHAVE, NS, pedido, ret_cteos
 from tests.nfe_comum import habilitar_producao
+from tests.ordem_das_travas_comum import gravador
 from tests.test_fase2_certificado import SENHA, gerar_pfx
+
+__all__ = ["gravador"]
 
 URL_FALSA = "https://autorizador.invalido/ws/CTeRecepcaoOSV4"
 
@@ -416,3 +419,11 @@ class TestEmissao:
             headers=tenant_pronto["cabecalho"],
         )
         assert resposta.status_code == 422
+
+
+async def test_a_emissao_trava_o_contador_na_ordem(cliente, ambiente_emissao, gravador) -> None:
+    resposta = await cliente.post(
+        "/v1/transportes/cte-os", json=_sem_identidade(), headers=ambiente_emissao["cabecalho"]
+    )
+    assert resposta.status_code == 200, resposta.text
+    gravador.conferir_o_contador()

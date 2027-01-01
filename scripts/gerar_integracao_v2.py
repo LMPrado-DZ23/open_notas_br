@@ -501,6 +501,83 @@ def _combustivel() -> list[str]:
     ]
 
 
+#: Entrega em endereço diferente do destinatário, contador autorizado a baixar o XML e venda com nota de empenho.
+GRUPOS_DA_NOTA: dict[str, Any] = {
+    "entrega": {
+        "CNPJ": "12345678000195",
+        "xNome": "DEPOSITO DA OBRA",
+        "xLgr": "Avenida das Industrias",
+        "nro": "500",
+        "xBairro": "Distrito Industrial",
+        "cMun": "5201405",
+        "xMun": "Aparecida de Goiania",
+        "UF": "GO",
+    },
+    "autXML": [{"CNPJ": "11222333000181"}],
+    "compra": {"xNEmp": "2026NE000123", "xPed": "PC-4567", "xCont": "CT-89/2026"},
+}
+#: Item de devolução que aponta o item da nota devolvida, no lugar do `NFref`.
+REFERENCIA_NO_ITEM: dict[str, Any] = {
+    "DFeReferenciado": [
+        {"chaveAcesso": "52261112345678000195550010000003211000003219", "nItem": "1"}
+    ]
+}
+
+
+def _grupos_da_nota() -> list[str]:
+    return [
+        "## Local de entrega, autorizados do XML, compra e documento referenciado no item",
+        "",
+        "Na raiz do pedido, `entrega` e `autXML` valem na NF-e e na NFC-e, e `compra` só na NF-e:",
+        "",
+        "```json",
+        *json.dumps(GRUPOS_DA_NOTA, ensure_ascii=False, indent=2).splitlines(),
+        "```",
+        "",
+        "`itens[].DFeReferenciado` (só na NF-e) aponta o documento, e o item dele, a que o item se refere:",
+        "",
+        "```json",
+        *json.dumps(REFERENCIA_NO_ITEM, ensure_ascii=False, indent=2).splitlines(),
+        "```",
+        "",
+        "- `entrega` só vai quando o local é diferente do endereço do destinatário. No exterior, `UF` EX, `cMun` 9999999 e `CNPJ` vazio.",
+        "- Com `entrega/UF` diferente da UF do emitente, a operação interna leva CFOP e `idDest` internos sem a recusa 772, e o",
+        "  contrário sem a 773; o grupo da UF de destino segue a mesma exceção (NA01-20, NA01-30 e NA09-30).",
+        "- `autXML` aceita até 10 itens, cada um com `CNPJ` ou `CPF`, diferente do destinatário (323 a 326).",
+        "- Não use `NFref` e `DFeReferenciado` na mesma nota (1010). Na devolução sem `NFref`, todo item leva a referência (321).",
+        "- A `chaveAcesso` é a do documento; o `nItem` é o número do item nele, como texto.",
+    ]
+
+
+def _situacoes() -> list[str]:
+    from app.contrato_v2.exemplos_situacoes import SITUACOES
+
+    linhas = [
+        "## Situações fiscais além da venda comum",
+        "",
+        "Um pedido por situação, com dados fictícios. CFOP, CSOSN, CST, natureza e CIOT são **escolha do contribuinte**, com o",
+        "contador: o exemplo mostra o caminho no contrato, não a regra tributária da sua operação. Os de NF-e são de emitente do",
+        "Simples Nacional, sem destaque de imposto. Troque `referencia`, `dhEmi`, as partes e as chaves de `NFref` e, no MDF-e,",
+        "as `chNFe` de `infDoc` pelas suas.",
+        "",
+        "**As chaves são fictícias, de novembro de 2026, e envelhecem.** O MDF-e recusa NF-e relacionada com mais de 6 meses (519):",
+        "copiar o exemplo muito depois, trocando só o `dhEmi`, é recusado. As partes, inscrições e o CIOT também são inventados.",
+        "O motor não controla saldo de entrega futura, consignação ou carga de venda fora do estabelecimento.",
+    ]
+    for situacao in SITUACOES:
+        linhas += [
+            "",
+            f"### {situacao.titulo}",
+            "",
+            f"`POST /v2/{situacao.modelo}/documentos`. Escolha sua: {situacao.escolhas}.",
+            "",
+            "```json",
+            *json.dumps(situacao.pedido, ensure_ascii=False, indent=2).splitlines(),
+            "```",
+        ]
+    return linhas
+
+
 def montar() -> str:
     from app.main import criar_app
 
@@ -533,6 +610,7 @@ def montar() -> str:
         "  desse campo, no mesmo ambiente: se ela já tem tentativa autorizada, sem desfecho ou com a chave autorizada",
         "  para outro XML, o 409 traz a referência dela. Duas substitutas simultâneas da mesma venda dão uma `201` e",
         "  uma `409`.",
+        "- `simulacao` e `homologacao` não se substituem: `substitui_referencia` entre as duas recebe 422 `PEDIDO_INVALIDO`.",
         "- Se o autorizador autorizar duas tentativas da mesma venda (a anterior chegou depois que a substituta já",
         "  tinha saído), a leitura de cada uma traz `outra_nota_da_venda`. Cancele a que não acobertou a operação. O",
         "  campo não aparece com a substituta ainda `em_contingencia`: os dois lados vêm nulos, e a reconsulta da",
@@ -634,6 +712,8 @@ def montar() -> str:
         *ENTREGA,
         *ATOR,
         *PRORROGACAO,
+        *_situacoes(),
+        "",
         "## DC-e e valores inteiros",
         "",
         "- O item `dce` de `GET /v2/capacidades` traz `papeis` (`marketplace`, `transportadora`, `emissao_propria`),",
@@ -686,7 +766,24 @@ def montar() -> str:
         "primeira, e cancele-a se vier autorizada. A EPEC sem o evento registrado, que não tem impresso, continua esperando,",
         "salvo se o autorizador respondeu 573 ou 485 ao evento (ele já o tem).",
         "Com a primeira já autorizada, essa EPEC só sai quando a consulta da chave dela traz o registro do evento: até lá,",
-        "504 com a referência da primeira, e ela segue pendente.",
+        "504 com a referência da primeira. Se duas consultas, com uma hora ou mais entre elas, não acham nem a nota nem o evento",
+        "(217), ela termina `rejeitado`, sem nada transmitido, com a que vale em `outra_nota_da_venda` e a explicação em",
+        "`rejeicao.motivo`: não há o que cancelar, e o número fica livre. O serviço ainda a consulta uma vez por dia até o fim das",
+        "168 horas. Se o evento aparecer com o protocolo, ela volta a `em_contingencia`, com aviso, e é transmitida: cancele então uma",
+        "das duas. Se a consulta trouxer a própria nota, ela termina `autorizado`, `cancelado` ou `denegado`, com a prova.",
+        "`contingencia.proxima_acao` vem preenchido quando só a SEFAZ destrava o EPEC: a consulta responde 124 sem o protocolo do",
+        "evento, ou a nota foi recusada com 206 (número inutilizado). Peça então à SEFAZ da sua UF a liberação do EPEC, com a",
+        "chave de acesso (MOC 7.0, Visão Geral, §3.3.17.2): sem ela, a contingência EPEC pode ficar bloqueada para o emitente.",
+        "Um número nunca está em envio de emissão e de inutilização ao mesmo tempo. Inutilizar faixa com número de nota ainda",
+        "sem desfecho (na rede, sem resposta, gerada e não transmitida ou em contingência) recebe 409 `NUMERO_EM_USO`, sem ir",
+        "ao autorizador: reconsulte a nota antes. A faixa pedida fica reservada até o desfecho: a emissão pula os números dela,",
+        "e `GET /v2/{modelo}/series/{serie}` a mostra em `em_inutilizacao`, com `estado` e `proxima_acao`. Sem resposta (504),",
+        "repita o mesmo pedido: é a repetição que prova se o primeiro foi registrado. Depois de 24 horas sem resposta, sai um",
+        "aviso `numeracao.lacuna` da faixa, com essa orientação.",
+        "Só o 102 e o 563 (pedido igual já registrado) provam a faixa. O 256 é recusa: algum número já pertencia a outra faixa, e",
+        "nenhum foi inutilizado agora. `estado` vem `rejeitada`, com `proxima_acao`: peça só os números que faltam. Quando o",
+        "motor conhece a outra faixa, o pedido nem sai: 409 `NUMERO_EM_USO`, com `faltam`; se ela ainda está sem desfecho, 409",
+        "`IDEMPOTENCIA_EM_ANDAMENTO`: repita primeiro o pedido dela.",
         "Para testar, use `cenario_simulacao` `autorizar_com_alerta`.",
         "",
         "Três avisos falam de rejeição pelo autorizador:",
@@ -723,6 +820,9 @@ def montar() -> str:
         "  regra recusa.",
         "- `REFERENCIA_NAO_CONFERIDA`: a NF-e de saída referencia uma nota sem XML autorizado na conta, ou uma `refNFeSig`. Se for",
         "  NFC-e, CF-e ou NF-e com DANFE Simplificado Tipo 2, a SEFAZ recusa (rejeição 679).",
+        "- `REFERENCIA_CANCELADA`: o documento referenciado no cabeçalho ou no item é desta conta e está cancelado, fora dos",
+        "  casos que recusam, ou tem cancelamento sem confirmação do autorizador. Recusam (422): NF-e complementar (686),",
+        "  `refDFeAnt` (1214) e referência no item (1343), com a chave da UF do emitente e desde a data de cada regra.",
         "- `CFOP_DE_COMBUSTIVEL_SEM_COMB`: CFOP de combustível ou lubrificante sem o grupo `comb`, também na NFC-e (rejeição 660).",
         "- `COMBUSTIVEL_SEM_ENCERRANTE`: produto vendido na bomba, na NFC-e ou na NF-e com `tpImp` 6, sem `comb.encerrante`",
         "  (rejeição 378).",
@@ -737,6 +837,17 @@ def montar() -> str:
         "  publicada: confira a alíquota e o valor cobrado antes.",
         "- `TOTAL_MONOFASICO_DIVERGENTE`: desde 2027, `vTotIBSMonoItem` ou `vTotCBSMonoItem` diferente do valor próprio mais o da",
         "  retenção, também na NFC-e (rejeições 1070 e 1071, ainda sem data).",
+        "- `ENTREGA_NA_NFCE`: `entrega` na NFC-e ou na NF-e com `tpImp` 6 (rejeição 670, de implementação futura).",
+        "- `ENTREGA_CNPJ_INVALIDO` e `ENTREGA_CPF_INVALIDO`: documento de quem recebe com dígito errado (rejeições 514 e 541).",
+        "- `ORGAO_PUBLICO_SEM_EMPENHO`: item com `motDesICMS` 8 sem `compra.xNEmp` (rejeição 359).",
+        "- `DFE_REFERENCIADO_DUPLICADO` e `DFE_REFERENCIADO_SEM_NITEM`: `DFeReferenciado` repetido ou sem `nItem` (rejeições",
+        "  1072 e 1048, de implementação futura).",
+        "- `DEVOLUCAO_EMITENTE_DIFERENTE`: de 22/03 a 25/04/2027 em produção, devolução de saída cujo item aponta nota que não é do",
+        "  destinatário nem do emitente (rejeição 1194). Desde 26/04/2027 é recusada (1194 e 1330).",
+        "- `CSOSN_FORA_DO_SIMPLES`: emitente com CRT 2 ou 3 e CSOSN, também na NFC-e (rejeição 591, facultativa).",
+        "- `MEI_CFOP_NA_NFCE`: NFC-e de MEI com CST monofásico e CFOP diferente de 5102 (rejeição 337).",
+        "",
+        *_grupos_da_nota(),
         "",
         *_combustivel(),
         "",

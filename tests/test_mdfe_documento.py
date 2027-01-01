@@ -14,7 +14,7 @@ O que se prova:
   422 na entrada.
 
 Fontes: `src/notasbr/schemas/mdfe-3.00/mdfeTiposBasico_v3.00.xsd`; MOC MDF-e 3.00b Anexo I, item 2.2
-(`sources/oficiais/insumos-2026-12-03/mdfe/manuais/MOC-MDFe-Anexo-I-Leiaute-e-Regras-Validao-v3.00b.pdf`); NT
+(`sources/oficiais/insumos-2026-12-03/mdfe/manuais/MDFe-Anexo-I-Leiaute-RV.pdf`); NT
 2024.001 v1.02, 2025.001 v1.03 e 2026.001 v1.00 (`.../mdfe/notas-tecnicas/`). Nada sai da máquina.
 """
 

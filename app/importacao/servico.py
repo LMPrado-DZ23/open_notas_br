@@ -16,7 +16,7 @@ import functools
 import hashlib
 import uuid
 from collections import Counter
-from collections.abc import Callable, Collection
+from collections.abc import Awaitable, Callable, Collection
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -313,7 +313,9 @@ async def criar_previa(
     nome_arquivo: str,
     conteudo: bytes,
     settings: Settings,
+    antes_de_gravar: Callable[[], Awaitable[Tenant]],
 ) -> tuple[Importacao, list[ImportacaoLinha]]:
+    """`antes_de_gravar` confere de novo a credencial, com a empresa travada: a leitura do arquivo demora."""
     exigir_ambiente(contexto.ambiente, settings, tenant, ModeloV2(contexto.modelo))
     # A autenticação já confirmou a transação dela: quem espera a vez aqui não segura conexão do banco.
     preparado = await _fora_do_laco(
@@ -328,6 +330,7 @@ async def criar_previa(
     await db.commit()  # nada gravado até aqui: devolve a conexão antes de esperar a thread
     hash_previa = await _fora_do_laco(_hash_da_previa, contexto, sha256, linhas)
     validas = [linha for linha in linhas if linha.situacao == "valida"]
+    tenant = await antes_de_gravar()
     # Uma trava por tenant: envios simultâneos contam o limite em fila.
     await travar(db, tenant.id, "importacao:previa")
     abertas = await db.scalar(
@@ -543,6 +546,9 @@ async def confirmar(
         .where(ImportacaoLinha.importacao_id == importacao.id, ImportacaoLinha.situacao == "valida")
         .values(situacao="na_fila")
     )
+    if importacao.vinculo_id is None:
+        # A credencial que responde pela emissão é a que confirmou: o worker confere se ela ainda vale.
+        importacao.solicitante = tenant.api_key_prefix
     importacao.estado = "confirmada"
     importacao.confirmada_em = func.now()
     importacao.expira_em = func.now() + timedelta(hours=settings.importacao_espera_max_horas)

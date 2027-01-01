@@ -23,6 +23,7 @@ from pydantic import (
 
 from app.core.competencia import Competencia
 from app.core.identificadores import Cnpj
+from app.core.marca_simulada import SobreDocumento
 from app.db.models.enums import AmbienteFiscal, OrigemFatura, StatusFatura
 from app.db.models.nfse_lote_municipal import StatusLoteMunicipal
 from app.nfse.competencia import DataCompetencia, conferir_mes
@@ -348,7 +349,7 @@ class EmissaoIn(GruposNt009In):
         return valor
 
 
-class DocumentoOut(BaseModel):
+class DocumentoOut(SobreDocumento):
     """Documento fiscal gerado."""
 
     model_config = ConfigDict(from_attributes=True)
@@ -361,7 +362,7 @@ class DocumentoOut(BaseModel):
     tem_xml_autorizado: bool = False
 
 
-class EmissaoOut(BaseModel):
+class EmissaoOut(SobreDocumento):
     """Resultado de uma emissão."""
 
     invoice_id: uuid.UUID
@@ -523,7 +524,7 @@ class LoteRpsIn(BaseModel):
     )
 
 
-class ItemLoteRpsOut(BaseModel):
+class ItemLoteRpsOut(SobreDocumento):
     """Situação da fatura de um RPS do lote."""
 
     invoice_id: uuid.UUID
@@ -534,7 +535,7 @@ class ItemLoteRpsOut(BaseModel):
     erro: str | None = None
 
 
-class LoteRpsOut(BaseModel):
+class LoteRpsOut(SobreDocumento):
     """Lote de RPS: o protocolo do município, a situação do lote e a de cada item."""
 
     id: uuid.UUID

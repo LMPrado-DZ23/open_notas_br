@@ -12,12 +12,15 @@ Sem esses testes, um `continue` esquecido marcaria lote inteiro como falho sem n
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
 from app.batches import service
 from app.batches.csv import LinhaLote, LoteLido
+from app.core.catalogo_erros import ErroDeCliente
+from app.db.models.consumidor import StatusConsumidor
 from app.db.models.enums import StatusFatura, StatusLote, TipoDocumento
 from app.db.models.ops import BatchJob
 from app.nfse.errors import ErroSefin, TipoErroFiscal
@@ -35,6 +38,10 @@ class ResultadoFalso:
 
     def all(self) -> list:
         return [] if self._item is None else [self._item]
+
+    def one(self) -> tuple[StatusLote, None, StatusConsumidor]:
+        """A situação do lote e de quem o pediu: nada o interrompeu."""
+        return StatusLote.PROCESSANDO, None, StatusConsumidor.ATIVO
 
 
 class SessaoFalsa:
@@ -70,6 +77,9 @@ class SessaoFalsa:
             return ResultadoTrava()
         self.executadas.append(consulta)
         return ResultadoFalso(self._existente)
+
+    async def refresh(self, _objeto: object, _campos: list[str], *, with_for_update: bool) -> None:
+        """O lote em memória já é o do banco."""
 
     def __contains__(self, _objeto: object) -> bool:
         return False  # objetos soltos: nada a reler depois do rollback
@@ -222,12 +232,26 @@ class TestProcessarLinha:
         emissao = SimpleNamespace(emitir=emitir)
 
         desfecho = await service._processar_linha(
-            sessao, TENANT, _linha(1), emissao_service=emissao, adapter=None
+            sessao, TENANT, _linha(1), emissao_service=emissao, adapter=None, interrompido=False
         )
 
         assert desfecho["status"] == "ja_existia"
         assert desfecho["invoice_id"] == str(fatura.id)
         assert not chamou, "nota já autorizada não pode ser emitida de novo"
+
+    async def test_onb_070_chave_nova_com_o_comeco_das_do_v2_nao_emite(self) -> None:
+        async def emitir(*_: object, **__: object) -> None:
+            raise AssertionError("nada pode sair")
+
+        with pytest.raises(ErroDeCliente, match="contrato v2"):
+            await service._processar_linha(
+                SessaoFalsa(existente=None),
+                TENANT,
+                replace(_linha(1), idempotency_key="v2:nfse-nacional:pedido"),
+                emissao_service=SimpleNamespace(emitir=emitir),
+                adapter=None,
+                interrompido=False,
+            )
 
     async def test_fatura_nova_e_autorizada(self, monkeypatch) -> None:
         sessao = SessaoFalsa(existente=None)
@@ -239,7 +263,7 @@ class TestProcessarLinha:
         emissao = SimpleNamespace(emitir=emitir)
 
         desfecho = await service._processar_linha(
-            sessao, TENANT, _linha(1), emissao_service=emissao, adapter=None
+            sessao, TENANT, _linha(1), emissao_service=emissao, adapter=None, interrompido=False
         )
 
         assert desfecho["status"] == "autorizado"

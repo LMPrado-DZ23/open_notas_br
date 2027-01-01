@@ -68,9 +68,9 @@ from typing import Any
 import pytest
 import segno
 from app.danfe import gerar
+from app.danfe.comum import chave_em_blocos
 from PIL import Image
 from pypdf import PdfReader
-from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from tests.construir import com_campo, sem_campo
@@ -152,12 +152,10 @@ CASOS = [
 ]
 POR_NOME = {caso.nome: caso for caso in CASOS}
 ID_CASOS = [caso.nome for caso in CASOS]
-PAISAGEM = [POR_NOME[nome] for nome in ("dacte", "damdfe", "dacte_os")]
-ID_PAISAGEM = [caso.nome for caso in PAISAGEM]
 
 PROTOCOLO = {
     "danfe_a4": "135250000000001 15/01/2025 10:31:00",
-    "danfce": "135250000000001 15/01/2025 10:31:00",
+    "danfce": "135250000000001 Data de autorização 15/01/2025 10:31:00",
     "dacte": "135250000000002 20/01/2025 09:05:00",
     "damdfe": "135250000000003 21/01/2025 08:05:00",
     "dacte_os": "152260000000001 26/11/2026 12:00:05",
@@ -241,23 +239,15 @@ def trechos_do(pdf: bytes) -> list[Trecho]:
     return achados
 
 
-def texto_fora_da_area(pdf: bytes, *, area_util: bool = True) -> list[str]:
-    """Trechos desenhados fora da área visível da página (ou da área útil, no A4 paisagem).
-
-    Área útil: o trecho inteiro, medido com a métrica da fonte, cabe até 8 mm da borda direita e
-    fica acima de 12 mm do pé da folha; abaixo disso só as linhas do rodapé ("Gerado
-    localmente..." e "Campos não encontrados...").
-    """
+def texto_fora_da_area(pdf: bytes) -> list[str]:
+    """Trechos desenhados fora da área visível da página, medidos com a métrica da fonte."""
     fora: list[str] = []
     paginas = PdfReader(BytesIO(pdf)).pages
     for trecho in trechos_do(pdf):
         largura = float(paginas[trecho.pagina - 1].mediabox.width)
         altura = float(paginas[trecho.pagina - 1].mediabox.height)
-        limite_x = largura - (8 * mm if area_util else 0)
-        rodape = trecho.texto.startswith(("Gerado localmente", "Campos não encontrados"))
-        piso = 0 if (rodape or not area_util) else 12 * mm
-        dentro_x = trecho.x >= 0 and trecho.x + trecho.largura <= limite_x + 0.5
-        if not (dentro_x and piso <= trecho.y <= altura):
+        dentro_x = trecho.x >= 0 and trecho.x + trecho.largura <= largura + 0.5
+        if not (dentro_x and 0 <= trecho.y <= altura):
             fora.append(trecho.texto)
     return fora
 
@@ -301,7 +291,7 @@ def test_geracao_e_deterministica(caso: Caso) -> None:
 @pytest.mark.parametrize("caso", CASOS, ids=ID_CASOS)
 def test_nenhum_texto_fora_da_pagina(caso: Caso) -> None:
     pdf = gerar(caso.documento, caso.construir(), formato=caso.formato)
-    assert texto_fora_da_area(pdf, area_util=caso in PAISAGEM) == []
+    assert texto_fora_da_area(pdf) == []
 
 
 # ----------------------------------------------------------------------
@@ -395,12 +385,12 @@ def _campos() -> list[Any]:
         ("danfce", "Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica", "3.1.1 texto"),
         (
             "danfce",
-            "Produto 2 10.0000 UN x 3,89 38,90",
+            "Produto 2 10 UN 3,89 38,90",
             "3.1.2 itens: descrição, qtde, un, unit, total",
         ),
         ("danfce", "Qtde. total de itens 2", "3.1.3: quantidade total de itens"),
-        ("danfce", "TOTAL R$ 77,80", "3.1.3 valor total"),
-        ("danfce", "PAGAMENTO (Dinheiro) 77,80", "3.1.3 forma de pagamento e valor pago"),
+        ("danfce", "Valor total R$ 77,80", "3.1.3 valor total"),
+        ("danfce", "Dinheiro 77,80", "3.1.3 forma de pagamento e valor pago"),
         (
             "danfce",
             f"Consulte pela Chave de Acesso em {URL_CONSULTA_NFCE}",
@@ -408,9 +398,9 @@ def _campos() -> list[Any]:
         ),
         ("danfce", chave_formatada(xml_nfce), "3.1.4 chave em 11 blocos"),
         ("danfce", "CONSUMIDOR CPF: 111.444.777-35", "3.1.6: rótulo do consumidor"),
-        ("danfce", "NFC-e número 123", "3.1.7 número"),
-        ("danfce", "Série 1", "3.1.7 série"),
-        ("danfce", "Emissão 15/01/2025 10:30", "3.1.7 data e hora de emissão"),
+        ("danfce", "NFC-e nº 000.000.123", "3.1.7 número"),
+        ("danfce", "Série 001", "3.1.7 série"),
+        ("danfce", "Série 001 15/01/2025 10:30", "3.1.7 data e hora de emissão"),
         (
             "danfce",
             "Protocolo de autorização: " + PROTOCOLO["danfce"],
@@ -419,37 +409,37 @@ def _campos() -> list[Any]:
         # DACTE
         ("dacte", chave_formatada(xml_cte), "MOC CT-e 4.00 Anexo II 2.4: chave em 11 blocos"),
         ("dacte", PROTOCOLO["dacte"], "2.19.1 campo 2 / cap. 3: nProt + dhRecbto"),
-        ("dacte", "FOLHA 01/", "2.12: número de ordem e total de folhas"),
+        ("dacte", "FL 1/1", "2.12: número de ordem e total de folhas"),
         ("dacte", "Transportadora Exemplo LTDA", "2.6 emitente: nome"),
         ("dacte", "TELEFONE 1155556666", "2.6 emitente: telefone"),
-        ("dacte", "Modal 01-Rodoviário", "cap. 3: modal"),
-        ("dacte", "CT-e 456 Série 1 Modelo 57", "cap. 3: número, série, modelo"),
-        ("dacte", "TIPO DO CT-e 0-Normal", "cap. 3: tipo do CT-e (tpCTe)"),
-        ("dacte", "TIPO DO SERVIÇO 0-Normal", "cap. 3: tipo do serviço (tpServ)"),
-        ("dacte", "REMETENTE Remetente Exemplo", "cap. 3: remetente"),
-        ("dacte", "EXPEDIDOR Expedidor Exemplo", "cap. 3: expedidor"),
-        ("dacte", "RECEBEDOR Recebedor Exemplo", "cap. 3: recebedor"),
-        ("dacte", "DESTINATÁRIO Destinatario Exemplo", "cap. 3: destinatário"),
+        ("dacte", "MODAL RODOVIÁRIO", "fig. 5.1: modal"),
+        ("dacte", "MODELO 57 SÉRIE 1 NÚMERO 456", "fig. 5.1: modelo, série, número"),
+        ("dacte", "TIPO DO CT-e 0-Normal", "fig. 5.1: tipo do CT-e (tpCTe)"),
+        ("dacte", "TIPO DO SERVIÇO 0-Normal", "fig. 5.1: tipo do serviço (tpServ)"),
+        ("dacte", "REMETENTE Remetente Exemplo", "fig. 5.1: remetente"),
+        ("dacte", "EXPEDIDOR Expedidor Exemplo", "fig. 5.1: expedidor"),
+        ("dacte", "RECEBEDOR Recebedor Exemplo", "fig. 5.1: recebedor"),
+        ("dacte", "DESTINATÁRIO Destinatario Exemplo", "fig. 5.1: destinatário"),
         (
             "dacte",
             "TOMADOR DO SERVIÇO Destinatario Exemplo",
-            "cap. 3: toma3 informado, pegar da pessoa referenciada (toma=3 destinatário)",
+            "cap. 3: toma3, da pessoa referenciada",
         ),
-        ("dacte", "PRODUTO PREDOMINANTE Mercadoria", "cap. 3: produto predominante"),
-        ("dacte", "VALOR DA CARGA 10.000,00", "cap. 3: valor total da carga"),
-        ("dacte", "COMPONENTES DO VALOR Frete peso: 1.500,00", "cap. 3: componentes do valor"),
-        ("dacte", "VALOR DO SERVIÇO 1.500,00", "cap. 3: vTPrest"),
-        ("dacte", "VALOR A RECEBER 1.500,00", "cap. 3: vRec"),
+        ("dacte", "PRODUTO PREDOMINANTE Mercadoria", "fig. 5.1: produto predominante"),
+        ("dacte", "VALOR TOTAL DA CARGA 10.000,00", "fig. 5.1: valor total da carga"),
+        ("dacte", "NOME Frete peso VALOR 1.500,00", "fig. 5.1: componentes do valor"),
+        ("dacte", "VALOR TOTAL DA PRESTAÇÃO DO SERVIÇO 1.500,00", "fig. 5.1: vTPrest"),
+        ("dacte", "VALOR A RECEBER 1.500,00", "fig. 5.1: vRec"),
         (
             "dacte",
-            "CLASSIFICAÇÃO TRIBUTÁRIA (CST) 00",
-            "cap. 3: Classificação Tributária do Serviço",
+            "CLASSIFICAÇÃO TRIBUTÁRIA DO SERVIÇO (CST) 00",
+            "fig. 5.1: classificação tributária",
         ),
-        ("dacte", "BASE DE CÁLCULO 1.500,00", "cap. 3: base de cálculo do ICMS"),
-        ("dacte", "VALOR DO ICMS 180,00", "cap. 3: valor do ICMS"),
+        ("dacte", "BASE DE CÁLCULO 1.500,00", "fig. 5.1: base de cálculo do ICMS"),
+        ("dacte", "VALOR DO ICMS 180,00", "fig. 5.1: valor do ICMS"),
         (
             "dacte",
-            re.findall(rb"<chave>(\d{44})<", xml_cte)[0].decode(),
+            chave_em_blocos(re.findall(rb"<chave>(\d{44})<", xml_cte)[0].decode()),
             "cap. 3: documentos originários",
         ),
         # DAMDFE
@@ -458,69 +448,71 @@ def _campos() -> list[Any]:
         ("damdfe", "FL 1/1", "fig. 2.7.1: FL n/N"),
         ("damdfe", "Transportadora Exemplo LTDA", "fig. 2.7.1 emitente: razão social"),
         ("damdfe", "RNTRC 12345678", "fig. 2.7.1 emitente: RNTRC (rodo/infANTT/RNTRC)"),
-        ("damdfe", "MDF-e 77 Série 1 Modelo 58", "fig. 2.7.1: modelo, série, número"),
+        ("damdfe", "Modelo 58 Série 1 Número 77", "fig. 2.7.1: modelo, série, número"),
         ("damdfe", "21/01/2025 08:00", "fig. 2.7.1: data e hora de emissão"),
-        ("damdfe", "UF DE INÍCIO SP", "fig. 2.7.1: UF de carregamento"),
-        ("damdfe", "UF DE FIM RJ", "fig. 2.7.1: UF de descarregamento"),
-        ("damdfe", "QUANTIDADE DE CT-e 1", "fig. 2.7.1: Qtd. CTe"),
-        ("damdfe", "QUANTIDADE DE NF-e 1", "fig. 2.7.1: Qtd. NFe"),
+        ("damdfe", "UF Carreg. SP", "fig. 2.7.1: UF de carregamento"),
+        ("damdfe", "UF Descarreg. RJ", "fig. 2.7.1: UF de descarregamento"),
+        ("damdfe", "Qtd. CT-e 1", "fig. 2.7.1: Qtd. CTe"),
+        ("damdfe", "Qtd. NF-e 1", "fig. 2.7.1: Qtd. NFe"),
         (
             "damdfe",
-            "PLACA DO VEÍCULO ABC1D23 RNTRC 12345678",
+            "Placa RNTRC ABC1D23 12345678",
             "fig. 2.7.1 veículo: placa e RNTRC (veicTracao/placa; sem prop, o RNTRC do emitente)",
         ),
         (
             "damdfe",
-            "REBOQUE DEF4G56 RNTRC 87654321",
+            "DEF4G56 87654321",
             "fig. 2.7.1 veículo: reboque com placa e RNTRC (veicReboque/placa e prop/RNTRC)",
         ),
         (
             "damdfe",
-            "MUNICÍPIO/UF Sao Paulo / SP CEP 01001000",
+            "Sao Paulo / SP CEP 01001000",
             "fig. 2.7.1 emitente: município, UF e CEP",
         ),
         ("damdfe", "1-Rodoviário", "XSD 3.00: ide/modal (o leitor antigo lia ide/modTransp)"),
-        ("damdfe", "UFs DO PERCURSO MG", "XSD 3.00: ide/infPercurso/UFPer"),
-        ("damdfe", "TARA (kg) 8500", "XSD 3.00b: veicTracao/tara"),
-        ("damdfe", "CAPACIDADE (kg) 25000", "XSD 3.00b: veicTracao/capKG"),
-        ("damdfe", "TIPO DO TRANSPORTADOR 1-ETC", "XSD 3.00: ide/tpTransp (1 ETC, 2 TAC, 3 CTC)"),
         (
             "damdfe",
-            "CONDUTOR 111.444.777-35 Condutor Exemplo",
+            "Carregamento Descarga UFs Sao Paulo Rio de Janeiro MG",
+            "XSD 3.00: ide/infPercurso/UFPer",
+        ),
+        ("damdfe", "1-ETC 8500 25000", "XSD 3.00b: veicTracao/tara e capKG"),
+        ("damdfe", "Tipo do transportador", "XSD 3.00: ide/tpTransp (1 ETC, 2 TAC, 3 CTC)"),
+        (
+            "damdfe",
+            "Condutor CPF Nome 111.444.777-35 Condutor Exemplo",
             "fig. 2.7.1 condutor: CPF e nome, nessa ordem (veicTracao/condutor)",
         ),
         (
             "damdfe",
-            "VALE-PEDÁGIO 11.444.777/0001-61 / 22.333.444/0001-81 / 998877",
+            "11.444.777/0001-61 22.333.444/0001-81 998877",
             "fig. 2.7.1 vale pedágio: responsável CNPJ, fornecedor CNPJ, nº comprovante (disp/CNPJPg, CNPJForn, "
             "nCompra)",
         ),
         (
             "damdfe",
-            "Gerado localmente por open_notas_br a partir do XML (MOC MDF-e 3.00b, Anexo II, fig. 2.7.1)",
-            "fonte do leiaute declarada (o rodapé antigo dizia que não havia XSD de MDF-e)",
+            "CT-e - 3525 0111 2223 3300 0181 5700 1000 0004 5611 2345 6787",
+            "documentos vinculados",
         ),
-        ("damdfe", "35250111222333000181570010000004561123456787", "documentos vinculados"),
         # DACTE OS: MOC CT-e 4.00 Anexo II, item 4 (correlação XML do CT-e OS x DACTE OS)
         ("dacte_os", chave_formatada(xml_cteos), "2.4 e item 4: chave (Id de infCte) em 11 blocos"),
         ("dacte_os", PROTOCOLO["dacte_os"], "item 4: nProt + dhRecbto de infProt"),
-        ("dacte_os", "FOLHA 01/", "2.12: número de ordem e total de folhas"),
-        ("dacte_os", "NOME/RAZÃO SOCIAL TRANSPORTADORA TESTE", "item 4 emitente: xNome"),
-        ("dacte_os", "CNPJ 11.222.333/0001-81", "item 4 emitente: CNPJ"),
-        ("dacte_os", "INSCRIÇÃO ESTADUAL 123456789", "item 4 emitente: IE"),
-        ("dacte_os", "ENDEREÇO RUA A, 100", "item 4 emitente: xLgr - nro - xCpl"),
-        ("dacte_os", "BAIRRO CENTRO", "item 4 emitente: xBairro"),
-        ("dacte_os", "MUNICÍPIO/UF GOIANIA/GO", "item 4 emitente: xMun e UF"),
+        ("dacte_os", "FL 1/1", "2.12: número de ordem e total de folhas"),
+        ("dacte_os", "IDENTIFICAÇÃO DO EMITENTE TRANSPORTADORA TESTE", "item 4 emitente: xNome"),
+        ("dacte_os", "CNPJ/CPF 11.222.333/0001-81", "item 4 emitente: CNPJ"),
+        ("dacte_os", "IE 123456789", "item 4 emitente: IE"),
+        ("dacte_os", "RUA A, 100", "item 4 emitente: xLgr - nro - xCpl"),
+        ("dacte_os", "RUA A, 100, CENTRO", "item 4 emitente: xBairro"),
+        ("dacte_os", "GOIANIA/GO", "item 4 emitente: xMun e UF"),
         ("dacte_os", "CEP 74000000", "item 4 emitente: CEP"),
         ("dacte_os", "TELEFONE 6233334444", "item 4 emitente: fone"),
-        ("dacte_os", "Modal 01-Rodoviário", "item 4: modal"),
-        ("dacte_os", "CT-e OS 1 Série 1 Modelo 67", "item 4: nCT, serie, mod"),
+        ("dacte_os", "MODAL RODOVIÁRIO", "item 4: modal"),
+        ("dacte_os", "MODELO 67 SÉRIE 1 NÚMERO 1", "item 4: nCT, serie, mod"),
         ("dacte_os", "26/11/2026 12:00", "item 4: dhEmi"),
         ("dacte_os", "TIPO DO CT-e 0-Normal", "item 4: tpCTe"),
         ("dacte_os", "TIPO DO SERVIÇO 6-Transporte de Pessoas", "item 4: tpServ"),
         (
             "dacte_os",
-            "CFOP - NATUREZA DA OPERAÇÃO 6357 - PRESTACAO DE SERVICO DE TRANSPORTE DE PESSOAS",
+            "NAT. DA OPERAÇÃO 6357 - PRESTACAO DE SERVICO DE TRANSPORTE DE PESSOAS",
             "item 4: CFOP - natOp",
         ),
         ("dacte_os", "INÍCIO DA PRESTAÇÃO GO - GOIANIA", "item 4: UFIni - xMunIni"),
@@ -530,32 +522,40 @@ def _campos() -> list[Any]:
             "TÉRMINO DA PRESTAÇÃO DF - 5300108 - BRASILIA",
             "item 4: UFFim - cMunFim - xMunFim",
         ),
-        ("dacte_os", "TOMADOR TOMADOR TESTE", "item 4 tomador: xNome"),
-        ("dacte_os", "ENDEREÇO RUA A, 100, CENTRO", "item 4 tomador: xLgr - nro - xCpl - xBairro"),
+        ("dacte_os", "TOMADOR DO SERVIÇO TOMADOR TESTE", "item 4 tomador: xNome"),
+        (
+            "dacte_os",
+            "ENDEREÇO RUA A, 100, CENTRO UF GO",
+            "item 4 tomador: xLgr - nro - xCpl - xBairro",
+        ),
         ("dacte_os", "FONE 6155556666", "item 4 tomador: fone"),
         ("dacte_os", "DESCRIÇÃO DO SERVIÇO PRESTADO FRETAMENTO EVENTUAL", "item 4: xDescServ"),
-        ("dacte_os", "QUANTIDADE 40.0000", "item 4: qCarga"),
-        ("dacte_os", "FRETAMENTO 1.000,00", "item 4: xNome e vComp de Comp"),
-        ("dacte_os", "VALOR TOTAL DO SERVIÇO 1.000,00", "item 4: vTPrest"),
+        ("dacte_os", "QUANTIDADE 40,0000", "item 4: qCarga"),
+        ("dacte_os", "NOME FRETAMENTO VALOR 1.000,00", "item 4: xNome e vComp de Comp"),
+        ("dacte_os", "VALOR TOTAL DA PRESTAÇÃO DO SERVIÇO 1.000,00", "item 4: vTPrest"),
         ("dacte_os", "VALOR A RECEBER 1.000,00", "item 4: vRec"),
-        ("dacte_os", "CLASSIFICAÇÃO TRIBUTÁRIA (CST) 00", "item 4: CST em ICMS"),
+        ("dacte_os", "CLASSIFICAÇÃO TRIBUTÁRIA DO SERVIÇO (CST) 00", "item 4: CST em ICMS"),
         ("dacte_os", "BASE DE CÁLCULO 1.000,00", "item 4: vBC em ICMS"),
-        ("dacte_os", "ALÍQUOTA DO ICMS 12.00", "item 4: pICMS em ICMS"),
+        ("dacte_os", "ALÍQUOTA DO ICMS 12,00", "item 4: pICMS em ICMS"),
         ("dacte_os", "VALOR DO ICMS 120,00", "item 4: vICMS em ICMS"),
         (
             "dacte_os",
-            "OBSERVAÇÕES Fretamento eventual com parada em Anapolis",
+            "OBSERVAÇÕES GERAIS Fretamento eventual com parada em Anapolis",
             "item 4: xObs de compl",
         ),
         ("dacte_os", "RESPONSÁVEL 4-Emitente do CT-e", "item 4: respSeg de seg"),
         ("dacte_os", "NOME DA SEGURADORA Seguradora Exemplo", "item 4: xSeg de seg"),
         ("dacte_os", "NÚMERO DA APÓLICE 998877", "item 4: nApol de seg"),
-        ("dacte_os", "TAF 123456789012", "item 4: TAF de rodoOS"),
+        ("dacte_os", "TERMO DE AUTORIZAÇÃO DE FRETAMENTO 123456789012", "item 4: TAF de rodoOS"),
         ("dacte_os", "PLACA DO VEÍCULO ABC1D23", "item 4: placa em veic"),
         ("dacte_os", "RENAVAM DO VEÍCULO 12345678901", "item 4: RENAVAM em veic"),
-        ("dacte_os", "CPF/CNPJ DO PROPRIETÁRIO 11.444.777/0001-61", "item 4: CNPJ de prop"),
+        ("dacte_os", "CNPJ/CPF 11.444.777/0001-61", "item 4: CNPJ de prop"),
         ("dacte_os", "TAF DO PROPRIETÁRIO 210987654321", "item 4: TAF de prop"),
-        ("dacte_os", "USO EXCLUSIVO DO EMISSOR ObsCont exemplo", "item 4: xTexto em ObsCont"),
+        (
+            "dacte_os",
+            "USO EXCLUSIVO DO EMISSOR DO CT-E ObsCont exemplo",
+            "item 4: xTexto em ObsCont",
+        ),
         ("dacte_os", "RESERVADO AO FISCO ObsFisco exemplo", "item 4: xTexto em ObsFisco"),
     ]
     return [
@@ -720,19 +720,6 @@ def test_qr_code_e_o_do_campo_do_xml(nome: str, esperado: str | None) -> None:
     assert not mesma_imagem(imagens[0], qr_esperado(esperado + "x")), "o teste distingue conteúdos"
 
 
-@pytest.mark.parametrize(
-    ("nome", "suplemento"),
-    [("dacte", "CTe/infCTeSupl"), ("damdfe", "MDFe/infMDFeSupl"), ("dacte_os", "CTeOS/infCTeSupl")],
-)
-def test_sem_qr_no_xml_o_pdf_sai_sem_qr_e_diz_por_que(nome: str, suplemento: str) -> None:
-    caso = POR_NOME[nome]
-    xml = sem_campo(caso.construir(), suplemento)
-    assert b"qrCod" not in xml
-    pdf = gerar(caso.documento, xml, formato=caso.formato)
-    assert imagens_do_pdf(pdf) == []
-    assert "QR CODE não presente no XML autorizado" in colapsar(texto_normalizado(pdf))
-
-
 def test_nfce_sem_qr_no_xml_avisa_que_falta() -> None:
     caso = POR_NOME["danfce"]
     xml = nfce_cupom(com_qr=False)
@@ -844,22 +831,22 @@ def test_nfce_rotulo_do_consumidor(consumidor: str | None, esperado: str) -> Non
 def test_nfce_totais_pagamentos_troco_mensagem_fiscal_e_entrega() -> None:
     caso = POR_NOME["danfce"]
     corpo = texto_do(caso, nfce_cupom(extras=True))
-    assert "ACRÉSCIMOS (frete, seguro, outras desp.) 2,00" in corpo
-    assert "DESCONTO 1,00" in corpo
-    assert "VALOR A PAGAR R$ 77,80" in corpo
-    assert "PAGAMENTO (Dinheiro) 77,80" in corpo
-    assert "PAGAMENTO (PIX) 50,00" in corpo, "mais de uma forma de pagamento"
-    assert "TROCO 0,20" in corpo
+    assert "Acréscimos R$ 2,00" in corpo
+    assert "Desconto R$ 1,00" in corpo
+    assert "Valor a Pagar R$ 77,80" in corpo
+    assert "Dinheiro 77,80" in corpo
+    assert "PIX 50,00" in corpo, "mais de uma forma de pagamento"
+    assert "Troco R$ 0,20" in corpo
     assert "Mensagem fiscal da UF" in corpo
     assert "Consumidor Exemplo" in corpo
     assert "Rua Entrega, 9, Centro, Sao Paulo, SP" in corpo, "entrega em domicílio: nome e endereço"
     padrao = texto_do(caso, nfce_cupom())
-    assert "VALOR A PAGAR" not in padrao and "ACRÉSCIMOS" not in padrao and "TROCO" not in padrao
+    assert "Valor a Pagar" not in padrao and "Acréscimos" not in padrao and "Troco" not in padrao
 
 
 def test_nfce_valor_de_acrescimo_ilegivel_nao_quebra_a_geracao() -> None:
     xml = com_campo(nfce_cupom(extras=True), "NFe/infNFe/total/ICMSTot/vFrete", "abc")
-    assert "ACRÉSCIMOS" not in texto_do(POR_NOME["danfce"], xml)
+    assert "Acréscimos" not in texto_do(POR_NOME["danfce"], xml)
 
 
 def test_nfce_sem_url_de_consulta_no_xml_diz_que_nao_ha() -> None:
@@ -872,7 +859,7 @@ def test_nfce_descricao_longa_quebra_linha_em_vez_de_cortar() -> None:
     xml = com_campo(nfce_cupom(), "NFe/infNFe/det/prod/xProd", descricao)
     assert "FIM-DA-DESCRICAO" in texto_do(POR_NOME["danfce"], xml)
     pdf = gerar("nfce", xml, formato="cupom")
-    assert texto_fora_da_area(pdf, area_util=False) == []
+    assert texto_fora_da_area(pdf) == []
 
 
 # ----------------------------------------------------------------------
@@ -898,9 +885,9 @@ def test_dacte_tomador_toma4_usa_os_dados_do_proprio_grupo() -> None:
 
 
 @pytest.mark.parametrize("toma3", [None, "9"])
-def test_dacte_sem_tomador_definido_diz_que_nao_foi_informado(toma3: str | None) -> None:
+def test_dacte_sem_tomador_definido_nao_imprime_frase_nossa(toma3: str | None) -> None:
     corpo = colapsar(texto_normalizado(gerar("cte", cte_dacte(toma3=toma3), formato="dacte")))
-    assert "TOMADOR DO SERVIÇO não informado no CT-e" in corpo
+    assert "TOMADOR DO SERVIÇO" in corpo and "não informado" not in corpo
 
 
 @pytest.mark.parametrize(
@@ -908,25 +895,35 @@ def test_dacte_sem_tomador_definido_diz_que_nao_foi_informado(toma3: str | None)
     [
         (
             "ICMS20",
-            ["CST) 20", "BASE DE CÁLCULO 1.350,00", "ALÍQUOTA 12.00", "VALOR DO ICMS 162,00"],
+            [
+                "CST) 20",
+                "BASE DE CÁLCULO 1.350,00",
+                "ALÍQUOTA DO ICMS 12,00",
+                "VALOR DO ICMS 162,00",
+            ],
             [],
         ),
-        ("ICMS20", ["% RED. BC. CALC. 10.00"], []),
-        ("ICMS45", ["CST) 40"], ["BASE DE CÁLCULO", "VALOR DO ICMS"]),
+        ("ICMS20", ["% RED. BC. CALC. 10,00"], []),
+        ("ICMS45", ["CST) 40 BASE DE CÁLCULO ALÍQUOTA DO ICMS VALOR DO ICMS % RED"], []),
         (
             "ICMS60",
-            ["CST) 60", "BASE DE CÁLCULO 1.500,00", "ALÍQUOTA 12.00", "VALOR DO ICMS 180,00"],
+            [
+                "CST) 60",
+                "BASE DE CÁLCULO 1.500,00",
+                "ALÍQUOTA DO ICMS 12,00",
+                "VALOR DO ICMS 180,00",
+            ],
             [],
         ),
         (
             "ICMSOutraUF",
-            ["CST) 90", "BASE DE CÁLCULO 1.425,00", "ALÍQUOTA 7.00", "VALOR DO ICMS 99,75"],
+            ["CST) 90", "BASE DE CÁLCULO 1.425,00", "ALÍQUOTA DO ICMS 7,00", "VALOR DO ICMS 99,75"],
             [],
         ),
-        ("ICMSOutraUF", ["% RED. BC. CALC. 5.00"], []),
+        ("ICMSOutraUF", ["% RED. BC. CALC. 5,00"], []),
         # O XSD fixa CST 90 e indSN 1 no ICMSSN; o grupo não tem base.
-        ("ICMSSN", ["CST) 90"], ["BASE DE CÁLCULO"]),
-        (None, [], ["CST)", "BASE DE CÁLCULO"]),
+        ("ICMSSN", ["CST) 90 BASE DE CÁLCULO ALÍQUOTA DO ICMS"], []),
+        (None, ["(CST) BASE DE CÁLCULO ALÍQUOTA DO ICMS VALOR DO ICMS % RED"], []),
     ],
 )
 def test_dacte_icms_de_cada_variante(
@@ -966,8 +963,8 @@ def test_dacte_imprime_todas_as_chaves_de_nfe(quantidade: int) -> None:
     pdf = gerar("cte", xml, formato="dacte")
     corpo = colapsar(texto_normalizado(pdf))
     for chave in chaves:
-        assert corpo.count(chave) == 1
-    assert texto_fora_da_area(pdf) == []
+        assert corpo.count(chave_em_blocos(chave)) == 1
+    assert all(defeitos_de_desenho(folha, margem=4.9) == [] for folha in ler_paginas(pdf))
     if quantidade == 200:
         assert len(PdfReader(BytesIO(pdf)).pages) >= 3
 
@@ -980,15 +977,15 @@ def test_damdfe_imprime_todas_as_chaves_de_cte_e_de_nfe(quantidade: int) -> None
     pdf = gerar("mdfe", xml, formato="damdfe")
     corpo = colapsar(texto_normalizado(pdf))
     for chave in [*chaves_cte, *chaves_nfe]:
-        assert corpo.count(chave) == 1
+        assert corpo.count(chave_em_blocos(chave)) == 1
     assert texto_fora_da_area(pdf) == []
 
 
 def test_damdfe_com_varios_condutores_lista_todos() -> None:
     corpo = colapsar(texto_normalizado(gerar("mdfe", mdfe_damdfe(condutores=3), formato="damdfe")))
-    assert "CONDUTOR 111.444.777-35 Condutor Exemplo" in corpo
-    assert "CONDUTOR 111.444.777-35 Condutor 2" in corpo
-    assert "CONDUTOR 111.444.777-35 Condutor 3" in corpo
+    assert "111.444.777-35 Condutor Exemplo" in corpo
+    assert "111.444.777-35 Condutor 2" in corpo
+    assert "111.444.777-35 Condutor 3" in corpo
 
 
 def test_damdfe_ignora_chave_de_nfe_e_condutor_vazios() -> None:
@@ -997,11 +994,11 @@ def test_damdfe_ignora_chave_de_nfe_e_condutor_vazios() -> None:
     )
     xml = com_campo(xml, "MDFe/infMDFe/infModal/rodo/veicTracao/condutor/xNome", "")
     corpo = colapsar(texto_normalizado(gerar("mdfe", xml, formato="damdfe")))
-    assert "CHAVES DAS NF-e" not in corpo
-    assert "CONDUTOR" not in corpo
+    assert "NF-e - " not in corpo
+    assert "111.444.777-35" not in corpo
 
 
-@pytest.mark.parametrize("caso", PAISAGEM[:2], ids=ID_PAISAGEM[:2])
+@pytest.mark.parametrize("caso", [POR_NOME["dacte"], POR_NOME["damdfe"]], ids=["dacte", "damdfe"])
 def test_documento_longo_repete_cabecalho_e_numera_as_folhas(caso: Caso) -> None:
     quantidade = 300
     xml = (
@@ -1012,12 +1009,12 @@ def test_documento_longo_repete_cabecalho_e_numera_as_folhas(caso: Caso) -> None
     paginas = paginas_do(caso, xml)
     total = len(paginas)
     assert total >= 3
-    rotulo = "FOLHA {:02d}/{:02d}" if caso.nome == "dacte" else "FL {}/{}"
     for ordem, pagina in enumerate(paginas, start=1):
-        assert rotulo.format(ordem, total) in pagina
+        assert f"FL {ordem}/{total}" in pagina
         assert chave_formatada(xml) in pagina
     for pagina in paginas[1:]:
-        assert "EMITENTE Transportadora Exemplo LTDA" in pagina
+        rotulo_do_emitente = "IDENTIFICAÇÃO DO EMITENTE " if caso.nome == "dacte" else ""
+        assert rotulo_do_emitente + "Transportadora Exemplo LTDA" in pagina
 
 
 # ----------------------------------------------------------------------
@@ -1072,7 +1069,7 @@ def test_ambiente_desconhecido_no_xml_nao_e_tratado_como_producao(caso: Caso) ->
 def test_marca_nao_empurra_texto_para_fora_da_pagina(caso: Caso) -> None:
     xml = caso.construir(tp_amb="2", com_protocolo=False)
     pdf = gerar(caso.documento, xml, formato=caso.formato)
-    assert texto_fora_da_area(pdf, area_util=caso in PAISAGEM) == []
+    assert texto_fora_da_area(pdf) == []
 
 
 @pytest.mark.parametrize("status", ["110", "301", "302", "303", "101", "135", "204"])
@@ -1154,7 +1151,7 @@ def test_etiquetas_levam_a_marca_em_cada_volume() -> None:
     corpo = colapsar(texto_normalizado(gerar("nfe", xml, formato="etiquetas")))
     assert corpo.count("EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO \u2013 SEM VALOR FISCAL") == 3
     pdf = gerar("nfe", xml, formato="etiquetas")
-    assert texto_fora_da_area(pdf, area_util=False) == []
+    assert texto_fora_da_area(pdf) == []
 
 
 # ----------------------------------------------------------------------
@@ -1191,19 +1188,6 @@ async def test_rota_de_representacao_em_homologacao_leva_a_marca(
 # ----------------------------------------------------------------------
 # DACTE OS: o que os casos comuns não cobrem (MOC CT-e 4.00 Anexo II, itens 2.12 e 4)
 # ----------------------------------------------------------------------
-def test_dacte_os_repete_cabecalho_e_numera_as_folhas() -> None:
-    caso = POR_NOME["dacte_os"]
-    xml = cteos_dacte_os()
-    paginas = paginas_do(caso, xml)
-    total = len(paginas)
-    assert total >= 2
-    for ordem, pagina in enumerate(paginas, start=1):
-        assert f"FOLHA {ordem:02d}/{total:02d}" in pagina
-        assert chave_formatada(xml) in pagina
-    for pagina in paginas[1:]:
-        assert "EMITENTE TRANSPORTADORA TESTE" in pagina
-
-
 def test_dacte_os_sem_compl_sai_sem_os_campos_de_uso_livre() -> None:
     corpo = texto_do(POR_NOME["dacte_os"], sem_campo(cteos_dacte_os(), "CTeOS/infCte/compl"))
     assert "ObsCont exemplo" not in corpo
@@ -1232,7 +1216,7 @@ def test_dacte_os_recusa_xml_que_nao_e_cte_os(xml: bytes) -> None:
         gerar("cteos", xml, formato="dacte_os")
 
 
-def test_dacte_os_sem_id_lista_a_chave_como_ausente_e_sai_sem_codigo_de_barras() -> None:
+def test_dacte_os_sem_id_sai_sem_chave_e_sem_codigo_de_barras() -> None:
     from tests.construir import transformar
 
     def sem_id(raiz) -> None:
@@ -1240,5 +1224,5 @@ def test_dacte_os_sem_id_lista_a_chave_como_ausente_e_sai_sem_codigo_de_barras()
             elemento.attrib.pop("Id", None)
 
     corpo = texto_do(POR_NOME["dacte_os"], transformar(cteos_dacte_os(), sem_id))
-    assert "CHAVE DE ACESSO —" in corpo
-    assert "Campos não encontrados no XML: chave" in corpo
+    assert chave_formatada(cteos_dacte_os()) not in corpo
+    assert "não encontrados" not in corpo

@@ -11,7 +11,7 @@ Duas famílias:
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -19,8 +19,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_operador import exigir_bootstrap_ou_operador
-from app.api.deps import resposta_com_segredo, tenant_atual
+from app.api.deps import (
+    chave_adicional_da_requisicao,
+    resposta_com_segredo,
+    tenant_atual,
+    tenant_reconferido,
+)
 from app.core import auditoria
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.db.session import get_session
 from app.tenants import repository as repo
@@ -35,7 +42,7 @@ from app.tenants.schemas import (
     TenantKeyRotacionadaOut,
     TenantOut,
 )
-from app.tenants.service import CredencialInvalida, SlugJaExiste
+from app.tenants.service import SlugJaExiste
 
 HTTP_409 = 409
 
@@ -118,43 +125,36 @@ async def meu_tenant(tenant: Tenant = Depends(tenant_atual)) -> TenantOut:
     dependencies=[Depends(resposta_com_segredo)],
 )
 async def rotacionar_chave(
-    tenant: Tenant = Depends(tenant_atual),
+    tenant: Tenant = Depends(tenant_reconferido),
     db: AsyncSession = Depends(get_session),
     corpo: RotacionarChaveIn | None = None,
 ) -> TenantKeyRotacionadaOut:
     """Gera nova chave e define prazo/escopos, se pedido (§73, §75).
 
     O que não for pedido é herdado da chave atual. A nova nunca pode mais que ela: escopo a mais ou prazo maior
-    responde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem restrição pode pedir qualquer escopo.
+    responde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem escopos
+    declarados pode pedir qualquer um, menos `producao`, que só a administração da plataforma concede.
     """
-    anterior = tenant.api_key_prefix
-    try:
-        atualizado, nova_chave = await service.rotacionar_pela_chave(
-            db,
-            tenant,
-            dias_validade=(corpo.dias_validade if corpo else None),
-            # `escopos=[]` NÃO pode virar `None`: omitir herda os atuais, mas lista vazia significa "nenhum escopo" e
-            # precisa negar tudo.
-            escopos=(
-                [str(e) for e in corpo.escopos]
-                if corpo is not None and corpo.escopos is not None
-                else None
-            ),
-        )
-    except CredencialInvalida as exc:
-        await db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(exc),
-            headers={"WWW-Authenticate": "ApiKey"},
-        ) from exc
+    antes = service.ChaveAntes.de(tenant)
+    atualizado, nova_chave = await service.rotacionar_pela_chave(
+        db,
+        tenant,
+        dias_validade=(corpo.dias_validade if corpo else None),
+        # `escopos=[]` NÃO pode virar `None`: omitir herda os atuais, mas lista vazia significa "nenhum escopo" e
+        # precisa negar tudo.
+        escopos=(
+            [str(e) for e in corpo.escopos]
+            if corpo is not None and corpo.escopos is not None
+            else None
+        ),
+    )
     await service.registrar_troca_de_chave(
         db,
         atualizado,
         acao="tenant.rotacionar_chave",
         resultado="rotacionada",
-        ator=anterior,
-        anterior=anterior,
+        ator=antes.prefixo,
+        antes=antes,
     )
     await db.commit()
     return TenantKeyRotacionadaOut(
@@ -172,10 +172,13 @@ async def rotacionar_chave(
     summary="Cria ou atualiza a configuração fiscal de um prestador num município",
 )
 async def definir_config_fiscal(
+    request: Request,
     dados: TenantFiscalConfigIn,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> TenantFiscalConfigOut:
+    if chave_adicional_da_requisicao(request) is not None:
+        await _recusar_troca_de_ambiente(db, tenant, dados)
     payload = dados.model_dump()
     if dados.regimes_anteriores is not None:
         payload["regimes_anteriores"] = [
@@ -209,6 +212,43 @@ async def listar_config_fiscal(
 ) -> list[TenantFiscalConfigOut]:
     configs = await repo.listar_configs(db, tenant.id)
     return [TenantFiscalConfigOut.model_validate(c) for c in configs]
+
+
+async def _recusar_troca_de_ambiente(
+    db: AsyncSession, tenant: Tenant, dados: TenantFiscalConfigIn
+) -> None:
+    """O escopo `cadastro_fiscal` cuida do cadastro no ambiente em que a empresa já está. Em produção, só atualiza o que já
+    existe naquele município e já diz aquele prestador; em homologação, também cria e completa, se a empresa não está só em
+    produção, mas não apaga o prestador gravado (o pedido seguinte poria outro no lugar). O resto é da chave principal."""
+    existente = await repo.config_a_atualizar(
+        db, tenant.id, dados.municipio_ibge, dados.ambiente, dados.cnpj_prestador
+    )
+    if (
+        existente is not None
+        and existente.cnpj_prestador is not None
+        and dados.cnpj_prestador is None
+    ):
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe=(
+                "a chave adicional não apaga o prestador já cadastrado: repita `cnpj_prestador` no pedido ou use a chave "
+                "principal"
+            ),
+        )
+    if dados.ambiente is AmbienteFiscal.PRODUCAO:
+        pode = dados.cnpj_prestador is not None and (
+            existente is not None and existente.cnpj_prestador == dados.cnpj_prestador
+        )
+    else:
+        usados = {config.ambiente for config in await repo.listar_configs(db, tenant.id)}
+        pode = not usados or dados.ambiente in usados
+    if not pode:
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe=(
+                f"a chave adicional não leva o cadastro deste município para o ambiente {dados.ambiente}: use a chave principal"
+            ),
+        )
 
 
 def _config_exportada(config: TenantFiscalConfig) -> dict[str, str | None]:

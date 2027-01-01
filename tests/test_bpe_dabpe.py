@@ -68,7 +68,8 @@ def _com_protocolo(xml: bytes, *, cstat: str = "100", tp_amb: str = "2") -> byte
 
 
 def _texto(pdf: bytes) -> str:
-    return " ".join(pagina.extract_text() for pagina in PdfReader(io.BytesIO(pdf)).pages)
+    paginas = PdfReader(io.BytesIO(pdf)).pages
+    return " ".join(" ".join(pagina.extract_text().split()) for pagina in paginas)
 
 
 def test_campos_das_divisoes(certificado) -> None:
@@ -132,10 +133,16 @@ def test_campos_das_divisoes(certificado) -> None:
     texto = _texto(
         gerar_representacao("bpe", _com_protocolo(_xml(certificado, documento)), formato="dabpe")
     )
-    for trecho in ("DABPE", "CONEXÃO", "TIPO DE DESCONTO:", "AGÊNCIA", "Boa viagem", "4326 1211"):
+    for trecho in (
+        "CONEXÃO",
+        "TIPO DE DESCONTO: ESTUDANTE",
+        "AGENCIA DE VIAGENS",
+        "Boa viagem",
+        "4326 1211",
+    ):
         assert trecho in texto, trecho
     # Destino da viagem uma vez só (antes, uma por trecho); Porto Alegre também é o endereço do emitente.
-    assert texto.count("Caxias do Sul / RS") == 1
+    assert texto.count("CAXIAS DO SUL (RS)") == 1
 
 
 def test_viagem_de_um_trecho_traz_origem_e_destino_no_trecho(certificado) -> None:
@@ -156,7 +163,7 @@ def test_homologacao_marca_e_producao_autorizada_sem_aviso(certificado) -> None:
 
     producao = _com_protocolo(_xml(certificado, ambiente="1"), tp_amb="1")
     texto = _texto(gerar_representacao("bpe", producao, formato="dabpe"))
-    assert "SEM VALOR FISCAL" not in texto and "PROTOCOLO DE AUTORIZAÇÃO" in texto
+    assert "SEM VALOR FISCAL" not in texto and "Protocolo de autorização: " in texto
 
 
 def test_sem_protocolo_e_passageiro_nao_identificado(certificado) -> None:
@@ -183,7 +190,7 @@ def test_contingencia_suprime_o_protocolo_e_marca_duas_vezes(certificado) -> Non
 
     texto = _texto(gerar_representacao("bpe", assinado, formato="dabpe"))
     assert texto.count("EMITIDO EM CONTINGÊNCIA") >= 2 and "Pendente de autorização" in texto
-    assert "PROTOCOLO DE AUTORIZAÇÃO" not in texto
+    assert "Protocolo de autorização" not in texto
 
     via = _texto(
         gerar_representacao(
@@ -196,7 +203,9 @@ def test_contingencia_suprime_o_protocolo_e_marca_duas_vezes(certificado) -> Non
     assert "Via do Estabelecimento" in via
     # Autorizado depois, o protocolo volta e a marca de contingência sai.
     autorizado = _texto(gerar_representacao("bpe", _com_protocolo(assinado), formato="dabpe"))
-    assert "Pendente de autorização" not in autorizado and "PROTOCOLO DE AUTORIZAÇÃO" in autorizado
+    assert (
+        "Pendente de autorização" not in autorizado and "Protocolo de autorização: " in autorizado
+    )
 
 
 @pytest.mark.parametrize("autorizado", [True, False])
@@ -235,7 +244,8 @@ def test_xml_sem_qr_code_sai_sem_a_imagem(certificado) -> None:
     raiz = etree.fromstring(_xml(certificado))
     raiz.remove(raiz.find(f"{{{NS}}}infBPeSupl"))
     pdf = gerar_representacao("bpe", etree.tostring(raiz), formato="dabpe")
-    assert "QR CODE" not in _texto(pdf)
+    assert not PdfReader(io.BytesIO(pdf)).pages[0].images
+    assert "Protocolo de autorização" in _texto(pdf)
 
 
 @pytest.mark.parametrize(("codigo", "descricao"), [("10", "CAMA"), ("11", "MICRO-ÔNIBUS")])
@@ -276,7 +286,7 @@ def test_ibs_cbs_por_fora_imprime_os_dois_e_o_total_do_df_e_com_rotulo_proprio(c
 
     assert dados.valor_total == "85,00"
     assert (dados.ibs, dados.cbs, dados.total_dfe) == ("0,08", "8,84", "93,92")
-    for trecho in ("VALOR TOTAL R$", "IBS R$", "CBS R$", "TOTAL DO DF-E (COM IBS E CBS) R$"):
+    for trecho in ("Valor total R$", "IBS R$", "CBS R$", "TOTAL DO DF-E (COM IBS E CBS) R$"):
         assert trecho in texto, trecho
     assert "93,92" in texto and "8,84" in texto and "0,08" in texto
 

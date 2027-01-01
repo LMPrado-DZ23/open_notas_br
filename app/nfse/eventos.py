@@ -53,6 +53,7 @@ from app.nfse.eventos_tipos import (
     obter_tipo,
 )
 from app.nfse.leiaute import versao_do_xml, versao_no_ambiente
+from app.nfse.simulada import adapter_da_nota
 
 logger = logging.getLogger(__name__)
 
@@ -160,6 +161,7 @@ async def registrar(
             "POST /v1/emissoes/{id}/cancelamento e os demais eventos não existem no padrão 2.04"
         )
     exigir_producao_habilitada(tenant, modelo=MODELO_NFSE_NACIONAL, ambiente=documento.ambiente)
+    adapter = await adapter_da_nota(sessao, invoice, adapter)
     versao = alvo.versao_leiaute
 
     registro_cert = await certificados.ativo(sessao, tenant.id)
@@ -342,7 +344,7 @@ async def reconsultar(
                 sessao,
                 tenant,
                 documento.ambiente,
-                adapter,
+                await adapter_da_nota(sessao, invoice, adapter),
                 settings or get_settings(),
                 versao_do_xml(documento.xml_autorizado),
             )

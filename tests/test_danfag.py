@@ -7,6 +7,7 @@ teste precisa da Divisão III autorizada.
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 
 import pytest
 from app.danfe import gerar as gerar_representacao
@@ -52,24 +53,34 @@ def test_secoes_do_anexo_ii_a_partir_do_xml() -> None:
     assert destinatario["CNPJ / CPF / OUTROS"] == "123.456.789-09"
     assert destinatario["MATRÍCULA / FORNECIMENTO"] == "LIG-0001"
     assert (
-        destinatario["TOTAL A PAGAR"] == "50,00" and destinatario["MÊS DE REFERÊNCIA"] == "202612"
+        destinatario["TOTAL A PAGAR"] == "50,00" and destinatario["MÊS DE REFERÊNCIA"] == "DEZ/2026"
     )
-    assert dados.itens[0] == (
+    item = dados.itens[0]
+    assert (item.descricao, item.unidade, item.quantidade, item.preco) == (
         "FORNECIMENTO DE AGUA TRATADA",
-        "m³ / 10.00 / 5,00 / 50,00 / 0,10% 0,05 / 0,00% 0,00 / 0,90% 0,45",
+        "m³",
+        "10,00",
+        "5,00",
     )
-    assert dados.itens[-1] == ("TOTAL", "50,00")
-    assert dict(dados.tributos_e_taxas) == {
-        "PIS": "0,32",
-        "COFINS": "1,50",
+    assert item.valor == 50 and item.tributos == (
+        ("0,10%", Decimal("0.05")),
+        ("0,00%", Decimal("0.00")),
+        ("0,90%", Decimal("0.45")),
+    )
+    assert dict(dados.retencoes_e_taxas) == {
+        "PIS": "0,00",
+        "COFINS": "0,00",
+        "IRPJ": "0,00",
+        "CSLL": "0,00",
         "TFS": "0,00",
         "TFU": "0,00",
     }
-    assert (
-        dados.leituras[0][0] == "MEDIDOR HID-0001"
-        and "consumo medido 10.00 m³" in dados.leituras[0][1]
-    )
-    assert dados.historico == [("CONSUMO DE AGUA", "202611: 9.00; 202612: 10.00 (média 9.50)")]
+    assert dados.leituras == [
+        ("HID-0001", "10/11/2026  100,00", "10/12/2026  110,00", "30", "10,00 m³", "10,00 m³")
+    ]
+    assert dados.historico == [
+        ("CONSUMO DE AGUA", {"202611": "9,00 m³", "202612": "10,00 m³"}, "9,50")
+    ]
     assert dict(dados.pagamento)["DÉBITO AUTOMÁTICO"] == "123456"
 
 
@@ -99,10 +110,10 @@ def test_deducao_negativa_qualidade_e_banco() -> None:
 
     dados = extrair_danfag(_xml(documento))
 
-    assert dados.itens[1] == ("DESCONTO", "m³ / 1.00 / 10,00 / -10,00")
-    assert dados.itens[-1] == ("TOTAL", "40,00")
+    desconto = dados.itens[1]
+    assert (desconto.descricao, desconto.valor, desconto.tributos) == ("DESCONTO", -10, ())
     assert dict(dados.pagamento)["DÉBITO AUTOMÁTICO"] == "001 / 1234"
-    assert dados.qualidade[1][0] == "CLORO" and dict(dados.qualidade)["CONCLUSÃO"] == "OK"
+    assert dados.analises[0][0] == "CLORO" and dados.conclusao == "OK"
 
 
 def test_pdf_com_marca_de_homologacao_e_sem_protocolo() -> None:
@@ -111,7 +122,7 @@ def test_pdf_com_marca_de_homologacao_e_sem_protocolo() -> None:
 
     assert TEXTO_HOMOLOGACAO["nfag"] in sem and TEXTO_SEM_PROTOCOLO in sem
     assert TEXTO_SEM_PROTOCOLO not in com and c.PROTOCOLO in com
-    assert "Documento Auxiliar da Nota Fiscal da Água e Saneamento Eletrônica" in com
+    assert "DOCUMENTO AUXILIAR DA NOTA FISCAL DA ÁGUA E SANEAMENTO ELETRÔNICA" in com
 
 
 def test_xml_que_nao_e_nfag_e_recusado() -> None:
@@ -151,4 +162,4 @@ def test_pdf_de_xml_sem_fatura_leituras_historico_nem_qr_code() -> None:
     assert dados.pagamento == [] and dados.leituras == [] and dados.historico == []
     assert dados.qr_code == ""
     assert "INFORMAÇÕES DE PAGAMENTO" not in texto and "HISTÓRICO DE CONSUMO" not in texto
-    assert "QR CODE" not in texto and "DANFAG" in texto
+    assert "DADOS DA NOTA FISCAL" in texto

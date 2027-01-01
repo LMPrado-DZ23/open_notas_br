@@ -26,6 +26,7 @@ from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.nfse.factory import base_do_danfse_permitida, cliente_do_danfse, duble_da_nota
 from app.nfse.leiaute import versao_do_xml, versao_no_ambiente
+from app.nfse.simulada import nota_simulada
 
 ROTA_SEM_FONTE = "rota-sem-fonte"
 HOST_NAO_PERMITIDO = "host-nao-permitido"
@@ -83,7 +84,7 @@ async def fonte_do_adn(
         versao = versao_no_ambiente(documento.ambiente, versao_do_xml(documento.xml_autorizado))
     except ValueError:
         return FonteDoAdn(None, XML_ILEGIVEL)
-    if settings.nfse_adapter == "mock":
+    if settings.nfse_adapter == "mock" or await nota_simulada(sessao, invoice):
         return FonteDoAdn(await duble_da_nota(sessao, invoice, documento))
     try:
         registro = await certificados.ativo(sessao, tenant.id)

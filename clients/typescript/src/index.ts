@@ -22,6 +22,8 @@
 
 /** Resultado de `POST /v1/nfe/emitir`. `autorizada` só é `true` com protocolo do autorizador. */
 export interface NfeEmitida {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   numero: number;
   serie: number;
@@ -38,6 +40,8 @@ export interface NfeEmitida {
 
 /** Estado da contingência de um documento (`GET /v1/contingencia/{chave}`). Não é prova de autorização. */
 export interface Contingencia {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   modelo: string;
   tp_emis: string;
@@ -84,6 +88,8 @@ export interface NfeStatus {
 
 /** `GET /v1/nfe/{chave}/situacao`. */
 export interface NfeSituacao {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   cstat: string;
   motivo: string | null;
@@ -148,6 +154,8 @@ export interface MunicipioNfse {
 /** Resultado de uma manifestação registrada. */
 /** Evento da reforma (IBS/CBS) registrado no autorizador. */
 export interface EventoRtcRegistrado {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   tipo_evento: string;
   descricao: string;
@@ -159,6 +167,8 @@ export interface EventoRtcRegistrado {
 }
 
 export interface ManifestacaoRegistrada {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   tipo_evento: string;
   descricao: string;
@@ -308,6 +318,8 @@ export interface NfeInutilizacao {
 
 /** Desfecho de um evento de NF-e (cancelamento ou carta de correção). */
 export interface NfeEvento {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   tipo_evento: string;
   sequencia: number;
@@ -330,6 +342,8 @@ export interface NfeEvento {
  * `cstat` é o literal da autoridade. `ja_estava_registrado: true` = nada foi enviado agora (repetição ou 573).
  */
 export interface NfceCancelamentoSubstituicao {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   chave_substituta: string;
   tipo_evento: string;
@@ -444,6 +458,7 @@ export type CodigoErro =
   | "SIMPLES_NAO_SUPORTADO"
   | "SIMPLES_SEM_TABELA_VIGENTE"
   | "SIMULACAO_FISCAL_DESABILITADA"
+  | "DOCUMENTO_DE_SIMULACAO"
   | "TENTATIVA_ANTERIOR_NAO_FINAL"
   | "TOTAL_DIVERGENTE"
   | "TRANSMISSAO_NAO_DISPONIVEL"
@@ -491,7 +506,14 @@ export type CodigoErro =
   | "TAF_AUSENTE"
   | "EVENTO_REVOGADO"
   | "INTEGRA_CONTADOR_PROCURADOR_SEM_TERMO"
-  | "INTEGRA_CONTADOR_TERMO_INVALIDO";
+  | "INTEGRA_CONTADOR_TERMO_INVALIDO"
+  | "CHAVES_LIMITE"
+  | "REVOGACAO_SIMULTANEA"
+  | "LOGO_FORMATO_NAO_ACEITO"
+  | "LOGO_GRANDE_DEMAIS"
+  | "LOGO_PIXELS_DEMAIS"
+  | "LOGO_ILEGIVEL"
+  | "LOGO_OCUPADO";
 
 /** Integra Contador (ADR 0042): ambiente do simulador em processo ou do gateway do Serpro. */
 export type AmbienteIntegra = "simulacao" | "producao";
@@ -874,6 +896,8 @@ export interface Problema {
 /** `BPeOut` — BP-e gravado (`/v1/bpe`): `autorizado` só com protocolo de 15 dígitos e `bpeProc`, e sem
  * cancelamento nem substituição; `cstat` é sempre o do autorizador (vazio sem resposta). */
 export interface BPeOut {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   numero: number;
   serie: number;
@@ -896,6 +920,8 @@ export interface BPeOut {
 
 /** `EventoBPeOut` — evento do BP-e; `comprovado` só com `procEventoBPe` gravado (o aceite por 631 não tem). */
 export interface EventoBPeOut {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   tipo_evento: string;
   sequencia: number;
@@ -1045,6 +1071,8 @@ export interface VendaDz23 {
 }
 
 export interface Emissao {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   valor: number;
   descricao: string;
   competencia?: string;
@@ -1177,6 +1205,8 @@ export interface LinhasImportacao {
 
 /** Lote de RPS da NFS-e municipal ABRASF 2.04: `enviado` espera `consultarLoteRps` até sair da fila. */
 export interface LoteRpsSituacao {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   id: string;
   status: "enviando" | "enviado" | "processado" | "rejeitado" | "ambiguo";
   municipio_ibge: string;
@@ -1186,6 +1216,7 @@ export interface LoteRpsSituacao {
   situacao_municipio: "1" | "2" | "3" | "4" | null;
   mensagem: string | null;
   itens: {
+    simulada?: boolean;
     invoice_id: string;
     rps_numero: number;
     rps_serie: string;
@@ -1369,6 +1400,8 @@ export interface PedidoNfe {
 }
 
 export interface NfeGerada {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   xml: string;
   assinado: boolean;
@@ -1433,6 +1466,8 @@ export interface PedidoNfce extends Omit<PedidoNfe, "tipo_emissao"> {
 
 /** `DocumentoEmitidoOut` — desfecho de CT-e/MDF-e. */
 export interface DocumentoTransporte {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   cstat: string;
   motivo?: string | null;
@@ -1447,6 +1482,8 @@ export interface DocumentoTransporte {
 
 /** `EventoOut`/`EventoMDFeOut` — desfecho de evento de CT-e ou de MDF-e. */
 export interface EventoTransporte {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   tipo_evento: string;
   sequencia: number;
@@ -1487,6 +1524,8 @@ export interface StatusNFComOut {
 /** `NFComOut` — NFCom gravada (`/v1/nfcom`): `autorizado` só com protocolo de 16 dígitos e `nfcomProc`; `cstat` é
  * sempre o do autorizador. */
 export interface NFComOut {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   numero: number;
   serie: number;
@@ -1545,6 +1584,8 @@ export interface PagamentoVinculado {
 
 /** `EventoDCeOut` — cancelamento da DC-e (110111, o único evento dela). */
 export interface EventoDCe {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   tipo_evento: string;
   sequencia: number;
@@ -1572,6 +1613,8 @@ export interface StatusDCe {
 /** `DCeOut` — DC-e gravada (`/v1/dce`): `autorizado` só com protocolo de 16 dígitos e `dceProc`; `cstat` é sempre
  * o do autorizador. A DC-e é a declaração de conteúdo de quem NÃO é contribuinte do ICMS (não é documento de venda). */
 export interface DCeOut {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   numero: number;
   serie: number;
@@ -1612,6 +1655,8 @@ export interface EventoGravado {
 
 /** `CTeOSGravadoOut` — CT-e OS gravado neste tenant. */
 export interface CteOsGravado {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   numero?: string | null;
   serie?: string | null;
@@ -1628,6 +1673,8 @@ export interface CteOsGravado {
 }
 
 export interface EventoNf3e {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   tipo_evento: string;
   sequencia: number;
   cstat?: string | null;
@@ -1639,6 +1686,8 @@ export interface EventoNf3e {
 
 /** `NF3eOut` — NF3e (modelo 66) gravada neste tenant (`/v1/nf3e`). */
 export interface Nf3e {
+  /** `true` no documento emitido em simulação; ausente no real. */
+  simulada?: boolean;
   chave: string;
   numero?: string | null;
   serie?: string | null;
@@ -3760,9 +3809,11 @@ export class ClienteNotas {
   async representacaoContingencia(
     chave: string,
     via: "consumidor" | "estabelecimento" = "consumidor",
+    largura?: "80" | "58",
   ): Promise<ArrayBuffer> {
+    const bobina = largura ? `&largura=${largura}` : "";
     const resposta = await this.http(
-      `${this.baseUrl}/v1/contingencia/${encodeURIComponent(chave)}/representacao?via=${via}`,
+      `${this.baseUrl}/v1/contingencia/${encodeURIComponent(chave)}/representacao?via=${via}${bobina}`,
       { headers: this.cabecalhos() },
     );
     if (!resposta.ok) {
@@ -3873,9 +3924,10 @@ export class ClienteNotas {
     return resposta.text();
   }
 
-  /** `GET /v2/{modelo}/documentos/{referencia}/pdf` — a representação impressa do modelo. */
-  async pdfV2(modelo: ModeloV2, referencia: string): Promise<ArrayBuffer> {
-    const resposta = await this.obterBruto(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/pdf`);
+  /** `GET /v2/{modelo}/documentos/{referencia}/pdf` — a representação impressa; `largura` é a bobina da NFC-e. */
+  async pdfV2(modelo: ModeloV2, referencia: string, largura?: "80" | "58"): Promise<ArrayBuffer> {
+    const consulta = largura ? `?largura=${largura}` : "";
+    const resposta = await this.obterBruto(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/pdf${consulta}`);
     return resposta.arrayBuffer();
   }
 
@@ -4310,7 +4362,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 488 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 495 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -4562,6 +4614,21 @@ export class Rotas {
     return this.#chamar("GET", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}`, opcoes);
   }
 
+  /** `GET /v1/consumidor/tenants/{tenant_id}/chaves` — Chaves da empresa: a principal e as adicionais, sem segredo */
+  getV1ConsumidorTenantsPorTenantIdChaves(tenant_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/chaves`, opcoes);
+  }
+
+  /** `POST /v1/consumidor/tenants/{tenant_id}/chaves` — Cria uma chave adicional da empresa, sem tocar nas que já existem */
+  postV1ConsumidorTenantsPorTenantIdChaves(tenant_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/chaves`, opcoes);
+  }
+
+  /** `DELETE /v1/consumidor/tenants/{tenant_id}/chaves/{chave_id}` — Revoga uma chave adicional da empresa; as outras continuam valendo */
+  deleteV1ConsumidorTenantsPorTenantIdChavesPorChaveId(tenant_id: string | number, chave_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("DELETE", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/chaves/${encodeURIComponent(chave_id)}`, opcoes);
+  }
+
   /** `GET /v1/consumidor/tenants/{tenant_id}/empresas` — Empresas do tenant */
   getV1ConsumidorTenantsPorTenantIdEmpresas(tenant_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/empresas`, opcoes);
@@ -4590,6 +4657,11 @@ export class Rotas {
   /** `GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos/{estabelecimento_id}` — Um estabelecimento */
   getV1ConsumidorTenantsPorTenantIdEmpresasPorEmpresaIdEstabelecimentosPorEstabelecimentoId(tenant_id: string | number, empresa_id: string | number, estabelecimento_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/empresas/${encodeURIComponent(empresa_id)}/estabelecimentos/${encodeURIComponent(estabelecimento_id)}`, opcoes);
+  }
+
+  /** `POST /v1/consumidor/tenants/{tenant_id}/rotacionar-chave` — Troca a chave principal da empresa sem a atual (perdida, vencida ou revogada) */
+  postV1ConsumidorTenantsPorTenantIdRotacionarChave(tenant_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/rotacionar-chave`, opcoes);
   }
 
   /** `GET /v1/consumidor/uso` — Requisições autenticadas por dia, tenant e operação (leitura/escrita) */
@@ -5025,6 +5097,21 @@ export class Rotas {
   /** `PUT /v1/me/integra-contador/limites` — Define o teto de requisições e o orçamento do Integra Contador em produção (D37, só o dono) */
   putV1MeIntegraContadorLimites(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("PUT", `/v1/me/integra-contador/limites`, opcoes);
+  }
+
+  /** `GET /v1/me/logos/{documento}` — Dados do logotipo do emitente (a imagem não volta) */
+  getV1MeLogosPorDocumento(documento: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/logos/${encodeURIComponent(documento)}`, opcoes);
+  }
+
+  /** `PUT /v1/me/logos/{documento}` — Guarda ou troca o logotipo do emitente que sai nos impressos */
+  putV1MeLogosPorDocumento(documento: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("PUT", `/v1/me/logos/${encodeURIComponent(documento)}`, opcoes);
+  }
+
+  /** `DELETE /v1/me/logos/{documento}` — Remove o logotipo do emitente; idempotente */
+  deleteV1MeLogosPorDocumento(documento: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("DELETE", `/v1/me/logos/${encodeURIComponent(documento)}`, opcoes);
   }
 
   /** `GET /v1/me/produtores-rurais` — Séries de emitente pessoa física do tenant */

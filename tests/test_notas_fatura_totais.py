@@ -28,7 +28,7 @@ from sqlalchemy import select
 
 from tests import nf3e_comum
 from tests import propriedades as _perfil  # noqa: F401  (registra o perfil do hypothesis)
-from tests.golden_pdf import texto_normalizado
+from tests.impressos_comum import ler_paginas
 from tests.notas_fatura_comum import (
     AJUSTE,
     DEDUCAO,
@@ -59,6 +59,7 @@ from tests.test_aviso_total_dfe import (
     em_producao,
 )
 from tests.test_aviso_total_dfe import _circuitos_limpos as _circuitos_limpos
+from tests.test_dace_modelo import _linhas
 
 VESPERA_HOMOLOGACAO, HOMOLOGACAO = "2027-01-10T23:59:00-03:00", "2027-01-11T00:00:00-03:00"
 VESPERA_PRODUCAO, PRODUCAO = "2027-01-17T23:59:00-03:00", "2027-01-18T00:00:00-03:00"
@@ -388,12 +389,20 @@ async def test_danf3e_mostra_o_sinal_do_item_e_dos_tributos(cliente, cabecalho, 
     volta["IBSCBS"]["gIBSCBS"] |= {"vIBSUF_cents": 12, "vCBS_cents": 108}
     corpo = pedido(modelo, ANTES, volta, linha(modelo, 3000, cclass=SOMA[modelo]), v_prod=3000)
     raiz = await documento_v2(cliente, modelo, cabecalho, corpo)
-    texto = texto_normalizado(gerar_danf3e(etree.tostring(raiz)))
-    assert "(Devolução)" in texto
-    assert "valor R$ -120,00 | PIS/COFINS R$ -11,10 | BC ICMS R$ -120,00" in texto
-    assert "ICMS R$ -20,40" in texto
-    assert "valor R$ 30,00 | PIS/COFINS R$ 0,00 | ICMS R$ 0,00" in texto
-    assert "-0,00" not in texto
+    pdf = gerar_danf3e(etree.tostring(raiz))
+    linhas = [linha for pagina in ler_paginas(pdf) for linha in _linhas(pagina)]
+    item = ("CONSUMO DE ENERGIA ELETRICA", "kWh", "150,00", "0,80")
+    assert (*item, "120,00", "11,10", "120,00", "17,00", "20,40", "") in linhas
+    devolvido = (f"{item[0]} (Devolução)", *item[1:])
+    assert (*devolvido, "-120,00", "-11,10", "-120,00", "17,00", "-20,40", "") in linhas
+    assert ("TOTAL", "", "", "", "30,00", "0,00", "0,00", "", "0,00", "") in linhas
+    assert ("PIS", "0,00", "1,65", "0,00") in linhas and (
+        "COFINS",
+        "0,00",
+        "7,60",
+        "0,00",
+    ) in linhas
+    assert not any("-0,00" in celula for linha in linhas for celula in linha)
 
 
 # ------------------------------------------------------------------------------------------ propriedades

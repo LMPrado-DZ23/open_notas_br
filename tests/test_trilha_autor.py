@@ -162,6 +162,8 @@ def plataforma(app_teste) -> Iterator[None]:
     app_teste.dependency_overrides.pop(get_settings, None)
 
 
+ADICIONAL = {"nome": "autor", "escopos": ["leitura"], "dias_validade": None}
+
 #: Um caso por ação de plataforma: (corpo, ação na trilha). As que só leem não gravam.
 ACOES: dict[tuple[str, str], tuple[dict[str, Any] | None, str]] = {
     ("POST", "/v1/admin/dlq/{item_id}/replay"): (None, "dlq.replay"),
@@ -171,6 +173,8 @@ ACOES: dict[tuple[str, str], tuple[dict[str, Any] | None, str]] = {
         {"escopos": ["leitura"], "dias_validade": 90},
         "tenant.emitir_chave",
     ),
+    ("POST", "/v1/admin/tenants/{tenant_id}/chaves"): (ADICIONAL, "tenant.chave.criar"),
+    ("DELETE", "/v1/admin/tenants/{tenant_id}/chaves/{chave_id}"): (None, "tenant.chave.revogar"),
     ("PUT", "/v1/admin/tenants/{tenant_id}/producao"): ({"modelos": ["nfe"]}, "tenant.producao"),
     ("PUT", "/v1/admin/tenants/{tenant_id}/papeis-dce"): ({"papeis": []}, "tenant.papeis_dce"),
     ("POST", "/v1/admin/consumidores"): ({"slug": "autor", "nome": "Autor"}, "consumidor.criar"),
@@ -223,11 +227,19 @@ async def test_a_acao_de_plataforma_grava_quem_agiu(
         ator, cabecalho = "admin", CAB_ADMIN
     item = await dlq_service.enfileirar(sessao_db, tenant_id=alvo.id, fila="lote", payload={})
     await sessao_db.commit()
+    adicional = await cliente.post(
+        f"/v1/admin/tenants/{alvo.id}/chaves", json=ADICIONAL, headers=CAB_ADMIN
+    )
     antes = await _autores(sessao_db, acao)
 
     resposta = await cliente.request(
         metodo,
-        caminho.format(item_id=item.id, tenant_id=alvo.id, consumidor_id=consumidor["id"]),
+        caminho.format(
+            item_id=item.id,
+            tenant_id=alvo.id,
+            consumidor_id=consumidor["id"],
+            chave_id=adicional.json()["id"],
+        ),
         params={"tenant_id": str(alvo.id)} if "{item_id}" in caminho else None,
         json=corpo,
         headers=cabecalho,

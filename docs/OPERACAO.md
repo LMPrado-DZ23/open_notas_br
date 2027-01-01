@@ -163,6 +163,7 @@ buscar.
 - `POST /v1/me/rotacionar-chave` emite chave nova e invalida a anterior; o valor aparece **uma
   vez** e o banco guarda apenas o hash.
 - A chave nova nunca pode mais que a atual: escopos contidos nos dela e prazo não maior; sem corpo, herda os dois.
+  A chave sem escopos declarados pode pedir qualquer um, menos `producao`, que só a administração da plataforma concede.
   Pedido maior responde `403 ESCOPO_INSUFICIENTE`. **Chave com prazo não se renova sozinha.**
 - Chave vencida, revogada, ou que precisa de mais escopo ou prazo: `POST /v1/admin/tenants/{tenant_id}/chave`, da administração
   da plataforma, com `escopos` e `dias_validade` (os dois obrigatórios; `null` é sem restrição e sem prazo). A anterior deixa de
@@ -230,6 +231,7 @@ forja elo até o ponto da rotação, e o que prova aquele trecho é o `ultimo_ha
 | Job falhando sempre | item em `dlq` | `POST /v1/admin/dlq/{id}/replay?tenant_id=…` com `Authorization: Bearer` de um `SUPER_ADMIN` (em produção) ou `X-Admin-Key` (fora de produção); rota **404** se `ADMIN_HABILITADO=false` — ver `docs/SEGURANCA/admin-producao.md` |
 | **503 `rate-limit-indisponivel`** | Redis indisponível | restaurar o Redis; `RATE_LIMIT_FAIL_CLOSED=false` atende sem cota enquanto isso |
 | `GET .../pdf` devolve **503 `GERADOR_DE_PDF_OCUPADO`** | a empresa passou do limite dela (`PDF_GERACOES_POR_EMPRESA`, mais 3 em espera), a conta dela passou do limite somado (`PDF_GERACOES_POR_CONSUMIDOR`, mais 5), as vagas de geração estão tomadas, ou o processo gerador caiu (falta de memória) | repetir depois do `Retry-After`; se persistir, ver a memória, `PDF_GERACOES_SIMULTANEAS` (3) e os dois limites (2 por consumidor, 1 por empresa). Cada vaga em uso ocupa de 80 a 100 MB, e os limites valem por processo da API. Limite que não combina com os outros é ajustado, com aviso `não cabe em` na partida |
+| `PUT /v1/me/logos/...` devolve **503 `LOGO_OCUPADO`** | a empresa já tem um logotipo sendo processado e 3 em espera, ou o processo tem 2 sendo processados e 8 em espera | repetir depois do `Retry-After`; o envio é raro (um por emitente), então repetição contínua é cliente reenviando sem comparar o `sha256` |
 | A API não sobe: **`configuração inválida: NOME: ...`** | valor fora da faixa ou ilegível na variável citada | corrigir a variável; `NOME=` vazia vale o padrão, menos nas que são texto |
 | Certificado não abre | chave-mestra trocada ou ausente | reenviar o A1 (ver 5.2) |
 | **503 `TRILHA_INDISPONIVEL`** (log `trilha_indisponivel`) | o banco não gravou o uso do certificado em segundos: fora do ar, sem conexão livre (`max_connections`) ou tabela travada por uma rotação de chave | nada foi assinado nem enviado; conferir o banco e repetir. O processo usa até `DB_POOL_SIZE + DB_MAX_OVERFLOW + DB_TRILHA_POOL_SIZE` conexões, mais 2 fixas dos avisos de serviço (37 no padrão) |
@@ -253,8 +255,10 @@ forja elo até o ponto da rotação, e o que prova aquele trecho é o `ultimo_ha
 - Exclusão em cascata existe por foreign key (`tenant_id … ondelete="CASCADE"` em documentos e
   eventos): remover o tenant remove o que é dele. **Não** existe rota de exclusão de tenant na API.
 - Exportação: há download de XML e de PDF por documento; não há exportação em lote.
-- Guarda do documento fiscal e prazo legal: **decisão do operador com o contador**. O sistema não
-  afirma prazo — inventar prazo seria pior que não ter.
+- Guarda do documento fiscal: `app/core/retencao.py` calcula o prazo decadencial de 5 anos (CTN art. 173,
+  `docs/SEGURANCA/RETENCAO.md`) e hoje só serve para recusar a eliminação de dado pessoal da trilha dentro do prazo
+  (`eliminar_dados_pessoais`, ainda sem rota). Nada apaga documento por prazo: a política de guarda é **decisão do
+  operador com o contador**.
 
 ### Importação em lote: acompanhar a fila
 

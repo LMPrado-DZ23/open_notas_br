@@ -25,7 +25,10 @@ from sqlalchemy import select
 
 from tests import dce_comum as c
 from tests.disputa import outro_envio_no_meio
+from tests.ordem_das_travas_comum import gravador
 from tests.verificacao_xmldsig import erros_xsd
+
+__all__ = ["gravador"]
 
 NS = f"{{{c.NS}}}"
 URL_HOMOLOGACAO = "https://homologacao.dce.fazenda.pr.gov.br/dce"
@@ -763,3 +766,10 @@ async def test_series_e_ambientes_tem_sequencias_proprias(
     assert [await numero(), await numero(serie=2), await numero()] == ["1", "1", "2"]
     serie_910 = await cliente.post("/v1/dce", json=_pedido(serie=910), headers=tenant["cabecalho"])
     assert serie_910.status_code == 422
+
+
+async def test_a_emissao_trava_o_contador_na_ordem(
+    cliente, tenant, transporte_falso, gravador
+) -> None:
+    await _autorizada(cliente, tenant, transporte_falso)
+    gravador.conferir_o_contador()

@@ -14,6 +14,7 @@ import re
 import uuid
 
 import pytest
+from app.consumidores.service import Conflito, autorizar_vinculo
 from app.core.config import get_settings
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.certificado_uso import CertificadoUso
@@ -21,13 +22,14 @@ from app.db.models.consumidor import UsoConsumidor, VinculoConsumidor
 from app.db.models.enums import StatusTenant
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant, TenantCertificate, TenantFiscalConfig
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 
 from tests.consumidor_comum import (
     CORPO_NFSE,
     criar_consumidor,
     criar_hierarquia,
     criar_tenant,
+    ja_conferida,
     ligar_admin,
     preparar_emissao_nfse,
     vincular,
@@ -361,6 +363,33 @@ class TestCicloDoVinculo:
             await cliente.get("/v1/emissoes", headers={"X-API-Key": perdedora})
         ).status_code == 401
 
+    async def test_segunda_autorizacao_simultanea_espera_a_primeira_e_vira_conflito(
+        self, sessao_db, cenario
+    ) -> None:
+        """A primeira autorização ainda não gravou: a segunda não a vê na consulta, espera no índice único e, com a
+        gravação da outra, recusa sem derrubar a transação."""
+        import asyncio
+
+        from app.db.session import obter_sessionmaker
+
+        tenant = await sessao_db.get_one(Tenant, uuid.UUID(cenario["tenant"]["id"]))
+        pedido = {"consumidor_slug": "brizu", "escopos": ["leitura"], "autorizado_por": "teste"}
+        async with obter_sessionmaker()() as primeira:
+            await autorizar_vinculo(primeira, tenant, **pedido)
+            segunda = asyncio.create_task(autorizar_vinculo(sessao_db, tenant, **pedido))
+            async with asyncio.timeout(20):
+                while not await primeira.scalar(
+                    text(
+                        "SELECT count(*) FROM pg_locks"
+                        " WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))"
+                    )
+                ):
+                    await asyncio.sleep(0.05)
+            await primeira.commit()
+            with pytest.raises(Conflito, match="já existe vínculo ativo"):
+                await segunda
+        assert await sessao_db.scalar(select(func.count()).select_from(VinculoConsumidor)) == 1
+
     async def test_emissao_concorrente_com_revogacao_nao_entrega_chave_de_vinculo_revogado(
         self, cliente, cenario
     ) -> None:
@@ -380,7 +409,9 @@ class TestCicloDoVinculo:
         async with fabrica() as do_tenant, fabrica() as do_consumidor:
             await service.revogar_vinculo(do_tenant, uuid.UUID(tenant["id"]), vinculo_id)
             emissao = asyncio.create_task(
-                service.emitir_credencial_de_vinculo(do_consumidor, consumidor_id, vinculo_id)
+                service.emitir_credencial_de_vinculo(
+                    do_consumidor, consumidor_id, vinculo_id, reconferir=ja_conferida
+                )
             )
             await asyncio.sleep(0.5)
             assert not emissao.done(), "a emissão leu o vínculo sem esperar a revogação gravar"
@@ -421,10 +452,8 @@ class TestCicloDoVinculo:
             json={"consumidor": "nao-existe", "escopos": ["leitura"]},
             headers=cab,
         )
-        assert desconhecido.status_code == 404
-        assert "encontrado" not in desconhecido.json()["detail"], (
-            "a mensagem não diz se o consumidor existe"
-        )
+        assert desconhecido.status_code == 201, "a resposta não diz se o consumidor existe"
+        assert desconhecido.json()["consumidor_id"] is None
         sem_escopo = await cliente.post(
             "/v1/me/vinculos", json={"consumidor": vinculado["slug"], "escopos": []}, headers=cab
         )
@@ -934,6 +963,9 @@ _ADMINISTRACAO = [
     "PUT /v1/me/produtores-rurais/{serie}",
     "GET /v1/me/produtores-rurais",
     "DELETE /v1/me/produtores-rurais/{serie}",
+    "PUT /v1/me/logos/{documento}",
+    "GET /v1/me/logos/{documento}",
+    "DELETE /v1/me/logos/{documento}",
     "PUT /v1/me/regras-documento",
     "GET /v1/me/regras-documento",
     # Integra Contador (ADR 0042): credencial do contrato com o Serpro e atos perante a Receita em nome do

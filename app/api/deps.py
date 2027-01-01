@@ -10,7 +10,10 @@ from __future__ import annotations
 import logging
 import re
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from fastapi import Depends, Header, HTTPException, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,14 +21,18 @@ from sqlalchemy.orm.attributes import set_committed_value
 
 from app.consumidores import contexto as contexto_consumidor
 from app.consumidores import cota as cota_consumidor
+from app.consumidores import criacao
 from app.consumidores import service as consumidor_service
+from app.contrato_v2 import marca_simulada
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.security import hash_api_key
+from app.db.empresa_travada import travar_empresa
 from app.db.models.consumidor import Consumidor, StatusConsumidor, VinculoConsumidor
 from app.db.models.enums import StatusTenant
-from app.db.models.tenant import Tenant
+from app.db.models.tenant import ChaveDeTenant, Tenant
 from app.db.session import get_session
+from app.tenants import chaves as chaves_da_empresa
 from app.tenants import repository as tenant_repo
 from app.tenants import service as tenant_service
 from app.tenants.service import (
@@ -122,6 +129,16 @@ ROTAS_SO_DO_DONO: tuple[re.Pattern[str], ...] = (
 )
 
 
+#: As únicas rotas de administração que uma chave adicional da empresa alcança, cada uma com escopo próprio, que ela só tem
+#: se foi pedido na criação. Vale para a leitura também. Certificado, CSC, vínculo, troca de chave e o resto de
+#: `ROTAS_SO_DO_DONO` ficam fora de qualquer chave adicional.
+ESCOPOS_DE_ADMINISTRACAO: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"^/v1/me/webhook(/|$)"), "webhook"),
+    (re.compile(r"^/v2/webhooks(/|$)"), "webhook"),
+    (re.compile(r"^/v1/me/config-fiscal$"), "cadastro_fiscal"),
+)
+
+
 #: Únicas rotas do **acesso delegado** (vínculo com `delegacao`, ADR 0025). Lista de permissão, não de bloqueio: rota
 #: nova não abre para o contador sem decisão. Fora dela, o delegado não emite, não cancela, não transmite e não vê
 #: certificado, CSC, credencial nem documento fora da exportação (que aplica documentos, direções e período dele).
@@ -135,7 +152,8 @@ async def consumidor_ativo(db: AsyncSession, consumidor_id: uuid.UUID) -> Consum
     vinculado, o token de pessoa pelo dono. Suspender o consumidor desliga **todas** as chaves dos tenants dele —
     antes elas continuavam valendo, e a suspensão só alcançava a credencial `nbc_`.
     """
-    consumidor = await db.get(Consumidor, consumidor_id)
+    # Relido, aqui e na busca da chave adicional e do vínculo: na reconferência, a sessão devolveria o que leu na entrada.
+    consumidor = await db.get(Consumidor, consumidor_id, populate_existing=True)
     # `consumidores.status` é texto e `StatusConsumidor` é `StrEnum`: o membro é igual ao valor gravado.
     if consumidor is None or consumidor.status != StatusConsumidor.ATIVO:
         raise TenantSuspenso("consumidor suspenso")
@@ -144,32 +162,56 @@ async def consumidor_ativo(db: AsyncSession, consumidor_id: uuid.UUID) -> Consum
 
 async def _autenticar_chave_de_tenant(
     db: AsyncSession, chave: str
-) -> tuple[Tenant, VinculoConsumidor | None, Consumidor]:
-    """Chave do próprio tenant ou credencial de vínculo de outro consumidor (ADR 0015).
+) -> tuple[Tenant, VinculoConsumidor | ChaveDeTenant | None, Consumidor]:
+    """Chave principal do tenant, chave adicional dele ou credencial de vínculo de outro consumidor (ADR 0015).
 
-    A chave do tenant é procurada primeiro, pelo caminho de sempre: quem já usa `X-API-Key` não passa por
-    nada novo. Só a chave que não casa com nenhum tenant é procurada entre os vínculos **ativos**. Devolve também o
-    consumidor que age (dono ou vinculado), já conferido como ativo.
+    A principal é procurada primeiro, pelo caminho de sempre: quem já usa `X-API-Key` não passa por nada novo. Só a que não
+    casa com nenhum tenant é procurada entre as adicionais e, depois, entre os vínculos **ativos**. Devolve também o
+    consumidor que age (o dono, também na adicional, ou o vinculado), já conferido como ativo.
     """
+    adicional: ChaveDeTenant | None = None
+    vinculo: VinculoConsumidor | None = None
     try:
         tenant = await tenant_service.autenticar(db, chave)
     except CredencialInvalida:
-        vinculo = await consumidor_service.vinculo_por_hash(db, hash_api_key(chave))
-        if vinculo is None:
+        chave_hash = hash_api_key(chave)
+        adicional = await chaves_da_empresa.por_hash(db, chave_hash)
+        if adicional is None:
+            vinculo = await consumidor_service.vinculo_por_hash(db, chave_hash)
+        if adicional is None and vinculo is None:
             raise
     else:
         return tenant, None, await consumidor_ativo(db, tenant.consumidor_id)
-    tenant_vinculado = await tenant_repo.por_id(db, vinculo.tenant_id)
-    if tenant_vinculado is None or tenant_vinculado.status is not StatusTenant.ATIVO:
-        raise TenantSuspenso("conta suspensa")
+    if adicional is not None:
+        tenant = await _tenant_ativo(db, adicional.tenant_id)
+        if adicional.expira_em is not None and adicional.expira_em <= datetime.now(UTC):
+            raise CredencialExpirada("API key expirada")
+        agir_com(tenant, escopos=adicional.escopos, prefixo=adicional.prefixo)
+        return tenant, adicional, await consumidor_ativo(db, tenant.consumidor_id)
+    # `vinculo_por_hash` só acha o que tem chave emitida, e só consumidor que existe emite.
+    assert vinculo is not None and vinculo.consumidor_id is not None
+    tenant = await _tenant_ativo(db, vinculo.tenant_id)
     consumidor = await consumidor_ativo(db, vinculo.consumidor_id)
-    # Escopo e identificação da credencial passam a ser os do vínculo **nesta requisição**: toda checagem que
-    # lê `tenant.api_key_escopos` (método, transmissão, produção) e toda trilha que grava
-    # `tenant.api_key_prefix` como ator enxergam a credencial do vinculado. `set_committed_value` muda o objeto
-    # em memória sem marcá-lo como alterado — nada disso é gravado na linha do tenant.
-    set_committed_value(tenant_vinculado, "api_key_escopos", list(vinculo.escopos))
-    set_committed_value(tenant_vinculado, "api_key_prefix", vinculo.chave_prefixo)
-    return tenant_vinculado, vinculo, consumidor
+    agir_com(tenant, escopos=vinculo.escopos, prefixo=vinculo.chave_prefixo)
+    return tenant, vinculo, consumidor
+
+
+async def _tenant_ativo(db: AsyncSession, tenant_id: uuid.UUID) -> Tenant:
+    tenant = await tenant_repo.por_id(db, tenant_id)
+    if tenant is None or tenant.status is not StatusTenant.ATIVO:
+        raise TenantSuspenso("conta suspensa")
+    return tenant
+
+
+def agir_com(tenant: Tenant, *, escopos: list[str] | None, prefixo: str | None) -> None:
+    """Escopo e identificação passam a ser os da credencial usada, **nesta requisição**.
+
+    Toda checagem que lê `tenant.api_key_escopos` (método, transmissão, produção) e toda trilha que grava
+    `tenant.api_key_prefix` como ator enxergam a credencial usada, e não a principal. `set_committed_value` muda o objeto
+    em memória sem marcá-lo como alterado: nada disso é gravado na linha do tenant.
+    """
+    set_committed_value(tenant, "api_key_escopos", None if escopos is None else list(escopos))
+    set_committed_value(tenant, "api_key_prefix", prefixo)
 
 
 @dataclass(frozen=True, slots=True)
@@ -210,6 +252,30 @@ def _recusar_rota_do_dono(caminho: str) -> None:
         )
 
 
+def _administra_com_escopo_proprio(chave: ChaveDeTenant, caminho: str) -> bool:
+    """A chave adicional alcança esta rota de administração? `False` = rota de operação, que segue a regra do método."""
+    if not any(padrao.match(caminho) for padrao in ROTAS_SO_DO_DONO):
+        return False
+    exigido = next((e for padrao, e in ESCOPOS_DE_ADMINISTRACAO if padrao.match(caminho)), None)
+    escopos = chave.escopos or []
+    if exigido is None:
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe=(
+                "chave adicional não administra a empresa (chave, certificado, credencial e vínculo são da chave "
+                "principal ou do consumidor dono)"
+            ),
+        )
+    if exigido not in escopos:
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe=f"a chave adicional não tem o escopo `{exigido}`, que só entra quando pedido na criação dela",
+            escopo_exigido=exigido,
+            escopos=sorted(escopos),
+        )
+    return True
+
+
 def _recusar_fora_da_delegacao(vinculo: VinculoConsumidor, caminho: str) -> None:
     if vinculo.delegacao is not None and not any(p.match(caminho) for p in ROTAS_DO_DELEGADO):
         raise ErroDeCliente(
@@ -224,6 +290,12 @@ def vinculo_da_requisicao(request: Request) -> VinculoConsumidor | None:
     return vinculo if isinstance(vinculo, VinculoConsumidor) else None
 
 
+def chave_adicional_da_requisicao(request: Request) -> ChaveDeTenant | None:
+    """Chave adicional que autenticou a requisição, ou `None` (principal ou vínculo)."""
+    chave = getattr(request.state, "chave_adicional", None)
+    return chave if isinstance(chave, ChaveDeTenant) else None
+
+
 async def marcar_consumidor(
     request: Request,
     db: AsyncSession,
@@ -235,7 +307,8 @@ async def marcar_consumidor(
     ao relatório de uso.
 
     Ordem: contexto primeiro (a recusa por cota também sai no log com o consumidor), cota depois (requisição
-    recusada não executa e não entra no uso), contador por último. O commit fecha só o contador: a autenticação é a
+    recusada não executa e não entra no uso), marca de simulação, contador por último: ele trava a linha do dia até o
+    commit, e nada é lido com ela presa. O commit fecha só o contador: a autenticação é a
     primeira coisa da requisição, não há escrita de rota pendente na sessão. Contar antes da rota é deliberado —
     uso é requisição autenticada, com ou sem sucesso.
     """
@@ -247,6 +320,7 @@ async def marcar_consumidor(
         consumidor.id, tenant_id, tenant.consumidor_id if tenant is not None else None
     )
     await cota_consumidor.verificar(request, consumidor, settings)
+    await marca_simulada.definir_da_requisicao(request, db, tenant_id)
     await consumidor_service.registrar_uso(db, consumidor.id, tenant_id, request.method)
     await db.commit()
 
@@ -278,6 +352,54 @@ def tenant_autenticado(request: Request) -> Tenant:
     return tenant
 
 
+_QUEM_EMITE_OUTRA = (
+    "peça outra a quem administra a empresa: o consumidor dono ou a administração da plataforma"
+)
+
+
+@contextmanager
+def _recusa_da_credencial(request: Request) -> Iterator[None]:
+    """401 ou 403 para a chave que não vale, com o que o portador precisa saber."""
+    try:
+        yield
+    except TenantSuspenso as exc:
+        raise HTTPException(status_code=HTTP_403, detail="conta suspensa") from exc
+    except (CredencialInvalida, CredencialRevogada, CredencialExpirada) as exc:
+        cota_consumidor.recusar_se_ip_esgotado(request)
+        # O portador da chave precisa saber que ela foi revogada: sem isso ele insiste em retry
+        # eterno com credencial morta. Não é pista para quem sonda — quem tem a chave já a tem.
+        if isinstance(exc, CredencialRevogada):
+            detalhe = f"credencial revogada; {_QUEM_EMITE_OUTRA}"
+        elif isinstance(exc, CredencialExpirada):
+            detalhe = f"credencial expirada; {_QUEM_EMITE_OUTRA}"
+        else:
+            detalhe = "credencial inválida — ver docs/integrations/README.md"
+        raise HTTPException(
+            status_code=HTTP_401, detail=detalhe, headers={"WWW-Authenticate": "ApiKey"}
+        ) from exc
+
+
+def _exigir_permissao_na_rota(
+    request: Request, tenant: Tenant, outra: VinculoConsumidor | ChaveDeTenant | None
+) -> None:
+    """O que a credencial, já autenticada, pode nesta rota: o tipo dela, a delegação e o escopo.
+
+    A entrada e a reconferência passam por aqui, para a segunda nunca aceitar o que a primeira recusaria.
+    """
+    # Id, não objeto: a recusa daqui em diante (escopo, cota) ainda responde se a referência já chegou (ONB-080).
+    request.state.tenant_da_credencial = tenant.id
+    administra = False
+    if isinstance(outra, VinculoConsumidor):
+        _recusar_rota_do_dono(request.url.path)
+        _recusar_fora_da_delegacao(outra, request.url.path)
+        request.state.vinculo = outra
+    elif outra is not None:
+        administra = _administra_com_escopo_proprio(outra, request.url.path)
+        request.state.chave_adicional = outra
+    if not administra:
+        _exigir_escopo(tenant, request.method, request.url.path)
+
+
 async def tenant_atual(
     request: Request,
     x_api_key: str | None = Header(
@@ -293,40 +415,41 @@ async def tenant_atual(
             detail="header X-API-Key ausente — ver docs/integrations/README.md",
             headers={"WWW-Authenticate": "ApiKey"},
         )
+    with _recusa_da_credencial(request):
+        tenant, outra, consumidor = await _autenticar_chave_de_tenant(db, x_api_key)
     try:
-        tenant, vinculo, consumidor = await _autenticar_chave_de_tenant(db, x_api_key)
-        # Id, não objeto: a recusa daqui em diante (escopo, cota) ainda responde se a referência já chegou (ONB-080).
-        request.state.tenant_da_credencial = tenant.id
-        if vinculo is not None:
-            _recusar_rota_do_dono(request.url.path)
-            _recusar_fora_da_delegacao(vinculo, request.url.path)
-        request.state.vinculo = vinculo
-        _exigir_escopo(tenant, request.method, request.url.path)
+        _exigir_permissao_na_rota(request, tenant, outra)
         registrar_tenant_autenticado(request, tenant)
         await marcar_consumidor(request, db, consumidor, tenant, settings)
         return tenant
-    except CredencialInvalida as exc:
-        cota_consumidor.recusar_se_ip_esgotado(request)
-        raise HTTPException(
-            status_code=HTTP_401,
-            detail="credencial inválida — ver docs/integrations/README.md",
-            headers={"WWW-Authenticate": "ApiKey"},
-        ) from exc
-    except TenantSuspenso as exc:
-        raise HTTPException(status_code=HTTP_403, detail="conta suspensa") from exc
-    except CredencialRevogada as exc:
-        cota_consumidor.recusar_se_ip_esgotado(request)
-        # O portador da chave precisa saber que ela foi revogada: sem isso ele insiste em retry
-        # eterno com credencial morta. Não é pista para quem sonda — quem tem a chave já a tem.
-        raise HTTPException(
-            status_code=HTTP_401,
-            detail="credencial revogada; peça outra à administração da plataforma",
-            headers={"WWW-Authenticate": "ApiKey"},
-        ) from exc
-    except CredencialExpirada as exc:
-        cota_consumidor.recusar_se_ip_esgotado(request)
-        raise HTTPException(
-            status_code=HTTP_401,
-            detail="credencial expirada; peça outra à administração da plataforma",
-            headers={"WWW-Authenticate": "ApiKey"},
-        ) from exc
+    except (ErroDeCliente, cota_consumidor.LimiteDoConsumidor):
+        # Recusada por escopo ou cota, a chave não entra no contador, mas alguém a tem: a repetição da criação não a anula.
+        await criacao.marcar_em_uso(db, tenant.id, tenant.api_key_prefix)
+        await db.commit()
+        raise
+
+
+async def reconferir_credencial(request: Request, db: AsyncSession) -> Tenant:
+    """A credencial da requisição ainda vale e ainda pode esta rota? Trava a empresa até o fim da transação e confere de novo, com as
+    regras da entrada; senão, 401 ou 403. A chave trocada com sobreposição, por exemplo, ainda autentica e já não administra. A
+    cota não: a requisição já foi contada.
+
+    Para a rota que trabalha entre conferir a chave e gravar, ou que deixa serviço para depois: sem isto, a revogação que passa
+    nesse intervalo não vê o que ela ainda vai gravar, e o serviço continua. Com a trava, um dos dois vem inteiro antes do
+    outro. Chame depois da rede e da leitura do arquivo, que não podem segurar quem revoga, e antes de qualquer registro na
+    trilha (a ordem das travas, em `app/db/empresa_travada.py`). O que ainda não foi enviado ao banco no próprio tenant se perde.
+    """
+    await travar_empresa(db, tenant_autenticado(request).id)
+    with _recusa_da_credencial(request):
+        tenant, outra, _ = await _autenticar_chave_de_tenant(db, request.headers["X-API-Key"])
+    _exigir_permissao_na_rota(request, tenant, outra)
+    return tenant
+
+
+async def tenant_reconferido(
+    request: Request,
+    _autenticado: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> Tenant:
+    """`tenant_atual` já travado e reconferido, para a rota curta: nada de rede nem de arquivo até o commit."""
+    return await reconferir_credencial(request, db)

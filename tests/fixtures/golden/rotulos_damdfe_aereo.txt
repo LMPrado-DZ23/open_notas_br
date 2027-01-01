@@ -1,0 +1,68 @@
+título = DAMDFE 35250111222333000181580010000000771876543212
+--- folha 1, imagens: 117x117:6ef7c34e9d17
+barras = 35250111222333000181580010000000771876543212
+Transportadora Exemplo LTDA 18
+Transportadora Exemplo LTDA 18 = Rua Exemplo 19, 20, Centro 21
+Rua Exemplo 19, 20, Centro 21 = Sao Paulo 23 / SP CEP 00241000
+Sao Paulo 23 / SP CEP 00241000 = CNPJ/CPF: 00.162.333/0001-81 IE: 001711111111
+CNPJ/CPF: 00.162.333/0001-81 IE: 001711111111 = DAMDFE - Documento Auxiliar de Manifesto Eletrônico de Documentos Fiscais
+Modelo
+Série
+Número
+FL
+Data e hora de Emissão
+UF Carreg.
+UF Descarreg.
+Modelo = 58
+Série = 1
+Número = 12
+FL = 1/1
+Data e hora de Emissão = 21/01/2025 08:00
+UF Carreg. = SP
+UF Descarreg. = RJ
+CONTROLE DO FISCO
+Modelo Aéreo de Carga
+Qtd. CT-e
+Qtd. NF-e
+Peso total (Kg)
+Qtd. CT-e = 35
+Qtd. NF-e = 36
+Peso total (Kg) = 38,0038
+Protocolo de autorização
+Chave de Acesso
+Protocolo de autorização = 004150000000003 21/01/2025 08:05:00
+Chave de Acesso = 3525 0111 2223 3300 0181 5800 1000 0000 7718 7654 3212
+3525 0111 2223 3300 0181 5800 1000 0000 7718 7654 3212 = Consulte em https://www.exemplo.fazenda.gov.br/mdfe/qrcode
+Aeronave
+Voo
+Aeronave = Marca de Nacionalidade
+Marca de Matrícula
+Voo = Número
+Data
+Marca de Nacionalidade = PR 26
+Marca de Matrícula = ABC 27
+Número = AB1234 28
+Data = 25/11/2026
+Aeródromo
+Aeródromo = Embarque
+Destino
+Embarque = GRU 29
+Destino = SDU 30
+Informações da Composição da Carga
+Informações da Composição da Carga = Documentos fiscais vinculados ao manifesto
+Unidade de transporte
+Unidade de carga
+Documentos fiscais vinculados ao manifesto = CT-e - 0034 0111 2223 3300 0181 5700 1000 0004 5611 2345 6787
+Observações
+PERCURSO
+PERCURSO = Carregamento
+Descarga
+UFs
+Carregamento = Sao Paulo 15
+Descarga = Rio de Janeiro 33
+UFs = MG
+MODAL AÉREO
+MODAL AÉREO = Modal
+Valor da carga (R$)
+Modal = 2-Aéreo
+Valor da carga (R$) = 37,37

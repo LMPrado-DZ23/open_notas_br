@@ -1,8 +1,9 @@
 """DANFE-COM — documento auxiliar da NFCom, gerado do XML (autorizado ou, sem prova, do assinado).
 
+Este módulo lê o XML; `app.danfe.danfecom_desenho` desenha na disposição da figura do anexo.
+
 Fonte do leiaute: MOC NFCom, Anexo II, v1.00 (`sources/oficiais/nfcom-2026-12-13/MOC_NFCOM_Anexo-II_DANFE-COM_v1.00.pdf`).
-O anexo **não regula posições** (§2.1.2, §2.1.3, §2.1.5); regula o conteúdo de cada divisão, e é isso que sai aqui,
-de cima para baixo:
+O anexo **não regula posições** (§2.1.2, §2.1.3, §2.1.5); regula o conteúdo de cada divisão:
 
 - Divisão I (§2.1.1): razão social, CNPJ com máscara, IE, endereço sem país e o texto do documento auxiliar;
 - Divisão II (§2.1.2): nome e CNPJ/CPF/idOutros do destinatário, endereço, número do cliente (`iCodAssinante`),
@@ -22,7 +23,8 @@ Referências a outros documentos (`gSub` da NFCom de substituição e `chNFComAn
 Anexo II não prevê campo para elas. Saem em um quadro próprio, "REFERÊNCIA A OUTRO DOCUMENTO", logo depois da
 identificação, só quando o XML as traz: acréscimo do motor, sem posição regulada pela fonte (ADR 0019).
 
-A Divisão VIII é livre do emitente (boleto, detalhamento de chamadas) e não sai do XML: não é impressa.
+Da Divisão VIII, livre do emitente, saem só os dados de cobrança que o XML traz (`gFat`: débito automático, código
+de barras e Pix).
 """
 
 from __future__ import annotations
@@ -31,30 +33,25 @@ import re
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from reportlab.lib.units import mm
-from reportlab.pdfgen import canvas
-
 from app.danfe.base import ErroRepresentacao
-from app.danfe.comum import (
-    TEXTO_CONTINGENCIA_FATURA,
-    ZONA_AVISO_PAISAGEM,
-    avisos_sem_valor_fiscal,
-    chave_em_blocos,
-    data_hora_completa,
-    desenhar_avisos,
-    fatura_em_contingencia,
-    protocolo_com_data,
-    qr_para_imagem,
-    sem_residuo,
+from app.danfe.comum import chave_em_blocos, data_hora_completa, sem_residuo
+from app.danfe.formatos import (
+    decimal_do_xml,
+    exigir_decimal,
+    mesmo_valor,
+    moeda,
+    quantia,
+    sinal_do_item,
 )
-from app.danfe.formatos import exigir_decimal, mesmo_valor, moeda, para_repetir
-from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from app.nfcom import MOTIVOS_DE_SUBSTITUICAO
 from notasbr.xml_util import filhos, local, parse_seguro, primeiro, texto, texto_em
 
 #: `uMed` (Anexo I, campo 97): 1 minuto, 2 MB, 3 GB, 4 unidade.
 UNIDADES = {"1": "MIN", "2": "MB", "3": "GB", "4": "UN"}
-TITULO = "Documento Auxiliar da Nota Fiscal Fatura de Serviços de Comunicação Eletrônica"
+#: A letra é a da Divisão I (§2.1.1); a figura do Modelo I abrevia para "Nota Fiscal Fatura".
+TITULO = "Documento Auxiliar da Nota Fiscal de Fatura de Serviços de Comunicação Eletrônica"
+#: Divisão V, na ordem da figura.
+TRIBUTOS = ("PIS", "COFINS", "FUST", "FUNTTEL")
 
 
 @dataclass(slots=True)
@@ -88,15 +85,21 @@ class DadosDanfeCom:
     destinatario_nome: str = ""
     destinatario_documento: str = ""
     destinatario_endereco: str = ""
+    destinatario_ie: str = ""
     codigo_assinante: str = ""
+    periodo: str = ""
+    debito_automatico: str = ""
+    codigo_de_barras: str = ""
+    pix: str = ""
+    #: (rótulo, valor) da tabela de totais da figura.
+    totais: list[tuple[str, str]] = field(default_factory=list)
     telefone_principal: str = ""
     vencimento: str = ""
     referencia: str = ""
     total: str = ""
-    #: `total_do_dfe`: só quando o total do DF-e difere do total do manual.
-    total_dfe: list[tuple[str, str]] = field(default_factory=list)
     itens: list[ItemDanfeCom] = field(default_factory=list)
-    impostos: list[tuple[str, str]] = field(default_factory=list)
+    #: (tributo, base, alíquotas, valor), sempre os quatro da figura; sem o grupo no XML, em branco.
+    impostos: list[tuple[str, str, str, str]] = field(default_factory=list)
     #: (rótulo, texto) das referências do `gSub` e dos itens com `chNFComAnt`.
     referencias: list[tuple[str, str]] = field(default_factory=list)
     mensagem_fiscal: str = ""
@@ -134,6 +137,32 @@ def total_do_dfe(total) -> list[tuple[str, str]]:
     ]
 
 
+def _fcp(total) -> list[tuple[str, str]]:
+    """O FCP à parte quando houver: a coluna "VALOR ICMS" o soma ao ICMS (§2.6, faculdade de separar)."""
+    valor = _valor(total, "ICMSTot/vFCP")
+    if not decimal_do_xml(valor):
+        return []
+    return [("VALOR FCP", moeda(valor))]
+
+
+def _totais(total) -> list[tuple[str, str]]:
+    """A tabela de totais da figura. "VALOR ISENTO" não tem campo no XML e sai em branco."""
+
+    def valor(tag: str) -> str:
+        achado = _valor(total, tag)
+        return moeda(achado) if achado else ""
+
+    return [
+        ("VALOR TOTAL NFF", valor("vNF")),
+        ("TOTAL BASE DE CÁLCULO", valor("ICMSTot/vBC")),
+        ("VALOR ICMS", valor("ICMSTot/vICMS")),
+        *_fcp(total),
+        ("VALOR ISENTO", ""),
+        ("VALOR OUTROS", valor("vOutro")),
+        *total_do_dfe(total),
+    ]
+
+
 def _endereco(no) -> str:
     partes = [_valor(no, tag) for tag in ("xLgr", "nro", "xCpl", "xBairro")]
     cidade = " / ".join(filter(None, (_valor(no, "xMun"), _valor(no, "UF"))))
@@ -146,9 +175,8 @@ def _data(valor: str) -> str:
 
 
 def _sinal(prod) -> int:
-    """Anexo I, observação geral do grupo de totais: o `cClass` de dedução e a devolução multiplicam o item por -1."""
-    deducao = -1 if _valor(prod, "cClass").startswith("5") else 1
-    return -deducao if _valor(prod, "indDevolucao") == "1" else deducao
+    """Anexo I, observação geral do grupo de totais: dedução e devolução entram com sinal negativo."""
+    return sinal_do_item(_valor(prod, "cClass"), _valor(prod, "indDevolucao"))
 
 
 def _item(det) -> tuple[ItemDanfeCom, dict[str, Decimal]]:
@@ -182,8 +210,8 @@ def _item(det) -> tuple[ItemDanfeCom, dict[str, Decimal]]:
     item = ItemDanfeCom(
         descricao=descricao,
         unidade=UNIDADES.get(_valor(prod, "uMed"), _valor(prod, "uMed")),
-        quantidade=_valor(prod, "qFaturada"),
-        unitario=moeda(_valor(prod, "vItem")),
+        quantidade=quantia(_valor(prod, "qFaturada")),
+        unitario=quantia(_valor(prod, "vItem")),
         valor=moeda(parcelas["vProd"]),
         pis_cofins=moeda(parcelas["vPIS"] + parcelas["vCOFINS"]),
         base_icms=moeda(base, sinal=sinal) if base else "",
@@ -256,12 +284,21 @@ def extrair_danfecom(xml: bytes) -> DadosDanfeCom:
             _cnpj_cpf(_valor(dest, "CNPJ") or _valor(dest, "CPF")) or _valor(dest, "idOutros")
         ),
         destinatario_endereco=_endereco(primeiro(dest, "enderDest")),
+        destinatario_ie=_valor(dest, "IE"),
         codigo_assinante=_valor(inf, "assinante/iCodAssinante"),
+        periodo=" a ".join(
+            filter(
+                None, (_data(_valor(inf, f"gFat/{tag}")) for tag in ("dPerUsoIni", "dPerUsoFim"))
+            )
+        ),
+        debito_automatico=_valor(inf, "gFat/codDebAuto"),
+        codigo_de_barras=_valor(inf, "gFat/codBarras"),
+        pix=_valor(inf, "gFat/gPIX/urlQRCodePIX"),
+        totais=_totais(primeiro(inf, "total")),
         telefone_principal=_valor(inf, "assinante/NroTermPrinc"),
         vencimento=_data(_valor(inf, "gFat/dVencFat")),
         referencia=_valor(inf, "gFat/CompetFat"),
         total=moeda(_valor(inf, "total/vNF")),
-        total_dfe=total_do_dfe(primeiro(inf, "total")),
         referencias=_referencias(inf),
         mensagem_fiscal=_valor(inf, "infAdic/infAdFisco"),
         mensagem_contribuinte=" ".join(
@@ -279,12 +316,12 @@ def extrair_danfecom(xml: bytes) -> DadosDanfeCom:
     tributos: dict[str, tuple[Decimal, Decimal, set[str]]] = {}
     for det in filhos(inf, "det"):
         sinal = _sinal(primeiro(det, "prod"))
-        for nome in ("PIS", "COFINS", "FUST", "FUNTTEL"):
+        for nome in TRIBUTOS:
             for grupo in filhos(primeiro(det, "imposto"), nome):
                 base, valor, aliquotas = tributos.get(nome, (Decimal(0), Decimal(0), set()))
                 tributos[nome] = (
-                    base + sinal * exigir_decimal(_valor(grupo, "vBC"), f"{nome}/vBC"),
-                    valor + sinal * exigir_decimal(_valor(grupo, f"v{nome}"), f"{nome}/v{nome}"),
+                    base + exigir_decimal(_valor(grupo, "vBC"), f"{nome}/vBC") * sinal,
+                    valor + exigir_decimal(_valor(grupo, f"v{nome}"), f"{nome}/v{nome}") * sinal,
                     aliquotas | {_valor(grupo, f"p{nome}").replace(".", ",")},
                 )
     dados.itens.append(
@@ -300,172 +337,20 @@ def extrair_danfecom(xml: bytes) -> DadosDanfeCom:
             moeda(somas["vICMS"] + somas["vFCP"]),
         )
     )
-    dados.impostos = [
-        (
-            nome,
-            f"base {moeda(base)}   alíquota {' / '.join(sorted(aliquotas))} %   valor {moeda(sem_residuo(valor))}",
-        )
-        for nome, (base, valor, aliquotas) in tributos.items()
-    ]
+    for nome in TRIBUTOS:
+        if nome in tributos:
+            base, valor, aliquotas = tributos[nome]
+            linha = (nome, moeda(base), " / ".join(sorted(aliquotas)), moeda(sem_residuo(valor)))
+        else:
+            linha = (nome, "", "", "")
+        dados.impostos.append(linha)
     return dados
 
 
-def _cabecalho(f: Folhas, dados: DadosDanfeCom) -> float:
-    pdf, margem = f.pdf, f.margem
-    y = f.altura - margem
-    pdf.setFont("Helvetica-Bold", 12)
-    pdf.setFillColor(ESCURO)
-    pdf.drawString(margem, y, "DANFE-COM")
-    pdf.setFont("Helvetica", 6.6)
-    pdf.drawString(margem, y - 4 * mm, TITULO)
-    pdf.setFont("Helvetica-Bold", 8)
-    pdf.drawRightString(f.largura - margem, y, f"NFCom {dados.numero}  Série {dados.serie}")
-    pdf.setFont("Helvetica", 7)
-    pdf.drawRightString(
-        f.largura - margem, y - 4 * mm, f"Emissão {dados.emissao}   FL {f.folha}/{f.total}"
-    )
-    desenhar_avisos(
-        pdf,
-        avisos_sem_valor_fiscal(
-            "nfcom",
-            dados.ambiente,
-            dados.protocolo,
-            tipo_emissao=dados.tipo_emissao,
-            status=dados.status,
-        ),
-        x_inicio=ZONA_AVISO_PAISAGEM[0],
-        x_fim=ZONA_AVISO_PAISAGEM[1],
-        y=y,
-        tamanho_maximo=8,
-    )
-    return y - 10 * mm
-
-
-def _rodape(f: Folhas, _dados: DadosDanfeCom) -> None:
-    f.pdf.setFont("Helvetica", 5.8)
-    f.pdf.drawString(
-        f.margem,
-        5 * mm,
-        "Gerado por open_notas_br a partir do XML (MOC NFCom, Anexo II v1.00); o XML autorizado prevalece.",
-    )
-
-
-def _quadros(f: Folhas, dados: DadosDanfeCom) -> None:
-    f.bloco(
-        "EMITENTE",
-        [
-            ("RAZÃO SOCIAL", dados.emitente_nome),
-            ("CNPJ", dados.emitente_cnpj),
-            ("INSCRIÇÃO ESTADUAL", dados.emitente_ie),
-            ("ENDEREÇO", dados.emitente_endereco),
-        ],
-    )
-    f.bloco(
-        "ASSINANTE / DESTINATÁRIO",
-        [
-            ("NOME", dados.destinatario_nome),
-            ("CNPJ / CPF / OUTROS", dados.destinatario_documento),
-            ("ENDEREÇO", dados.destinatario_endereco),
-            ("NRO. DO CLIENTE", dados.codigo_assinante),
-            ("TELEFONE PRINCIPAL", dados.telefone_principal),
-            ("VENCIMENTO", dados.vencimento),
-            ("REFERÊNCIA", dados.referencia),
-            ("TOTAL EM REAIS", dados.total),
-            *dados.total_dfe,
-        ],
-    )
-    f.bloco(
-        "IDENTIFICAÇÃO DA NFCOM",
-        [
-            ("NÚMERO / SÉRIE", f"{dados.numero} / {dados.serie}"),
-            ("DATA DE EMISSÃO", dados.emissao),
-            *(
-                # Duas linhas no lugar do protocolo (Anexo II §2.1.3).
-                [
-                    ("PROTOCOLO DE AUTORIZAÇÃO:", TEXTO_CONTINGENCIA_FATURA[0]),
-                    ("", TEXTO_CONTINGENCIA_FATURA[1]),
-                ]
-                if fatura_em_contingencia("nfcom", dados.tipo_emissao, dados.protocolo)
-                else [
-                    (
-                        "PROTOCOLO DE AUTORIZAÇÃO:",
-                        protocolo_com_data(
-                            dados.protocolo, dados.data_autorizacao, ausente="sem protocolo no XML"
-                        ),
-                    )
-                ]
-            ),
-            ("CONSULTE PELA CHAVE DE ACESSO EM", dados.qr_code.split("?", 1)[0]),
-            ("CHAVE DE ACESSO", chave_em_blocos(dados.chave)),
-        ],
-    )
-    if dados.referencias:
-        f.bloco("REFERÊNCIA A OUTRO DOCUMENTO", dados.referencias)
-    f.bloco(
-        "ITENS DA FATURA (UNID. / QUANT. / PREÇO UNIT. R$ / VALOR R$ / PIS/COFINS R$ / BASE CALC. ICMS / "
-        "ALÍQUOTA / ICMS)",
-        [
-            (
-                item.descricao,
-                " / ".join(
-                    (
-                        item.unidade,
-                        item.quantidade,
-                        item.unitario,
-                        item.valor,
-                        item.pis_cofins,
-                        item.base_icms,
-                        item.aliquota,
-                        item.icms,
-                    )
-                ),
-            )
-            for item in dados.itens
-        ],
-    )
-    f.bloco(
-        "TRIBUTOS", dados.impostos or [("TRIBUTOS", "nenhum grupo de PIS, COFINS, FUST ou FUNTTEL")]
-    )
-    f.bloco(
-        "ÁREA DE MENSAGEM FISCAL",
-        [
-            ("INFORMAÇÕES FISCAIS", dados.mensagem_fiscal),
-            *[
-                ("AVISO", aviso)
-                for aviso in avisos_sem_valor_fiscal(
-                    "nfcom",
-                    dados.ambiente,
-                    dados.protocolo,
-                    tipo_emissao=dados.tipo_emissao,
-                    status=dados.status,
-                )
-            ],
-        ],
-    )
-    if dados.mensagem_contribuinte:
-        f.bloco(
-            "MENSAGEM DE INTERESSE DO CONTRIBUINTE", [("INFORMAÇÕES", dados.mensagem_contribuinte)]
-        )
-    qr = qr_para_imagem(dados.qr_code)
-    if qr is not None:
-        f.imagem("QR CODE", qr)
-
-
 def gerar_danfecom(dados: DadosDanfeCom) -> bytes:
-    repetidos = para_repetir(dados)
+    from app.danfe.danfecom_desenho import desenhar_danfecom
 
-    def desenhar(pdf: canvas.Canvas, total: int) -> int:
-        pdf.setTitle(f"DANFE-COM {dados.chave}")
-        folhas = Folhas(
-            pdf,
-            total=total,
-            cabecalho=lambda f: _cabecalho(f, repetidos),
-            rodape=lambda f: _rodape(f, repetidos),
-        )
-        _quadros(folhas, dados)
-        return folhas.fechar()
-
-    return duas_passadas(desenhar)
+    return desenhar_danfecom(dados)
 
 
 __all__ = ["DadosDanfeCom", "extrair_danfecom", "gerar_danfecom", "moeda"]

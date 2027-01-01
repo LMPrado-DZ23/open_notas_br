@@ -172,7 +172,7 @@
 | `POST` | `/v2/{modelo}/documentos/{referencia}/eventos` | Pede um evento (cancelamento, cancelamento por substituição, carta de correção, conciliação financeira, insucesso na entrega, ator interessado, comprovante de entrega, prorrogação da suspensão do ICMS, vinculação de pagamento e o cancelamento dela) com prova | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar` | Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `idempotencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFe) | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
-| `GET` | `/v2/{modelo}/documentos/{referencia}/pdf` | Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `formato` (query), `via` (query), `If-None-Match` (header) |
+| `GET` | `/v2/{modelo}/documentos/{referencia}/pdf` | Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `formato` (query), `via` (query), `largura` (query), `If-None-Match` (header) |
 | `POST` | `/v2/{modelo}/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/documentos/{referencia}/regularizar` | Regulariza agora o documento emitido em contingência, com a mesma chave (o worker faz o mesmo sozinho) | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfeProc); em contingência, o assinado | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
@@ -1212,6 +1212,9 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
+| `entrega` | LocalEntregaIn ou null | não |
+| `autXML` | lista de AutXmlNfeIn ou null | não |
+| `compra` | CompraIn ou null | não |
 | `dhSaiEnt` | string ou null | não |
 | `dPrevEntrega` | string ou null | não |
 | `cMunFGIBS` | string ou null | não |
@@ -1251,10 +1254,7 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `cobr` | CobrIn ou null | não |
 | `gPgtoVinc` | PagamentosVinculadosIn ou null | não |
 | `retirada` | objeto ou null | não |
-| `entrega` | objeto ou null | não |
-| `autXML` | objeto ou null | não |
 | `exporta` | objeto ou null | não |
-| `compra` | objeto ou null | não |
 | `cana` | objeto ou null | não |
 | `cIndOp` | objeto ou null | não |
 | `infRespTec` | objeto ou null | não |
@@ -1391,6 +1391,7 @@ o cancelamento foi pedido e ainda não há desfecho provado; reconsulte o docume
   desse campo, no mesmo ambiente: se ela já tem tentativa autorizada, sem desfecho ou com a chave autorizada
   para outro XML, o 409 traz a referência dela. Duas substitutas simultâneas da mesma venda dão uma `201` e
   uma `409`.
+- `simulacao` e `homologacao` não se substituem: `substitui_referencia` entre as duas recebe 422 `PEDIDO_INVALIDO`.
 - Se o autorizador autorizar duas tentativas da mesma venda (a anterior chegou depois que a substituta já
   tinha saído), a leitura de cada uma traz `outra_nota_da_venda`. Cancele a que não acobertou a operação. O
   campo não aparece com a substituta ainda `em_contingencia`: os dois lados vêm nulos, e a reconsulta da
@@ -1690,6 +1691,2112 @@ Sem resposta do autorizador (504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_pr
 mesma `idempotencia`, como no ECONF: ela devolve a resposta já gravada ou reenvia o mesmo evento, na mesma sequência.
 Quem recebe é a SEFAZ da nota, e por isso a reconsulta do evento também resolve a dúvida.
 
+## Situações fiscais além da venda comum
+
+Um pedido por situação, com dados fictícios. CFOP, CSOSN, CST, natureza e CIOT são **escolha do contribuinte**, com o
+contador: o exemplo mostra o caminho no contrato, não a regra tributária da sua operação. Os de NF-e são de emitente do
+Simples Nacional, sem destaque de imposto. Troque `referencia`, `dhEmi`, as partes e as chaves de `NFref` e, no MDF-e,
+as `chNFe` de `infDoc` pelas suas.
+
+**As chaves são fictícias, de novembro de 2026, e envelhecem.** O MDF-e recusa NF-e relacionada com mais de 6 meses (519):
+copiar o exemplo muito depois, trocando só o `dhEmi`, é recusado. As partes, inscrições e o CIOT também são inventados.
+O motor não controla saldo de entrega futura, consignação ou carga de venda fora do estabelecimento.
+
+### Devolução de compra ao fornecedor
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação.
+
+```json
+{
+  "referencia": "situacao000000000000000000000001",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "DEVOLUCAO DE COMPRA",
+  "tpNF": "1",
+  "finNFe": "4",
+  "indFinal": "0",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11444777000161",
+    "indIEDest": "1",
+    "IE": "105554448",
+    "nome": "Fornecedor de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "5202",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 10000,
+      "vProd_cents": 10000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "900"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 10000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 10000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "90",
+        "vPag_cents": 0
+      }
+    ]
+  },
+  "NFref": [
+    {
+      "refNFe": "52261111444777000161550010000002021000002024"
+    }
+  ]
+}
+```
+
+### Entrada da mercadoria recusada na entrega
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação.
+
+```json
+{
+  "referencia": "situacao000000000000000000000002",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "DEVOLUCAO DE VENDA NAO ENTREGUE",
+  "tpNF": "0",
+  "finNFe": "4",
+  "indFinal": "0",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11144477735",
+    "indIEDest": "9",
+    "nome": "Pessoa de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "1202",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 10000,
+      "vProd_cents": 10000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "900"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 10000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 10000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "90",
+        "vPag_cents": 0
+      }
+    ]
+  },
+  "NFref": [
+    {
+      "refNFe": "52261111222333000181550010000001011000001017"
+    }
+  ]
+}
+```
+
+### Complementar de preço (só a diferença)
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação; quantidade e valor unitário que representam a diferença.
+
+```json
+{
+  "referencia": "situacao000000000000000000000003",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "COMPLEMENTO DE PRECO",
+  "tpNF": "1",
+  "finNFe": "2",
+  "indFinal": "1",
+  "indPres": "0",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11144477735",
+    "indIEDest": "9",
+    "nome": "Pessoa de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "5102",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 1500,
+      "vProd_cents": 1500,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "102"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 1500,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 1500
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "90",
+        "vPag_cents": 0
+      }
+    ]
+  },
+  "NFref": [
+    {
+      "refNFe": "52261111222333000181550010000001011000001017"
+    }
+  ]
+}
+```
+
+### Remessa de brinde ou doação
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação.
+
+```json
+{
+  "referencia": "situacao000000000000000000000004",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "REMESSA EM BONIFICACAO DOACAO OU BRINDE",
+  "tpNF": "1",
+  "finNFe": "1",
+  "indFinal": "1",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11144477735",
+    "indIEDest": "9",
+    "nome": "Pessoa de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "5910",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 10000,
+      "vProd_cents": 10000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "400"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 10000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 10000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "90",
+        "vPag_cents": 0
+      }
+    ]
+  }
+}
+```
+
+### Entrada de compra de pessoa física
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação.
+
+```json
+{
+  "referencia": "situacao000000000000000000000005",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "COMPRA DE PESSOA FISICA",
+  "tpNF": "0",
+  "finNFe": "1",
+  "indFinal": "0",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11144477735",
+    "indIEDest": "9",
+    "nome": "Pessoa de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "1102",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 10000,
+      "vProd_cents": 10000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "900"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 10000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 10000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "01",
+        "vPag_cents": 10000
+      }
+    ]
+  }
+}
+```
+
+### Entrada de compra de produtor rural, com contranota
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação; o tipo de contranota (cIndOpCN).
+
+```json
+{
+  "referencia": "situacao000000000000000000000006",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "COMPRA DE PRODUTOR RURAL",
+  "tpNF": "0",
+  "finNFe": "1",
+  "indFinal": "0",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000",
+    "gContranotaPR": {
+      "cIndOpCN": "2"
+    }
+  },
+  "destinatario": {
+    "documento": "52998224725",
+    "indIEDest": "1",
+    "nome": "Produtor de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000",
+    "IE": "110004248"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "1101",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 10000,
+      "vProd_cents": 10000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "900"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 10000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 10000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "01",
+        "vPag_cents": 10000
+      }
+    ]
+  },
+  "NFref": [
+    {
+      "refNFe": "52261100052998224725559200000003031000003039"
+    }
+  ]
+}
+```
+
+### Transferência para outra filial
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação; se a transferência destaca ICMS ou transfere crédito.
+
+```json
+{
+  "referencia": "situacao000000000000000000000007",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "TRANSFERENCIA DE MERCADORIA",
+  "tpNF": "1",
+  "finNFe": "1",
+  "indFinal": "0",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11222333000262",
+    "indIEDest": "1",
+    "IE": "109876555",
+    "nome": "Loja de Exemplo Filial",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "5152",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 10000,
+      "vProd_cents": 10000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "900"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 10000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 10000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "90",
+        "vPag_cents": 0
+      }
+    ]
+  }
+}
+```
+
+### Venda para entrega futura: simples faturamento
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação.
+
+```json
+{
+  "referencia": "situacao000000000000000000000008",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "SIMPLES FATURAMENTO PARA ENTREGA FUTURA",
+  "tpNF": "1",
+  "finNFe": "1",
+  "indFinal": "1",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11144477735",
+    "indIEDest": "9",
+    "nome": "Pessoa de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "5922",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 10000,
+      "vProd_cents": 10000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "400"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 10000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 10000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "01",
+        "vPag_cents": 10000
+      }
+    ]
+  }
+}
+```
+
+### Venda para entrega futura: entrega da mercadoria
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação; o controle do saldo a entregar é do seu sistema.
+
+```json
+{
+  "referencia": "situacao000000000000000000000009",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "ENTREGA DE VENDA PARA ENTREGA FUTURA",
+  "tpNF": "1",
+  "finNFe": "1",
+  "indFinal": "1",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11144477735",
+    "indIEDest": "9",
+    "nome": "Pessoa de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "5117",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 10000,
+      "vProd_cents": 10000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "102"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 10000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 10000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "90",
+        "vPag_cents": 0
+      }
+    ]
+  },
+  "NFref": [
+    {
+      "refNFe": "52261111222333000181550010000004041000004049"
+    }
+  ]
+}
+```
+
+### Remessa para demonstração
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação.
+
+```json
+{
+  "referencia": "situacao000000000000000000000010",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "REMESSA PARA DEMONSTRACAO",
+  "tpNF": "1",
+  "finNFe": "1",
+  "indFinal": "1",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11144477735",
+    "indIEDest": "9",
+    "nome": "Pessoa de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "5912",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 10000,
+      "vProd_cents": 10000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "400"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 10000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 10000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "90",
+        "vPag_cents": 0
+      }
+    ]
+  }
+}
+```
+
+### Retorno de demonstração feita a pessoa física (entrada da própria loja)
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação.
+
+```json
+{
+  "referencia": "situacao000000000000000000000011",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "RETORNO DE DEMONSTRACAO",
+  "tpNF": "0",
+  "finNFe": "1",
+  "indFinal": "0",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11144477735",
+    "indIEDest": "9",
+    "nome": "Pessoa de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "1913",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 10000,
+      "vProd_cents": 10000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "400"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 10000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 10000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "90",
+        "vPag_cents": 0
+      }
+    ]
+  },
+  "NFref": [
+    {
+      "refNFe": "52261111222333000181550010000006061000006063"
+    }
+  ]
+}
+```
+
+### Remessa em consignação
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação.
+
+```json
+{
+  "referencia": "situacao000000000000000000000012",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "REMESSA EM CONSIGNACAO MERCANTIL",
+  "tpNF": "1",
+  "finNFe": "1",
+  "indFinal": "0",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11444777000161",
+    "indIEDest": "1",
+    "IE": "105554448",
+    "nome": "Consignatario de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "5917",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 10000,
+      "vProd_cents": 10000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "900"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 10000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 10000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "90",
+        "vPag_cents": 0
+      }
+    ]
+  }
+}
+```
+
+### Devolução do que se recebeu em consignação
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação.
+
+```json
+{
+  "referencia": "situacao000000000000000000000013",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "DEVOLUCAO DE CONSIGNACAO",
+  "tpNF": "1",
+  "finNFe": "4",
+  "indFinal": "0",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11444777000161",
+    "indIEDest": "1",
+    "IE": "105554448",
+    "nome": "Consignante de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "5918",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 10000,
+      "vProd_cents": 10000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "900"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 10000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 10000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "90",
+        "vPag_cents": 0
+      }
+    ]
+  },
+  "NFref": [
+    {
+      "refNFe": "52261111444777000161550010000002021000002024"
+    }
+  ]
+}
+```
+
+### Baixa de estoque por perda, roubo ou deterioração
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação; se a baixa pede nota, o destinatário e o estorno do crédito.
+
+```json
+{
+  "referencia": "situacao000000000000000000000014",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "BAIXA DE ESTOQUE POR PERDA",
+  "tpNF": "1",
+  "finNFe": "1",
+  "indFinal": "0",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11222333000181",
+    "indIEDest": "1",
+    "IE": "109876547",
+    "nome": "Loja de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "5927",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 10000,
+      "vProd_cents": 10000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "900"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 10000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 10000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "90",
+        "vPag_cents": 0
+      }
+    ]
+  }
+}
+```
+
+### Remessa para conserto
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação.
+
+```json
+{
+  "referencia": "situacao000000000000000000000015",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "REMESSA PARA CONSERTO",
+  "tpNF": "1",
+  "finNFe": "1",
+  "indFinal": "0",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11444777000161",
+    "indIEDest": "1",
+    "IE": "105554448",
+    "nome": "Oficina de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "5915",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 10000,
+      "vProd_cents": 10000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "400"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 10000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 10000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "90",
+        "vPag_cents": 0
+      }
+    ]
+  }
+}
+```
+
+### Retorno de conserto: a loja consertou o bem e o devolve ao dono
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação. Aqui o emitente é a loja que consertou, o destinatário é o dono do bem e a chave em NFref é a da remessa que o dono emitiu.
+
+```json
+{
+  "referencia": "situacao000000000000000000000016",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "RETORNO DE CONSERTO",
+  "tpNF": "1",
+  "finNFe": "1",
+  "indFinal": "0",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11444777000161",
+    "indIEDest": "1",
+    "IE": "105554448",
+    "nome": "Dono do Bem de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "5916",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 10000,
+      "vProd_cents": 10000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "400"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 10000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 10000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "90",
+        "vPag_cents": 0
+      }
+    ]
+  },
+  "NFref": [
+    {
+      "refNFe": "52261111444777000161550010000002021000002024"
+    }
+  ]
+}
+```
+
+### Venda fora do estabelecimento: remessa da carga
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação; o destinatário da remessa.
+
+```json
+{
+  "referencia": "situacao000000000000000000000017",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "REMESSA PARA VENDA FORA DO ESTABELECIMENTO",
+  "tpNF": "1",
+  "finNFe": "1",
+  "indFinal": "0",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11222333000181",
+    "indIEDest": "1",
+    "IE": "109876547",
+    "nome": "Loja de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "5904",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 50000,
+      "vProd_cents": 50000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "900"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 50000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 50000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "90",
+        "vPag_cents": 0
+      }
+    ]
+  }
+}
+```
+
+### Venda fora do estabelecimento: a venda feita na rua
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação.
+
+```json
+{
+  "referencia": "situacao000000000000000000000018",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "VENDA FORA DO ESTABELECIMENTO",
+  "tpNF": "1",
+  "finNFe": "1",
+  "indFinal": "1",
+  "indPres": "5",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11144477735",
+    "indIEDest": "9",
+    "nome": "Pessoa de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "5104",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 10000,
+      "vProd_cents": 10000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "102"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 10000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 10000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "01",
+        "vPag_cents": 10000
+      }
+    ]
+  },
+  "NFref": [
+    {
+      "refNFe": "52261111222333000181550010000005051000005056"
+    }
+  ]
+}
+```
+
+### Venda fora do estabelecimento: retorno da sobra
+
+`POST /v2/nfe/documentos`. Escolha sua: CFOP, CSOSN, PIS/COFINS (CST 49 zerado) e natureza da operação.
+
+```json
+{
+  "referencia": "situacao000000000000000000000019",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "natOp": "RETORNO DE REMESSA PARA VENDA FORA DO ESTABELECIMENTO",
+  "tpNF": "0",
+  "finNFe": "1",
+  "indFinal": "0",
+  "indPres": "1",
+  "emitente": {
+    "cnpj": "11222333000181",
+    "nome": "Loja de Exemplo",
+    "ie": "109876547",
+    "crt": "1",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11222333000181",
+    "indIEDest": "1",
+    "IE": "109876547",
+    "nome": "Loja de Exemplo",
+    "logradouro": "Rua do Exemplo",
+    "numero": "10",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "itens": [
+    {
+      "cProd": "SKU1",
+      "xProd": "Produto de exemplo",
+      "NCM": "61091000",
+      "CFOP": "1904",
+      "uCom": "UN",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 40000,
+      "vProd_cents": 40000,
+      "indTot": "1",
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "900"
+      },
+      "PIS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pPIS_ppm": 0,
+        "vPIS_cents": 0
+      },
+      "COFINS": {
+        "CST": "49",
+        "vBC_cents": 0,
+        "pCOFINS_ppm": 0,
+        "vCOFINS_cents": 0
+      }
+    }
+  ],
+  "total": {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 40000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 40000
+  },
+  "transp": {
+    "modFrete": "9"
+  },
+  "pag": {
+    "detPag": [
+      {
+        "tPag": "90",
+        "vPag_cents": 0
+      }
+    ]
+  },
+  "NFref": [
+    {
+      "refNFe": "52261111222333000181550010000005051000005056"
+    }
+  ]
+}
+```
+
+### Salão com profissional parceiro (cota-parte fora da base)
+
+`POST /v2/nfse-nacional/documentos`. Escolha sua: cTribNac, NBS, o valor e o documento da cota-parte e o tratamento no seu regime; o cadastro (`PUT /v1/me/config-fiscal`) vem antes.
+
+```json
+{
+  "referencia": "situacao000000000000000000000020",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "emitente": {
+    "CNPJ": "11222333000181",
+    "xNome": "SALAO DE EXEMPLO LTDA",
+    "regTrib": {
+      "opSimpNac": "1",
+      "regEspTrib": "0"
+    }
+  },
+  "documento": {
+    "cLocEmi": "3550308",
+    "dCompet": "2026-12-10",
+    "tpEmit": "1",
+    "toma": {
+      "CPF": "11144477735",
+      "xNome": "Cliente de Exemplo"
+    },
+    "serv": {
+      "locPrest": {
+        "cLocPrestacao": "3550308"
+      },
+      "cServ": {
+        "cTribNac": "060101",
+        "cNBS": "126021000",
+        "xDescServ": "Corte e escova"
+      }
+    },
+    "valores": {
+      "vServPrest": {
+        "vServ_cents": 10000
+      },
+      "vAjusteBC": {
+        "documentos": {
+          "docAjusteBC": [
+            {
+              "tpAjusteBC": "9",
+              "vTotDoc_cents": 4000,
+              "vAjusteAplic_cents": 4000,
+              "docOutro": {
+                "nDoc": "1",
+                "xDoc": "Recibo da cota-parte"
+              },
+              "fornec": {
+                "CNPJ": "11444777000161",
+                "xNome": "Profissional Parceiro"
+              }
+            }
+          ]
+        }
+      },
+      "trib": {
+        "tribMun": {
+          "tribISSQN": "1",
+          "tpRetISSQN": "1"
+        },
+        "totTrib": {
+          "vTotTrib": {
+            "vTotTribFed_cents": 0,
+            "vTotTribEst_cents": 0,
+            "vTotTribMun_cents": 0
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+### MDF-e de carga própria com transportador autônomo
+
+`POST /v2/mdfe/documentos`. Escolha sua: CIOT, pagamento do frete, tpProp, produto predominante e seguro.
+
+```json
+{
+  "referencia": "situacao000000000000000000000021",
+  "ambiente": "simulacao",
+  "calculo": {
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1",
+    "arredondamento": "nbr5891-half-even-v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "emitente": {
+    "CNPJ": "11222333000181",
+    "IE": "109876547",
+    "xNome": "LOJA DE EXEMPLO LTDA",
+    "enderEmit": {
+      "xLgr": "RUA DO EXEMPLO",
+      "nro": "10",
+      "xBairro": "CENTRO",
+      "cMun": "5208707",
+      "CEP": "74000000",
+      "UF": "GO"
+    }
+  },
+  "documento": {
+    "ide": {
+      "tpEmit": "2",
+      "tpTransp": "2",
+      "modal": "1",
+      "UFIni": "GO",
+      "UFFim": "DF",
+      "infMunCarrega": [
+        {
+          "cMunCarrega": "5208707"
+        }
+      ]
+    },
+    "infModal": {
+      "versaoModal": "3.00",
+      "rodo": {
+        "infANTT": {
+          "infCIOT": [
+            {
+              "CIOT": "123456789012",
+              "CNPJ": "11222333000181"
+            }
+          ],
+          "infContratante": [
+            {
+              "CNPJ": "11222333000181",
+              "xNome": "LOJA DE EXEMPLO LTDA"
+            }
+          ],
+          "infPag": [
+            {
+              "CNPJ": "11222333000181",
+              "xNome": "LOJA DE EXEMPLO LTDA",
+              "Comp": [
+                {
+                  "tpComp": "99",
+                  "vComp_cents": 80000,
+                  "xComp": "FRETE"
+                }
+              ],
+              "vContrato_cents": 80000,
+              "indPag": "0",
+              "infBanc": {
+                "PIX": "chave-pix-de-exemplo"
+              }
+            }
+          ]
+        },
+        "veicTracao": {
+          "placa": "ABC1D23",
+          "tara": 8500,
+          "prop": {
+            "CPF": "11144477735",
+            "RNTRC": "12345678",
+            "xNome": "TRANSPORTADOR AUTONOMO",
+            "IE": "ISENTO",
+            "UF": "GO",
+            "tpProp": "1"
+          },
+          "condutor": [
+            {
+              "xNome": "TRANSPORTADOR AUTONOMO",
+              "CPF": "11144477735"
+            }
+          ],
+          "tpRod": "01",
+          "tpCar": "02",
+          "UF": "GO"
+        }
+      }
+    },
+    "infDoc": {
+      "infMunDescarga": [
+        {
+          "cMunDescarga": "5300108",
+          "infNFe": [
+            {
+              "chNFe": "52261111222333000181550010000007011000007018"
+            },
+            {
+              "chNFe": "52261111222333000181550010000007021000007023"
+            }
+          ]
+        }
+      ]
+    },
+    "prodPred": {
+      "tpCarga": "05",
+      "xProd": "Mercadorias diversas"
+    },
+    "tot": {
+      "qNFe": 2,
+      "vCarga_cents": 500000,
+      "cUnid": "01",
+      "qCarga_dec": "1500"
+    }
+  }
+}
+```
+
 ## DC-e e valores inteiros
 
 - O item `dce` de `GET /v2/capacidades` traz `papeis` (`marketplace`, `transportadora`, `emissao_propria`),
@@ -1742,7 +3849,24 @@ venceu, ela sai mesmo assim, com a primeira em `outra_nota_da_venda` e o aviso `
 primeira, e cancele-a se vier autorizada. A EPEC sem o evento registrado, que não tem impresso, continua esperando,
 salvo se o autorizador respondeu 573 ou 485 ao evento (ele já o tem).
 Com a primeira já autorizada, essa EPEC só sai quando a consulta da chave dela traz o registro do evento: até lá,
-504 com a referência da primeira, e ela segue pendente.
+504 com a referência da primeira. Se duas consultas, com uma hora ou mais entre elas, não acham nem a nota nem o evento
+(217), ela termina `rejeitado`, sem nada transmitido, com a que vale em `outra_nota_da_venda` e a explicação em
+`rejeicao.motivo`: não há o que cancelar, e o número fica livre. O serviço ainda a consulta uma vez por dia até o fim das
+168 horas. Se o evento aparecer com o protocolo, ela volta a `em_contingencia`, com aviso, e é transmitida: cancele então uma
+das duas. Se a consulta trouxer a própria nota, ela termina `autorizado`, `cancelado` ou `denegado`, com a prova.
+`contingencia.proxima_acao` vem preenchido quando só a SEFAZ destrava o EPEC: a consulta responde 124 sem o protocolo do
+evento, ou a nota foi recusada com 206 (número inutilizado). Peça então à SEFAZ da sua UF a liberação do EPEC, com a
+chave de acesso (MOC 7.0, Visão Geral, §3.3.17.2): sem ela, a contingência EPEC pode ficar bloqueada para o emitente.
+Um número nunca está em envio de emissão e de inutilização ao mesmo tempo. Inutilizar faixa com número de nota ainda
+sem desfecho (na rede, sem resposta, gerada e não transmitida ou em contingência) recebe 409 `NUMERO_EM_USO`, sem ir
+ao autorizador: reconsulte a nota antes. A faixa pedida fica reservada até o desfecho: a emissão pula os números dela,
+e `GET /v2/{modelo}/series/{serie}` a mostra em `em_inutilizacao`, com `estado` e `proxima_acao`. Sem resposta (504),
+repita o mesmo pedido: é a repetição que prova se o primeiro foi registrado. Depois de 24 horas sem resposta, sai um
+aviso `numeracao.lacuna` da faixa, com essa orientação.
+Só o 102 e o 563 (pedido igual já registrado) provam a faixa. O 256 é recusa: algum número já pertencia a outra faixa, e
+nenhum foi inutilizado agora. `estado` vem `rejeitada`, com `proxima_acao`: peça só os números que faltam. Quando o
+motor conhece a outra faixa, o pedido nem sai: 409 `NUMERO_EM_USO`, com `faltam`; se ela ainda está sem desfecho, 409
+`IDEMPOTENCIA_EM_ANDAMENTO`: repita primeiro o pedido dela.
 Para testar, use `cenario_simulacao` `autorizar_com_alerta`.
 
 Três avisos falam de rejeição pelo autorizador:
@@ -1779,6 +3903,9 @@ Na NF-e, em qualquer data, estes avisos falam do próprio pedido:
   regra recusa.
 - `REFERENCIA_NAO_CONFERIDA`: a NF-e de saída referencia uma nota sem XML autorizado na conta, ou uma `refNFeSig`. Se for
   NFC-e, CF-e ou NF-e com DANFE Simplificado Tipo 2, a SEFAZ recusa (rejeição 679).
+- `REFERENCIA_CANCELADA`: o documento referenciado no cabeçalho ou no item é desta conta e está cancelado, fora dos
+  casos que recusam, ou tem cancelamento sem confirmação do autorizador. Recusam (422): NF-e complementar (686),
+  `refDFeAnt` (1214) e referência no item (1343), com a chave da UF do emitente e desde a data de cada regra.
 - `CFOP_DE_COMBUSTIVEL_SEM_COMB`: CFOP de combustível ou lubrificante sem o grupo `comb`, também na NFC-e (rejeição 660).
 - `COMBUSTIVEL_SEM_ENCERRANTE`: produto vendido na bomba, na NFC-e ou na NF-e com `tpImp` 6, sem `comb.encerrante`
   (rejeição 378).
@@ -1793,6 +3920,64 @@ Na NF-e, em qualquer data, estes avisos falam do próprio pedido:
   publicada: confira a alíquota e o valor cobrado antes.
 - `TOTAL_MONOFASICO_DIVERGENTE`: desde 2027, `vTotIBSMonoItem` ou `vTotCBSMonoItem` diferente do valor próprio mais o da
   retenção, também na NFC-e (rejeições 1070 e 1071, ainda sem data).
+- `ENTREGA_NA_NFCE`: `entrega` na NFC-e ou na NF-e com `tpImp` 6 (rejeição 670, de implementação futura).
+- `ENTREGA_CNPJ_INVALIDO` e `ENTREGA_CPF_INVALIDO`: documento de quem recebe com dígito errado (rejeições 514 e 541).
+- `ORGAO_PUBLICO_SEM_EMPENHO`: item com `motDesICMS` 8 sem `compra.xNEmp` (rejeição 359).
+- `DFE_REFERENCIADO_DUPLICADO` e `DFE_REFERENCIADO_SEM_NITEM`: `DFeReferenciado` repetido ou sem `nItem` (rejeições
+  1072 e 1048, de implementação futura).
+- `DEVOLUCAO_EMITENTE_DIFERENTE`: de 22/03 a 25/04/2027 em produção, devolução de saída cujo item aponta nota que não é do
+  destinatário nem do emitente (rejeição 1194). Desde 26/04/2027 é recusada (1194 e 1330).
+- `CSOSN_FORA_DO_SIMPLES`: emitente com CRT 2 ou 3 e CSOSN, também na NFC-e (rejeição 591, facultativa).
+- `MEI_CFOP_NA_NFCE`: NFC-e de MEI com CST monofásico e CFOP diferente de 5102 (rejeição 337).
+
+## Local de entrega, autorizados do XML, compra e documento referenciado no item
+
+Na raiz do pedido, `entrega` e `autXML` valem na NF-e e na NFC-e, e `compra` só na NF-e:
+
+```json
+{
+  "entrega": {
+    "CNPJ": "12345678000195",
+    "xNome": "DEPOSITO DA OBRA",
+    "xLgr": "Avenida das Industrias",
+    "nro": "500",
+    "xBairro": "Distrito Industrial",
+    "cMun": "5201405",
+    "xMun": "Aparecida de Goiania",
+    "UF": "GO"
+  },
+  "autXML": [
+    {
+      "CNPJ": "11222333000181"
+    }
+  ],
+  "compra": {
+    "xNEmp": "2026NE000123",
+    "xPed": "PC-4567",
+    "xCont": "CT-89/2026"
+  }
+}
+```
+
+`itens[].DFeReferenciado` (só na NF-e) aponta o documento, e o item dele, a que o item se refere:
+
+```json
+{
+  "DFeReferenciado": [
+    {
+      "chaveAcesso": "52261112345678000195550010000003211000003219",
+      "nItem": "1"
+    }
+  ]
+}
+```
+
+- `entrega` só vai quando o local é diferente do endereço do destinatário. No exterior, `UF` EX, `cMun` 9999999 e `CNPJ` vazio.
+- Com `entrega/UF` diferente da UF do emitente, a operação interna leva CFOP e `idDest` internos sem a recusa 772, e o
+  contrário sem a 773; o grupo da UF de destino segue a mesma exceção (NA01-20, NA01-30 e NA09-30).
+- `autXML` aceita até 10 itens, cada um com `CNPJ` ou `CPF`, diferente do destinatário (323 a 326).
+- Não use `NFref` e `DFeReferenciado` na mesma nota (1010). Na devolução sem `NFref`, todo item leva a referência (321).
+- A `chaveAcesso` é a do documento; o `nItem` é o número do item nele, como texto.
 
 ## Combustíveis e botijão de gás
 
@@ -1948,6 +4133,7 @@ com o corpo igual. Confira no autorizador se o documento saiu antes de emitir co
 | `CREDENCIAL_MUNICIPAL_AUSENTE` | 422 | não | cadastre a credencial do tenant no município em POST /v1/credenciais-municipais |
 | `DISTRIBUICAO_EM_ESPERA` | 429 | sim | consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador rejeita como consumo indevido (656 na NF-e e no CT-e, 678 no MDF-e) |
 | `DISTRIBUICAO_JA_CONFIGURADA` | 409 | não | siga com POST /v2/recebidos/sincronizar; um NSU anterior ao atual se busca um a um, com `nsu` |
+| `DOCUMENTO_DE_SIMULACAO` | 409 | não | use as rotas do /v2 que emitiram o documento, com a referência dele |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | não | confira a chave; documentos de outra empresa não são acessíveis por esta credencial |
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | não | reconsulte o documento; XML e PDF só existem com prova |
 | `ENTREGA_NAO_ENCONTRADA` | 404 | não | liste GET /v1/me/webhook/entregas e use o id de uma entrega deste tenant |

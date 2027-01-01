@@ -19,9 +19,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1.emissoes import obter_transporte_municipal
 from app.certificates.service import CertificadoAmbiguo
+from app.contrato_v2 import marca_simulada
+from app.core import idempotencia_corpo
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
 from app.core.idempotencia_corpo import sem_nulos
+from app.core.marca_simulada import simulado
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.nfse_lote_municipal import NfseLoteMunicipal, StatusLoteMunicipal
@@ -64,6 +67,7 @@ async def _saida(
     db: AsyncSession, lote: NfseLoteMunicipal, *, ja_existia: bool = False
 ) -> LoteRpsOut:
     ids = [uuid.UUID(item["invoice_id"]) for item in lote.itens]
+    await marca_simulada.anotar(db, lote.tenant_id, faturas=ids)
     faturas = {
         fatura.id: fatura
         for fatura in await db.scalars(
@@ -102,6 +106,8 @@ async def _saida(
             for fatura in [faturas[uuid.UUID(item["invoice_id"])]]
         ],
         ja_existia=ja_existia,
+        # As notas de um lote nascem no mesmo ambiente.
+        simulada=any(simulado(i) for i in ids) or None,
     )
 
 
@@ -217,6 +223,7 @@ async def enviar_lote(
             status_code=200, content=corpo.model_dump(mode="json")
         )
 
+    idempotencia_corpo.recusar_chave_do_v2(idempotency_key, gravada=False)
     lote = await transmitir(
         db, tenant, dados, chave=idempotency_key, settings=settings, transporte=transporte
     )

@@ -12,7 +12,8 @@ from typing import Literal, Protocol
 
 from app.danfe.deterministico import com_momento_do_xml
 from app.danfe.fora_do_laco import gerar_pdf
-from app.danfe.marca_dagua import SituacaoImpressa, com_situacao
+from app.danfe.logo import com_logo
+from app.danfe.marca_dagua import SituacaoImpressa, com_situacao, marca_de_simulacao
 from app.danfse.parser import parse_danfse
 from app.danfse.render import gerar_danfse
 from app.db.models.invoice import FiscalDocument
@@ -28,13 +29,19 @@ class ErroDanfse(Exception):
 
 
 def gerar_do_xml(
-    xml: str | None, *, situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE
+    xml: str | None,
+    *,
+    situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
+    simulacao: bool = False,
+    logo: bytes | None = None,
 ) -> bytes:
     """Gera o PDF a partir do XML autorizado.
 
     Só o XML **autorizado** serve: o DANFSe representa documento autorizado, não
     rascunho. Se o documento ainda não foi autorizado, o erro diz isso em vez de
     gerar PDF de nota inexistente. `situacao` é a marca d'água (NT 008 v1.03.01, itens 2.5.1 e 2.5.2).
+    `simulacao` vem do registro do documento, nunca do XML: põe a faixa "SEM VALOR FISCAL" no lugar do aviso de
+    homologação, que a NT 008 (2.4.3) só exige da nota gerada em produção restrita.
     """
     if not xml:
         raise ErroDanfse(
@@ -45,8 +52,13 @@ def gerar_do_xml(
         dados = parse_danfse(xml)
     except XmlInvalido as exc:
         raise ErroDanfse("o XML autorizado guardado é ilegível: não há DANFSe a gerar") from exc
-    with com_momento_do_xml(xml), com_situacao(situacao):
-        return gerar_danfse(dados)
+    with (
+        com_momento_do_xml(xml),
+        com_situacao(situacao),
+        marca_de_simulacao(simulacao),
+        com_logo(logo),
+    ):
+        return gerar_danfse(dados, simulacao=simulacao)
 
 
 class FonteDanfse(Protocol):
@@ -74,6 +86,8 @@ async def obter_danfse(
     *,
     sem_fonte: str = "",
     situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
+    simulacao: bool = False,
+    logo: bytes | None = None,
 ) -> DanfseObtido:
     """O DANFSe do ADN; se ele falhar ou não tiver a nota, o gerado aqui a partir do XML autorizado.
 
@@ -93,5 +107,7 @@ async def obter_danfse(
             if oficial is not None:
                 return DanfseObtido(oficial, "adn")
             motivo = "adn-sem-nfse"
-    pdf = await gerar_pdf(gerar_do_xml, documento.xml_autorizado, situacao=situacao)
+    pdf = await gerar_pdf(
+        gerar_do_xml, documento.xml_autorizado, situacao=situacao, simulacao=simulacao, logo=logo
+    )
     return DanfseObtido(pdf, "propria", motivo)

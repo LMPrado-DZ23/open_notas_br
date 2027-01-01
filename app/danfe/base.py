@@ -90,13 +90,23 @@ def gerar_com_situacao(
     xml: bytes,
     *,
     situacao: SituacaoImpressa,
+    largura_mm: int = 80,
     simulacao: bool | None = None,
+    logo: bytes | None = None,
 ) -> bytes:
     """`representacao.gerar` com a marca d'água da `situacao`. Função de módulo: vai para outra thread ou processo.
 
     `simulacao` é o mesmo de `gerar`.
     """
-    with com_situacao(situacao), marca_de_simulacao(_faixa(xml, simulacao)):
+    from app.danfe.logo import com_logo
+    from app.danfe.nfce_desenho import com_largura
+
+    with (
+        com_situacao(situacao),
+        marca_de_simulacao(_faixa(xml, simulacao)),
+        com_logo(logo),
+        com_largura(largura_mm),
+    ):
         return representacao.gerar(xml)
 
 
@@ -109,6 +119,7 @@ def gerar(
     contingencia: InfoContingencia | None = None,
     situacao: SituacaoImpressa = SituacaoImpressa.VIGENTE,
     logo: bytes | None = None,
+    largura_mm: int = 80,
 ) -> bytes:
     """Atalho: gera a representação pedida, com a data do PDF tirada do próprio XML (bytes estáveis).
 
@@ -118,11 +129,13 @@ def gerar(
     `contingencia` leva o que o impresso em contingência exige e o XML não traz (protocolo do EPEC, 2ª via da NFC-e
     off-line). `situacao` estampa a marca d'água do documento cancelado,
     substituído ou de situação incerta (`app.danfe.situacao` a decide pelo que está gravado).
-    `logo` é o logotipo do emitente (PNG ou JPEG), que só o DANFE A4 imprime.
+    `logo` é o logotipo do emitente (PNG ou JPEG), que só o DANFE A4 imprime. `largura_mm` é a bobina do cupom da
+    NFC-e, 80 ou 58 mm; os outros impressos não a usam.
     """
     from app.danfe.comum import dados_de_contingencia
     from app.danfe.deterministico import com_momento_do_xml
     from app.danfe.logo import com_logo
+    from app.danfe.nfce_desenho import com_largura
 
     representacao = obter(documento, formato)
     with (
@@ -131,5 +144,6 @@ def gerar(
         dados_de_contingencia(contingencia),
         com_situacao(situacao),
         com_logo(logo),
+        com_largura(largura_mm),
     ):
         return representacao.gerar(xml)

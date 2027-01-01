@@ -22,10 +22,20 @@ from pydantic import Field
 
 from app.contrato_v2.grupos import IbsCbsIn
 from app.contrato_v2.pedido import ItemV2In, PedidoV2In, data_emissao, id_dest_efetivo
-from app.contrato_v2.regras import CENTAVO, CST_MONOFASICO, MOC, NT_MEI, NT_TIPO_2
+from app.contrato_v2.regras import (
+    CENTAVO,
+    CFOP_MEI_NFCE,
+    CFOP_MEI_REMESSA_DA_UF,
+    CST_MONOFASICO,
+    MOC,
+    NT_MEI,
+    NT_NAO_CONTRIBUINTE,
+    NT_TIPO_2,
+)
 from app.contrato_v2.regras_combustivel import NT_MONOFASICO
 from app.contrato_v2.regras_complementos import NT_AGRO, recopi_valido
-from app.contrato_v2.regras_rtc import ETAPA_3, NT
+from app.contrato_v2.regras_dfe_item import emitente_de_fora
+from app.contrato_v2.regras_rtc import ETAPA_2, ETAPA_3, NT
 from app.core.fiscal import FUSO_BRASILIA
 from app.nfe.totais import caminho
 from app.nfe.veredito import Alerta, alertas_do_xml
@@ -35,6 +45,7 @@ from app.rtc.simples_nfe import NT_SIMPLES, informa_ativ_sn
 from app.tax import cfop
 from app.tax.tabelas_nfe import combustivel_monofasico
 from app.tributario.aviso_total_dfe import AvisoOut, ressalva_do_vnftot
+from notasbr.cadastros import cnpj_valido, cpf_valido
 
 NT_PROCESSO = "NT 2021.004 v1.35"
 
@@ -341,7 +352,9 @@ def _do_ibs_e_da_cbs_monofasicos(item: ItemV2In) -> list[tuple[str, str, str, st
 
 def _do_cst_no_simples(pedido: PedidoV2In, item: ItemV2In) -> list[tuple[str, str, str, str]]:
     cst = item.ICMS.CST if item.ICMS is not None else None
-    if pedido.emitente.crt not in {"1", "4"} or cst is None or cst in CST_MONOFASICO:
+    # O MEI fora do exterior com CST comum já é recusado pela 782: o aviso ao lado da recusa a contradiria.
+    recusado = pedido.emitente.crt == "4" and id_dest_efetivo(pedido) != "3"
+    if pedido.emitente.crt not in {"1", "4"} or cst is None or cst in CST_MONOFASICO or recusado:
         return []
     return [
         (
@@ -350,6 +363,65 @@ def _do_cst_no_simples(pedido: PedidoV2In, item: ItemV2In) -> list[tuple[str, st
             f"{MOC}, N12-20 (590; {NT_MEI})",
             f"emitente do Simples Nacional com o CST {cst} no lugar do CSOSN: a SEFAZ da UF pode recusar a nota (regra "
             "facultativa)",
+        )
+    ]
+
+
+def _do_crt(pedido: PedidoV2In, item: ItemV2In) -> list[tuple[str, str, str, str]]:
+    """591, facultativa, e a 337 do MEI no CST monofásico, que a nota técnica não dispensa nem cita."""
+    achados = []
+    crt = pedido.emitente.crt
+    if item.ICMS is not None and crt not in {"1", "4"} and item.ICMS.CSOSN is not None:
+        achados.append(
+            (
+                "CSOSN_FORA_DO_SIMPLES",
+                "imposto/ICMS/CSOSN",
+                f"{MOC}, N12a-10 (591; {NT_MEI})",
+                f"emitente com CRT {crt} informa CSOSN no lugar do CST: a SEFAZ da UF pode recusar a nota (regra "
+                "facultativa)",
+            )
+        )
+    do_varejo = pedido.nfce is not None
+    if (
+        do_varejo
+        and crt == "4"
+        and id_dest_efetivo(pedido) != "3"
+        and item.ICMS is not None
+        and item.ICMS.CST in CST_MONOFASICO
+        and item.CFOP not in CFOP_MEI_NFCE
+    ):
+        achados.append(
+            (
+                "MEI_CFOP_NA_NFCE",
+                "prod/CFOP",
+                f"{MOC}, N12a-91 (337; {NT_MEI})",
+                f"NFC-e de MEI com o CFOP {item.CFOP}: a regra só aceita o 5102 e a SEFAZ pode recusar a nota",
+            )
+        )
+    return achados
+
+
+def _do_csosn_900_do_mei(pedido: PedidoV2In, item: ItemV2In) -> list[tuple[str, str, str, str]]:
+    """Exceção 4 da N12a-70 (600): só onde a UF a adota."""
+    da_nfe = pedido.nfce is None or pedido.tpImp == "6"
+    csosn = item.ICMS.CSOSN if item.ICMS is not None else None
+    nao_contribuinte = pedido.destinatario is not None and pedido.destinatario.indIEDest == "9"
+    if not (
+        da_nfe
+        and nao_contribuinte
+        and pedido.tpNF == "1"
+        and pedido.emitente.crt == "4"
+        and csosn == "900"
+        and item.CFOP in CFOP_MEI_REMESSA_DA_UF
+    ):
+        return []
+    return [
+        (
+            "CSOSN_900_DO_MEI",
+            "imposto/ICMS/CSOSN",
+            f"{MOC}, N12a-70 (600; {NT_NAO_CONTRIBUINTE}), exceção 4",
+            "remessa do MEI a não contribuinte com CSOSN 900: a exceção vale a critério da UF; onde ela não é adotada, "
+            "a SEFAZ recusa a nota",
         )
     ]
 
@@ -381,6 +453,8 @@ def _dos_itens(pedido: PedidoV2In) -> list[AvisoV2Out]:
             )
         achados += _da_identificacao(item)
         achados += _do_cst_no_simples(pedido, item)
+        achados += _do_crt(pedido, item)
+        achados += _do_csosn_900_do_mei(pedido, item)
         achados += _do_combustivel(pedido, item)
         if emissao >= VIRADA:
             achados += _do_ibs_e_da_cbs_monofasicos(item)
@@ -578,9 +652,112 @@ def _dos_complementos(pedido: PedidoV2In) -> list[AvisoV2Out]:
     ]
 
 
+def _da_entrega_e_da_compra(pedido: PedidoV2In) -> list[AvisoV2Out]:
+    """G01-10 (670), de implementação futura; G02-10, G02a-10 (514 e 541) e ZB02-10 (359), facultativas."""
+    avisos: list[AvisoV2Out] = []
+    entrega = pedido.entrega
+    if entrega is not None:
+        if pedido.nfce is not None:
+            avisos.append(
+                _aviso(
+                    "ENTREGA_NA_NFCE",
+                    "entrega",
+                    f"{NT_TIPO_2}, G01-10 (670)",
+                    "local de entrega na NFC-e ou na NF-e com DANFE Simplificado Tipo 2: a regra que o recusa é de "
+                    "implementação futura",
+                )
+            )
+        for tag, documento, valido, codigo, regra in (
+            ("CNPJ", entrega.CNPJ, cnpj_valido, "ENTREGA_CNPJ_INVALIDO", "G02-10 (514)"),
+            ("CPF", entrega.CPF, cpf_valido, "ENTREGA_CPF_INVALIDO", "G02a-10 (541)"),
+        ):
+            # O CNPJ vazio só cabe no local de entrega do exterior.
+            vazio_no_exterior = documento == "" and entrega.UF == "EX"
+            if documento is not None and not vazio_no_exterior and not valido(documento):
+                avisos.append(
+                    _aviso(
+                        codigo,
+                        f"entrega/{tag}",
+                        f"{MOC}, {regra}",
+                        f"{tag} do local de entrega inválido: a SEFAZ da UF pode recusar a nota (regra facultativa)",
+                    )
+                )
+    sem_empenho = pedido.compra is None or pedido.compra.xNEmp is None
+    if sem_empenho and pedido.nfce is None:
+        avisos += [
+            _aviso(
+                "ORGAO_PUBLICO_SEM_EMPENHO",
+                "compra/xNEmp",
+                f"{MOC}, ZB02-10 (359)",
+                "venda a órgão da administração pública (motDesICMS 8) sem a nota de empenho: a SEFAZ da UF pode "
+                "recusar a nota (regra facultativa)",
+                n,
+            )
+            for n, item in enumerate(pedido.itens, start=1)
+            if item.ICMS is not None and item.ICMS.motDesICMS == "8"
+        ]
+    return avisos
+
+
+def _do_documento_no_item(pedido: PedidoV2In) -> list[AvisoV2Out]:
+    """VC02-20 (1072) e VC03-20 (1048), de implementação futura, e a VC02-70 (1194) enquanto o `tpNF` da nota
+    referenciada ainda decide se ela recusa."""
+    emissao = data_emissao(pedido)
+    so_a_saida = ETAPA_2.vigente(emissao, pedido.ambiente) and not ETAPA_3.vigente(
+        emissao, pedido.ambiente
+    )
+    devolucao_de_saida = (pedido.finNFe, pedido.tpNF) == ("4", "1")
+    destinatario = pedido.destinatario.documento if pedido.destinatario is not None else None
+    vistos: set[tuple[str, str | None]] = set()
+    avisos: list[AvisoV2Out] = []
+    for n, item in enumerate(pedido.itens, start=1):
+        for indice, ref in enumerate(item.DFeReferenciado or [], start=1):
+            tag = f"det[{n}]/DFeReferenciado[{indice}]"
+            if (ref.chaveAcesso, ref.nItem) in vistos:
+                avisos.append(
+                    _aviso(
+                        "DFE_REFERENCIADO_DUPLICADO",
+                        tag,
+                        f"{NT}, VC02-20 (1072)",
+                        "o mesmo documento e item referenciados mais de uma vez: a recusa é de implementação futura",
+                        n,
+                    )
+                )
+            vistos.add((ref.chaveAcesso, ref.nItem))
+            if ref.nItem is None:
+                avisos.append(
+                    _aviso(
+                        "DFE_REFERENCIADO_SEM_NITEM",
+                        f"{tag}/nItem",
+                        f"{NT}, VC03-20 (1048)",
+                        "documento referenciado sem o nItem: a recusa é de implementação futura",
+                        n,
+                    )
+                )
+            if (
+                so_a_saida
+                and devolucao_de_saida
+                and emitente_de_fora(ref.chaveAcesso, pedido.emitente.identificador, destinatario)
+            ):
+                avisos.append(
+                    _aviso(
+                        "DEVOLUCAO_EMITENTE_DIFERENTE",
+                        f"{tag}/chaveAcesso",
+                        f"{NT}, VC02-70 (1194)",
+                        "a nota devolvida não é do destinatário nem do emitente: se ela for de saída, a SEFAZ recusa",
+                        n,
+                    )
+                )
+    return avisos
+
+
 def avisos_do_pedido(pedido: PedidoV2In) -> list[AvisoV2Out]:
     """Avisos de um pedido **aceito** pela conferência (`app.contrato_v2.pedido.converter`)."""
-    avisos = _dos_complementos(pedido)
+    avisos = [
+        *_dos_complementos(pedido),
+        *_da_entrega_e_da_compra(pedido),
+        *_do_documento_no_item(pedido),
+    ]
     emissao = data_emissao(pedido)
     if emissao < VIRADA:
         return avisos

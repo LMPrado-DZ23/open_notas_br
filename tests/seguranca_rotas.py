@@ -36,6 +36,7 @@ from app.db.models.exportacao import Exportacao, ExportacaoParte
 from app.db.models.importacao import Importacao
 from app.db.models.integra_contador import OperacaoIntegraContador
 from app.db.models.invoice import DfeDocumento, FiscalDocument, Invoice, NfeEvento
+from app.db.models.logo_emitente import LogoEmitente
 from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
@@ -96,6 +97,9 @@ class Caso:
     cabecalhos: dict[str, str] = field(default_factory=dict)
 
 
+_PNG_1X1 = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC"
+)
 _JUSTIFICATIVA = "Cliente desistiu da compra antes da entrega"
 _SIMULADO = {"cstat": "135", "motivo": "retorno sintetico"}
 _NFE_V2 = {"modelo": "nfe"}
@@ -679,6 +683,13 @@ CASOS.update(
         "DELETE /v1/me/produtores-rurais/{serie}": Caso(
             "produtor", espera_404=False, fixos={"serie": "920"}
         ),
+        # Logotipo do emitente (`/v1/me`): o documento é endereço dentro do tenant de quem chama. O mesmo CNPJ de A,
+        # no espaço de B, é cadastro próprio de B; a foto prova que a logo de A não muda.
+        "PUT /v1/me/logos/{documento}": Caso(
+            "logo", espera_404=False, json={"imagem_base64": _PNG_1X1}
+        ),
+        "GET /v1/me/logos/{documento}": Caso("logo", espera_404=False),
+        "DELETE /v1/me/logos/{documento}": Caso("logo", espera_404=False),
     }
 )
 
@@ -1413,6 +1424,16 @@ async def cenario(cliente, app_teste, sessao_db):
             nf3e_v2,
             *literais_v2,
             produtor_a,
+            LogoEmitente(
+                tenant_id=produtor_a.tenant_id,
+                documento=CNPJ,
+                imagem=b"logo-de-a",
+                sha256="a" * 64,
+                formato="PNG",
+                largura=1,
+                altura=1,
+                bytes_recebidos=1,
+            ),
         ]
     )
     await sessao_db.flush()
@@ -1489,6 +1510,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "declaracao_pgdasd": ("11222333202610001", "99999999202610001"),
             "das_pgdasd": ("07000000000000001", "07999999999999999"),
             "produtor": ("920", "969"),
+            "logo": (CNPJ, "11444777000161"),
             "exportacao": (str(exportacao_a.id), str(uuid.uuid4())),
             "importacao": (str(importacao_a.id), str(uuid.uuid4())),
         },

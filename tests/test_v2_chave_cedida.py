@@ -20,7 +20,7 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import obter_sessionmaker
 from lxml import etree
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 
 from tests.contingencia_v2_comum import (
     NS,
@@ -147,9 +147,11 @@ async def test_lote_que_chega_depois_do_217_autoriza_na_reconsulta_sem_substitut
     )
 
 
+@pytest.mark.parametrize("simulada", [False, True], ids=["real", "simulada"])
 async def test_numero_inutilizado_encerra_o_erro_envio_sem_perguntar(
-    cliente, tenant_pronto, sefaz, sessao_db
+    cliente, tenant_pronto, sefaz, sessao_db, simulada
 ):
+    """A faixa simulada não prova nada da nota de homologação: a pergunta sai, e acha a nota."""
     corpo, atrasado, lido = await _erro_envio(cliente, tenant_pronto, sefaz)
     sessao_db.add(
         NfeInutilizacao(
@@ -164,13 +166,15 @@ async def test_numero_inutilizado_encerra_o_erro_envio_sem_perguntar(
             justificativa="numero pulado na emissao",
             cstat="102",
             xml_pedido="<infInut><tpAmb>2</tpAmb></infInut>",
+            simulada=simulada,
         )
     )
     await sessao_db.commit()
     sefaz.recebidas.update(atrasado)
     consultas = sefaz.quantas("consulta")
     lida = await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/reconsultar")
-    assert lida.json()["estado"] == "erro_envio" and sefaz.quantas("consulta") == consultas
+    assert lida.json()["estado"] == ("autorizado" if simulada else "erro_envio")
+    assert sefaz.quantas("consulta") == consultas + simulada
 
 
 async def test_substituta_rejeitada_por_outro_motivo_nao_esconde_a_autorizacao_da_primeira(
@@ -723,10 +727,17 @@ async def test_cancelada_e_outro_ambiente_nao_barram_a_venda(
 
     a = pedido(cenario_simulacao="rejeitar")
     assert (await emitir(cliente, tenant_pronto, "nfe", a)).json()["estado"] == "rejeitado"
-    simulada = pedido(substitui_referencia=a["referencia"])
-    assert (await emitir(cliente, tenant_pronto, "nfe", simulada)).json()["estado"] == "autorizado"
-    homologada = pedido(ambiente="homologacao", substitui_referencia=a["referencia"])
-    resposta = await emitir(cliente, tenant_pronto, "nfe", homologada)
+    b = pedido(substitui_referencia=a["referencia"])
+    assert (await emitir(cliente, tenant_pronto, "nfe", b)).json()["estado"] == "autorizado"
+    # Como a venda gravada antes de a substituição entre ambientes ser recusada.
+    await sessao_db.execute(
+        update(DocumentoV2)
+        .where(DocumentoV2.referencia == b["referencia"])
+        .values(ambiente="homologacao")
+    )
+    await sessao_db.commit()
+    c = pedido(substitui_referencia=a["referencia"])
+    resposta = await emitir(cliente, tenant_pronto, "nfe", c)
     assert (resposta.status_code, resposta.json()["estado"]) == (201, "autorizado"), resposta.text
 
 
@@ -906,48 +917,65 @@ async def test_aviso_da_prova_numera_sobre_o_registro_gravado(
     ]
 
 
+@pytest.mark.parametrize("v1_chega", ["antes-da-trava", "com-a-linha-travada"])
 async def test_v1_e_substituta_pela_svc_nao_cruzam_as_travas(
-    cliente, tenant_pronto, sefaz, sessao_db, monkeypatch
+    cliente, tenant_pronto, sefaz, sessao_db, monkeypatch, v1_chega
 ):
-    """A foi pela SVC e terminou em `erro_envio`, com a linha da contingência. B a substitui e trava a linha; a v1
-    reconcilia A enquanto B espera o certificado. A linha vem antes do documento nos dois caminhos: a v1 espera B, sem
-    impasse e sem 500; quando entra, a chave já é de B (404). A reconsulta de B devolve a chave e a nota a A: uma nota."""
-    from app.nfe import reconciliacao
-
+    """A foi pela SVC e terminou em `erro_envio`, com a linha da contingência. B a substitui, e a v1 reconcilia A no meio. A
+    linha vem antes do documento nos dois caminhos: sem impasse e sem 500, e uma nota. Quem trava primeiro decide: a v1 que
+    chega enquanto B espera o certificado autoriza A, e B é recusada; a que encontra a linha com B a espera, e a chave já
+    é de B (404). A reconsulta de B devolve a chave e a nota a A."""
     corpo, atrasado, lido = await _erro_envio(cliente, tenant_pronto, sefaz, tp_emis="7")
     sefaz.recebidas.update(atrasado)
     base = Autoridade().envio
     sefaz.envio = lambda c: (
         recusa("204", "Duplicidade")(c) if chave_de(c) in sefaz.recebidas else base(c)
     )
-    linha_presa, v1_na_trava = asyncio.Event(), asyncio.Event()
-    certificado, reler = documentos._certificado_ativo, reconciliacao.reler_com_trava
+    pedidos_v1: list[asyncio.Task] = []
 
-    async def espera_a_v1(db, tenant):
-        linha_presa.set()
-        await asyncio.wait_for(v1_na_trava.wait(), 10)
-        await asyncio.sleep(0.5)  # a v1 entra na trava
+    def reconciliar() -> asyncio.Task:
+        pedidos_v1.append(
+            asyncio.create_task(
+                cliente.post(
+                    f"/v1/nfe/{lido['chave']}/reconciliar?uf=GO", headers=tenant_pronto["cabecalho"]
+                )
+            )
+        )
+        return pedidos_v1[0]
+
+    certificado, conferir = documentos._certificado_ativo, documentos.conferir_venda
+
+    async def depois_da_v1(db, tenant):
+        await reconciliar()
         return await certificado(db, tenant)
 
-    async def relendo(*args, **kwargs):
-        v1_na_trava.set()
-        return await reler(*args, **kwargs)
+    async def com_a_v1_esperando(*args, **kwargs):
+        await conferir(*args, **kwargs)
+        if kwargs.get("travar") and not pedidos_v1:
+            v1 = reconciliar()
+            async with obter_sessionmaker()() as sessao:
+                while not await sessao.scalar(
+                    text("SELECT count(*) FROM pg_locks WHERE NOT granted")
+                ):
+                    assert not v1.done(), v1.result().text
+                    await asyncio.sleep(0.01)
 
-    monkeypatch.setattr(documentos, "_certificado_ativo", espera_a_v1)
-    monkeypatch.setattr(reconciliacao, "reler_com_trava", relendo)
+    if v1_chega == "antes-da-trava":
+        monkeypatch.setattr(documentos, "_certificado_ativo", depois_da_v1)
+    else:
+        monkeypatch.setattr(documentos, "conferir_venda", com_a_v1_esperando)
     b = _corpo_cedente("nfe", "7", substitui_referencia=corpo["referencia"], natOp="B")
-    envio = asyncio.create_task(emitir(cliente, tenant_pronto, "nfe", b))
-    await asyncio.wait_for(linha_presa.wait(), 20)
-    v1, resposta_b = await asyncio.gather(
-        cliente.post(
-            f"/v1/nfe/{lido['chave']}/reconciliar?uf=GO", headers=tenant_pronto["cabecalho"]
-        ),
-        envio,
-    )
-    assert v1.status_code == 404, v1.text
-    assert resposta_b.status_code == 201, resposta_b.text
+    resposta_b = await emitir(cliente, tenant_pronto, "nfe", b)
+    v1 = await pedidos_v1[0]
     monkeypatch.undo()
-    await rota(cliente, tenant_pronto, "nfe", b["referencia"], "/reconsultar")
+    if v1_chega == "antes-da-trava":
+        assert v1.status_code == 200, v1.text
+        assert resposta_b.status_code == 409, resposta_b.text
+        assert resposta_b.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
+    else:
+        assert v1.status_code == 404, v1.text
+        assert resposta_b.status_code == 201, resposta_b.text
+        await rota(cliente, tenant_pronto, "nfe", b["referencia"], "/reconsultar")
     a = (await rota(cliente, tenant_pronto, "nfe", corpo["referencia"])).json()
     assert (a["estado"], a["chave"]) == ("autorizado", lido["chave"])
     assert await _autorizados(sessao_db) == 1

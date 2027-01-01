@@ -55,7 +55,6 @@ from app.api.v2.documentos import (
     ProvaOut,
     avisar,
     avisar_registrado,
-    buscar_registro,
     decidir_cancelamentos,
     desfazer_tentativa,
     emissao_pode_estar_ativa,
@@ -80,6 +79,7 @@ from app.bpe.consulta import CSTAT_CANCELADA, CSTAT_NAO_CONSTA
 from app.bpe.pedido import DocumentoBPeIn, EmitenteBPeIn, conferir
 from app.bpe.simulador import URL_SIMULADOR, SefazSimuladaBPe
 from app.bpe.variante import COMUM, TA, TM, Variante
+from app.cadastro.logos import logo_do_emitente
 from app.certificates.cofre import ErroCertificado
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.grupos import Estrito
@@ -311,13 +311,9 @@ def montar_router(
         """ONB-021/022: confere a tentativa anterior e devolve o número dela, se ainda puder ser usado."""
         if pedido.substitui_referencia is None:
             return None
-        raiz = await travar_anterior(db, tenant, modelo, pedido.substitui_referencia)
-        anterior = await buscar_registro(db, tenant, modelo, pedido.substitui_referencia)
-        if anterior is None:
-            raise ErroDeCliente(
-                CodigoErro.PEDIDO_INVALIDO,
-                detalhe=f"substitui_referencia {pedido.substitui_referencia} não existe",
-            )
+        raiz, anterior = await travar_anterior(
+            db, tenant, modelo, pedido.substitui_referencia, ambiente=pedido.ambiente
+        )
         if anterior.estado not in SUBSTITUIVEIS:
             raise ErroDeCliente(
                 CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
@@ -727,6 +723,9 @@ def montar_router(
                     formato=formato or "dabpe",
                     simulacao=_simulacao(registro),
                     situacao=await situacao_do_documento(db, documento),
+                    logo=await logo_do_emitente(
+                        db, tenant.id, servico.xml_da_representacao(documento)
+                    ),
                 )
             except ErroRepresentacao as exc:
                 raise ErroDeCliente(

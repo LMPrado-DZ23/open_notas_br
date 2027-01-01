@@ -15,29 +15,35 @@ from tests.golden_pdf import colapsar, conferir_golden, texto_normalizado
 from tests.test_cte_modais import AEREO, AQUAVIARIO, DUTOVIARIO, FERROVIARIO, MULTIMODAL
 
 CASOS = {
-    "aereo": ("02", "aereo", AEREO, "Modal 02-Aéreo", "DADOS DO MODAL AÉREO"),
+    "aereo": ("02", "aereo", AEREO, "MODAL AÉREO", "INFORMAÇÕES ESPECÍFICAS DO MODAL AÉREO"),
     "aquaviario": (
         "03",
         "aquaviario",
         AQUAVIARIO,
-        "Modal 03-Aquaviário",
-        "DADOS DO MODAL AQUAVIÁRIO",
+        "MODAL AQUAVIÁRIO",
+        "INFORMAÇÕES ESPECÍFICAS DO MODAL AQUAVIÁRIO",
     ),
     "ferroviario": (
         "04",
         "ferroviario",
         FERROVIARIO,
-        "Modal 04-Ferroviário",
-        "DADOS DO MODAL FERROVIÁRIO",
+        "MODAL FERROVIÁRIO",
+        "INFORMAÇÕES ESPECÍFICAS DO MODAL FERROVIÁRIO",
     ),
     "dutoviario": (
         "05",
         "dutoviario",
         DUTOVIARIO,
-        "Modal 05-Dutoviário",
-        "DADOS DO MODAL DUTOVIÁRIO",
+        "MODAL DUTOVIÁRIO",
+        "INFORMAÇÕES ESPECÍFICAS DO MODAL DUTOVIÁRIO",
     ),
-    "multimodal": ("06", "multimodal", MULTIMODAL, "Modal 06-Multimodal", "DADOS DO MULTIMODAL"),
+    "multimodal": (
+        "06",
+        "multimodal",
+        MULTIMODAL,
+        "MODAL MULTIMODAL",
+        "INFORMAÇÕES ESPECÍFICAS DO MODAL MULTIMODAL",
+    ),
 }
 FRASES = {
     "aereo": [

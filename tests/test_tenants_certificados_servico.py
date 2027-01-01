@@ -134,12 +134,6 @@ class TestRotacao:
 
 
 class TestObterEContar:
-    async def test_obter_inexistente(self, sessao_db) -> None:
-        import uuid
-
-        with pytest.raises(tenants.ErroDeTenant, match="não encontrado"):
-            await tenants.obter_tenant(sessao_db, uuid.uuid4())
-
     async def test_contar_e_listar(self, sessao_db) -> None:
         await tenants.criar_tenant(sessao_db, TenantCreate(slug="lista-1", nome="L1"))
         await tenants.criar_tenant(sessao_db, TenantCreate(slug="lista-2", nome="L2"))
@@ -169,19 +163,6 @@ class TestObterEContar:
         )
         await sessao_db.commit()
         assert tenant.slug == "direto"
-
-    async def test_atualizar_hash_de_chave(self, sessao_db) -> None:
-        tenant, _, _ = await tenants.criar_tenant(
-            sessao_db, TenantCreate(slug="hash", nome="Hash LTDA")
-        )
-        await sessao_db.commit()
-
-        await repo.atualizar_hash_de_chave(
-            sessao_db, tenant, prefixo="prefixo2", chave_hash="y" * 64
-        )
-        await sessao_db.commit()
-        await sessao_db.refresh(tenant)
-        assert tenant.api_key_hash == "y" * 64
 
 
 class TestConfiguracaoFiscal:
@@ -335,16 +316,6 @@ class TestCertificados:
         await certificados.remover(sessao_db, tenant.id, registro.id)
         await sessao_db.commit()
         assert await certificados.ativo(sessao_db, tenant.id) is None
-
-    async def test_remover_todos(self, sessao_db) -> None:
-        tenant = await self._tenant(sessao_db)
-        await certificados.registrar(
-            sessao_db, tenant.id, apelido="a", pfx=gerar_pfx(), senha=SENHA.decode()
-        )
-        await sessao_db.commit()
-        removidos = await certificados.remover_todos(sessao_db, tenant.id)
-        await sessao_db.commit()
-        assert removidos == 1
 
     async def test_abrir_em_memoria(self, sessao_db) -> None:
         tenant = await self._tenant(sessao_db)

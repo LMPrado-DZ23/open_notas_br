@@ -127,7 +127,7 @@ async def test_onb_043_onb_050_onb_060_onb_104_onb_112_nasce_em_contingencia_e_s
     assert (bloco["situacao"], bloco["autorizador"]) == ("pendente", "normal")
     assert bloco["xJust"] == ENTRADA["xJust"] and bloco["fora_do_prazo"] is False
     assert datetime.fromisoformat(bloco["dhCont"]) == datetime.fromisoformat(ENTRADA["dhCont"])
-    assert (bloco["prazo_transmissao"] is None) == (modalidade == "fs_da")
+    assert bloco["prazo_transmissao"] is not None
     entrada = [
         ("documento.estado_alterado", "em_contingencia"),
         ("contingencia.entrou", "em_contingencia"),

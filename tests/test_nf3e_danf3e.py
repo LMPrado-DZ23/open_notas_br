@@ -60,35 +60,33 @@ def test_divisoes_obrigatorias_do_anexo_ii(certificado) -> None:
     for esperado in (
         # I (2.2)
         "DISTRIBUIDORA DE ENERGIA TESTE",
-        "CNPJ 11.222.333/0001-81",
+        "CNPJ 11.222.333/0001-81 - INSC. ESTADUAL 0960000001",
         "AVENIDA BORGES DE MEDEIROS, 1501, CENTRO, PORTO ALEGRE/RS, CEP 90110150",
-        TITULO,
+        f"DANF3E - {TITULO.upper()}",
         # II (2.3)
         "CONSUMIDOR TESTE",
         "123.456.789-09",
         "UC123456",
         "28/12/2026",
         "R$ 120,00",
-        "12/2026",
+        "DEZ/2026",
         "Monofásico",
-        "anterior 09/11/2026, atual 09/12/2026",
+        "Leitura anterior 09/11/2026",
+        "Leitura atual 09/12/2026",
         "09/01/2027",
-        "Dias faturados 30",
         # III (2.4)
-        "42 / 1",
+        "NOTA FISCAL Nº 000000042 - SÉRIE 001",
         "10/12/2026",
         "123456",
-        "Consulte pela Chave de Acesso em https://dfe-portal.svrs.rs.gov.br/nf3e/qrCode",
-        f"Chave de acesso {blocos} Protocolo de autorização:",
-        f"Protocolo de autorização: {PROTOCOLO} 10/12/2026 10:00:05",
+        "Consulte pela Chave de Acesso em: https://dfe-portal.svrs.rs.gov.br/nf3e/qrCode",
+        f"chave de acesso: {blocos} Protocolo de autorização:",
+        f"Protocolo de autorização: {PROTOCOLO} - 10/12/2026 10:00:05",
         # IV (2.5) e linha TOTAL
         "CONSUMO DE ENERGIA ELETRICA",
-        "PIS/COFINS R$ 11,10",
-        "alíq. 17.00%",
-        "ICMS R$ 20,40",
+        "0,80 120,00 11,10 120,00 17,00 20,40",
         "TOTAL",
         # V (2.6)
-        "base R$ 120,00 | alíq. 1.65% | valor R$ 1,98",
+        "PIS 120,00 1,65 1,98",
         "IBS UF",
         "CBS",
         # VIII (2.7): homologação
@@ -96,7 +94,7 @@ def test_divisoes_obrigatorias_do_anexo_ii(certificado) -> None:
         # IX (2.8) e X/XI (2.9, 2.10)
         "CONTA DE TESTE",
         "CONSUMO KWH",
-        "11/2025 150.00 (30 dias)",
+        "NOV/2025 150,00 30",
     ):
         assert esperado in texto, esperado
 
@@ -110,7 +108,7 @@ def test_total_com_ibs_e_cbs_por_fora_sai_ao_lado_do_total_a_pagar(certificado) 
     _, proc = _proc(certificado, dhEmi="2027-03-01T00:00:00-03:00")
     assert b"<vTotDFe>121.20</vTotDFe>" in proc
     texto = _texto(gerar_danf3e(proc))
-    assert "Total a pagar R$ 120,00" in texto
+    assert "TOTAL A PAGAR R$ 120,00" in texto
     assert f"{ROTULO_TOTAL_DFE} R$ 121,20 (IBS R$ 0,12 | CBS R$ 1,08)" in texto
 
 
@@ -157,8 +155,8 @@ def test_variacoes_de_destinatario_e_tributos(certificado) -> None:
     dados["dest"] = {**dados["dest"], "CPF": None, "idOutros": "PASSAPORTE1"}
     _, proc = _proc(certificado, **dados)
     texto = _texto(gerar_danf3e(proc))
-    assert "PASSAPORTE1" in texto and "PIS/COFINS R$ 11,10" in texto
-    assert "IBS UF" not in texto and "Dias faturados" not in texto
+    assert "PASSAPORTE1" in texto and "120,00 11,10 120,00" in texto
+    assert "IBS UF" not in texto and "09/11/2026" not in texto
 
 
 def test_deterministico(certificado) -> None:
@@ -175,24 +173,24 @@ def test_xml_que_nao_e_nf3e(xml) -> None:
 def test_preco_unitario_e_quantidade_com_as_casas_do_xml(certificado) -> None:
     """2.5: preço e quantidade saem como o XML traz (sem arredondar a tarifa), com separador brasileiro."""
     _, proc = _proc(certificado)
-    assert "qtd. 150,00 | preço unit. R$ 0,80 |" in _texto(gerar_danf3e(proc))
+    assert "kWh 150,00 0,80 120,00" in _texto(gerar_danf3e(proc))
     # Tarifa com 8 casas e quantidade com 3: nada é arredondado para 2.
     tarifa = proc.replace(b"<vItem>0.80</vItem>", b"<vItem>0.81234567</vItem>").replace(
         b"<qFaturada>150.00</qFaturada>", b"<qFaturada>1500.125</qFaturada>"
     )
-    assert "qtd. 1.500,125 | preço unit. R$ 0,81234567 |" in _texto(gerar_danf3e(tarifa))
+    assert "kWh 1.500,125 0,81234567 120,00" in _texto(gerar_danf3e(tarifa))
 
 
 @pytest.mark.parametrize(
     ("antes", "depois", "icms"),
     [
         # Comentário antes do grupo: o ICMS é achado pelo nome, não pela posição.
-        (b"<imposto><ICMS00>", b"<imposto><!-- x --><ICMS00>", "ICMS R$ 20,40"),
+        (b"<imposto><ICMS00>", b"<imposto><!-- x --><ICMS00>", "120,00 17,00 20,40"),
         # `indSemCST` (a outra escolha do leiaute): sem ICMS, zerado.
         (
             b"<ICMS00><CST>00</CST><vBC>120.00</vBC><pICMS>17.00</pICMS><vICMS>20.40</vICMS></ICMS00>",
             b"<indSemCST>1</indSemCST>",
-            "ICMS R$ 0,00",
+            "0,00 0,00 0,00",
         ),
     ],
 )

@@ -18,7 +18,7 @@ vazio e é listado no rodapé.
 Tomador do serviço: `toma4` traz os dados do próprio grupo; `toma3` aponta uma das pessoas do CT-e
 (`toma` 0 remetente, 1 expedidor, 2 recebedor, 3 destinatário) e o manual manda pegar os campos da
 pessoa referenciada. Os dois grupos ficam dentro de `ide`. Quando nenhum dos dois define o tomador,
-imprimimos "não informado" em vez de deduzir pelo destinatário — deduzir erra em CT-e de
+o quadro fica vazio em vez de deduzir pelo destinatário — deduzir erra em CT-e de
 redespacho.
 """
 
@@ -26,28 +26,20 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
-from reportlab.lib import colors
-from reportlab.lib.units import mm
-from reportlab.pdfgen import canvas
-
+from app.danfe.avisos_do_impresso import registrar_ausentes
 from app.danfe.comum import (
-    ALTURA_CODIGO_TRANSPORTE,
-    ZONA_AVISO_PAISAGEM,
-    avisos_sem_valor_fiscal,
-    chave_em_blocos,
     data_hora_completa,
-    desenhar_avisos,
-    desenhar_codigo_da_chave,
-    linhas_contingencia,
-    protocolo_com_data,
-    qr_para_imagem,
-    titulo_contingencia_cte,
 )
-from app.danfe.formatos import moeda, para_repetir
-from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
+from app.danfe.dacte_desenho import gerar_dacte as desenhar_dacte
+from app.danfe.formatos import moeda
+from app.danfe.mdfe_modais import numero_do_xml
 from notasbr.cadastros import formatar_documento
 from notasbr.xml_util import local, parse_seguro, texto
+
+if TYPE_CHECKING:
+    from app.danfe.ctesimp import DadosDacteSimp
 
 
 @dataclass(slots=True)
@@ -80,26 +72,12 @@ class DadosDacte:
 
     remetente_nome: str = ""
     remetente_documento: str = ""
-    remetente_endereco: str = ""
-    remetente_municipio_uf: str = ""
 
     destinatario_nome: str = ""
     destinatario_documento: str = ""
-    destinatario_endereco: str = ""
-    destinatario_municipio_uf: str = ""
-
-    expedidor_nome: str = ""
-    expedidor_documento: str = ""
-    expedidor_endereco: str = ""
-
-    recebedor_nome: str = ""
-    recebedor_documento: str = ""
-    recebedor_endereco: str = ""
 
     tomador_nome: str = ""
     tomador_documento: str = ""
-    tomador_ie: str = ""
-    tomador_endereco: str = ""
     indicador_ie_tomador: str = ""
 
     origem: str = ""
@@ -127,7 +105,6 @@ class DadosDacte:
     chaves_dce: list[str] = field(default_factory=list)
     documentos_anteriores: list[str] = field(default_factory=list)
     chaves_multimodal: list[str] = field(default_factory=list)
-    quantidades: list[str] = field(default_factory=list)
     componentes: list[tuple[str, str]] = field(default_factory=list)
     observacoes_contribuinte: list[str] = field(default_factory=list)
     partilha_icms: list[tuple[str, str]] = field(default_factory=list)
@@ -135,6 +112,19 @@ class DadosDacte:
     modal_detalhes: list[tuple[str, str]] = field(default_factory=list)
     modal_titulo: str = ""
     ibs_cbs: list[tuple[str, str]] = field(default_factory=list)
+    #: Os dados de cada pessoa do quadro do DACTE, por grupo (`rem`, `dest`, `exped`, `receb` e `toma`).
+    partes: dict[str, dict[str, str]] = field(default_factory=dict)
+    suframa: str = ""
+    globalizado: bool = False
+    inf_globalizado: str = ""
+    #: `infQ`: (`tpMed`, `qCarga`, `cUnid`).
+    medidas: list[tuple[str, str, str]] = field(default_factory=list)
+    #: `infNF`: (série, número).
+    notas_em_papel: list[tuple[str, str]] = field(default_factory=list)
+    observacoes_fisco: list[str] = field(default_factory=list)
+    fluxo_origem: str = ""
+    fluxo_passagens: list[str] = field(default_factory=list)
+    fluxo_destino: str = ""
     ausentes: list[str] = field(default_factory=list)
 
 
@@ -197,16 +187,6 @@ TIPOS_CTE = {
     "1": "1-Complemento de Valores",
     "2": "2-Anulação de Valores",
     "3": "3-Substituto",
-}
-
-#: `infQ/cUnid` (documentação do XSD: "00-M3;01-KG;02-TON;03-UNIDADE;04-LITROS;05-MMBTU").
-UNIDADES_CARGA = {
-    "00": "M3",
-    "01": "KG",
-    "02": "TON",
-    "03": "UNIDADE",
-    "04": "LITROS",
-    "05": "MMBTU",
 }
 #: `indIEToma`: 1 contribuinte ICMS, 2 contribuinte isento de inscrição, 9 não contribuinte.
 INDICADOR_IE_TOMADOR = {
@@ -282,7 +262,11 @@ def _rotulados(grupo, campos: tuple[tuple[str, str, bool], ...]) -> list[tuple[s
     for rotulo, caminho, em_reais in campos:
         valor = _procurar(grupo, caminho)
         if valor:
-            linhas.append((rotulo, moeda(valor) if em_reais else valor))
+            if em_reais:
+                valor = moeda(valor)
+            elif rotulo.startswith(("%", "ALÍQUOTA")):
+                valor = numero_do_xml(valor)
+            linhas.append((rotulo, valor))
     return linhas
 
 
@@ -334,11 +318,11 @@ def campos_ibs_cbs(imp) -> list[tuple[str, str]]:
 
 
 TITULOS_DO_MODAL = {
-    "aereo": "DADOS DO MODAL AÉREO",
-    "aquav": "DADOS DO MODAL AQUAVIÁRIO",
-    "ferrov": "DADOS DO MODAL FERROVIÁRIO",
-    "duto": "DADOS DO MODAL DUTOVIÁRIO",
-    "multimodal": "DADOS DO MULTIMODAL",
+    "aereo": "INFORMAÇÕES ESPECÍFICAS DO MODAL AÉREO",
+    "aquav": "INFORMAÇÕES ESPECÍFICAS DO MODAL AQUAVIÁRIO",
+    "ferrov": "INFORMAÇÕES ESPECÍFICAS DO MODAL FERROVIÁRIO",
+    "duto": "INFORMAÇÕES ESPECÍFICAS DO MODAL DUTOVIÁRIO",
+    "multimodal": "INFORMAÇÕES ESPECÍFICAS DO MODAL MULTIMODAL",
 }
 CLASSES_TARIFA = {"M": "M-Tarifa Mínima", "G": "G-Tarifa Geral", "E": "E-Tarifa Específica"}
 TIPOS_TRAFEGO = {"0": "0-Próprio", "1": "1-Mútuo", "2": "2-Rodoferroviário", "3": "3-Rodoviário"}
@@ -351,9 +335,9 @@ def _data_curta(valor: str) -> str:
     return f"{achado.group(3)}/{achado.group(2)}/{achado.group(1)}" if achado else valor
 
 
-def _extrair_modal(raiz, dados: DadosDacte) -> None:
+def _extrair_modal(inf, dados: DadosDacte | DadosDacteSimp) -> None:
     """Campos do grupo do modal não rodoviário, na ordem do leiaute (Anexo I, itens 3.2 a 3.6)."""
-    inf_modal = next(iter(_filhos(raiz, "CTe/infCte/infCTeNorm/infModal")), None)
+    inf_modal = next(iter((*_filhos(inf, "infCTeNorm/infModal"), *_filhos(inf, "infModal"))), None)
     if inf_modal is None:
         return
     grupo = next((filho for filho in inf_modal if local(filho.tag) in TITULOS_DO_MODAL), None)
@@ -367,23 +351,27 @@ def _extrair_modal(raiz, dados: DadosDacte) -> None:
             dados.modal_detalhes.append((rotulo, valor))
 
     if nome == "aereo":
-        campo("MINUTA", _procurar(grupo, "nMinu"))
         campo("Nº OPERACIONAL DO CONHECIMENTO AÉREO", _procurar(grupo, "nOCA"))
+        classe = _procurar(grupo, "tarifa/CL")
+        campo("CLASSE DA TARIFA", CLASSES_TARIFA.get(classe, classe))
+        campo("CÓDIGO DA TARIFA", _procurar(grupo, "tarifa/cTar"))
+        campo("VALOR DA TARIFA", moeda(_procurar(grupo, "tarifa/vTar")))
+        campo("NÚMERO DA MINUTA", _procurar(grupo, "nMinu"))
+        retira = _procurar(inf, "ide/retira")
+        campo("RETIRA", {"0": "SIM [X] NÃO [ ]", "1": "SIM [ ] NÃO [X]"}.get(retira, retira))
+        campo("DADOS RELATIVOS À RETIRADA DA CARGA", _procurar(inf, "ide/xDetRetira"))
+        campo("CARACTERÍSTICA ADICIONAL DO SERVIÇO", _procurar(inf, "compl/xCaracSer"))
         campo("DATA PREVISTA DA ENTREGA", _data_curta(_procurar(grupo, "dPrevAereo")))
         campo("DIMENSÃO", _procurar(grupo, "natCarga/xDime"))
         campo(
             "INFORMAÇÕES DE MANUSEIO",
             ", ".join((e.text or "").strip() for e in _filhos(grupo, "natCarga/cInfManu")),
         )
-        classe = _procurar(grupo, "tarifa/CL")
-        campo("CLASSE DA TARIFA", CLASSES_TARIFA.get(classe, classe))
-        campo("CÓDIGO DA TARIFA", _procurar(grupo, "tarifa/cTar"))
-        campo("VALOR DA TARIFA", moeda(_procurar(grupo, "tarifa/vTar")))
         campo(
             "ARTIGOS PERIGOSOS",
             "; ".join(
                 f"ONU {_procurar(p, 'nONU')} volumes {_procurar(p, 'qTotEmb')} "
-                f"qtd {_procurar(p, 'infTotAP/qTotProd')} un {_procurar(p, 'infTotAP/uniAP')}"
+                f"qtd {numero_do_xml(_procurar(p, 'infTotAP/qTotProd'))} un {_procurar(p, 'infTotAP/uniAP')}"
                 for p in _filhos(grupo, "peri")
             ),
         )
@@ -423,12 +411,21 @@ def _extrair_modal(raiz, dados: DadosDacte) -> None:
         campo(
             "FERROVIAS ENVOLVIDAS",
             "; ".join(
-                f"{_procurar(e, 'xNome')} CNPJ {_procurar(e, 'CNPJ')}"
+                " ".join(
+                    f"{rotulo}{valor}"
+                    for rotulo, caminho in (
+                        ("", "xNome"),
+                        ("CNPJ ", "CNPJ"),
+                        ("IE ", "IE"),
+                        ("CÓD. INTERNO ", "cInt"),
+                    )
+                    if (valor := _procurar(e, caminho))
+                )
                 for e in _filhos(grupo, "trafMut/ferroEnv")
             ),
         )
     elif nome == "duto":
-        campo("VALOR DA TARIFA", moeda(_procurar(grupo, "vTar")))
+        campo("VALOR DA TARIFA", numero_do_xml(_procurar(grupo, "vTar")))
         campo("INÍCIO DA PRESTAÇÃO", _data_curta(_procurar(grupo, "dIni")))
         campo("FIM DA PRESTAÇÃO", _data_curta(_procurar(grupo, "dFim")))
         campo("REFERÊNCIA DO PAGAMENTO", _data_curta(_procurar(grupo, "dRefPgto")))
@@ -449,14 +446,51 @@ def _extrair_modal(raiz, dados: DadosDacte) -> None:
         campo("AVERBAÇÃO", _procurar(grupo, "seg/nAver"))
 
 
-def _extrair_complementos(raiz, dados: DadosDacte, tomador: str) -> None:
-    """Campos do leiaute 4.00 e da reforma além do quadro básico: tomador, carga, documentos, partilha, IBS/CBS."""
+def _pessoa(raiz, caminho: str) -> dict[str, str]:
+    """Os campos do quadro de uma pessoa do CT-e; `caminho` é o grupo dela."""
+    nome_do_grupo = caminho.rsplit("/", 1)[-1]
+    endereco = f"{caminho}/{ENDERECO_DA_PESSOA[nome_do_grupo]}"
+    return {
+        "nome": _procurar(raiz, f"{caminho}/xNome"),
+        "documento": _documento(_procurar(raiz, f"{caminho}/CNPJ", f"{caminho}/CPF")),
+        "ie": _procurar(raiz, f"{caminho}/IE"),
+        "fone": _procurar(raiz, f"{caminho}/fone"),
+        "endereco": _endereco(raiz, endereco)[0],
+        "municipio": _procurar(raiz, f"{endereco}/xMun"),
+        "uf": _procurar(raiz, f"{endereco}/UF"),
+        "cep": _procurar(raiz, f"{endereco}/CEP"),
+        "pais": _procurar(raiz, f"{endereco}/xPais"),
+    }
+
+
+def _extrair_quadros_do_modelo(raiz, dados: DadosDacte, tomador: str) -> None:
+    """Campos que só o modelo do Anexo II pede: pessoas, SUFRAMA, globalizado, carga, documentos, fluxo."""
+    dados.partes = {p: _pessoa(raiz, f"CTe/infCte/{p}") for p in ("rem", "dest", "exped", "receb")}
     if tomador:
-        pessoa = tomador.rsplit("/", 1)[-1]
-        dados.tomador_ie = _procurar(raiz, f"{tomador}/IE")
-        dados.tomador_endereco = " ".join(
-            filter(None, _endereco(raiz, f"{tomador}/{ENDERECO_DA_PESSOA[pessoa]}"))
-        )
+        dados.partes["toma"] = _pessoa(raiz, tomador)
+    dados.suframa = _procurar(raiz, "CTe/infCte/dest/ISUF")
+    dados.globalizado = _procurar(raiz, "CTe/infCte/ide/indGlobalizado") == "1"
+    dados.inf_globalizado = _procurar(raiz, "CTe/infCte/infCTeNorm/infGlobalizado/xObs")
+    dados.medidas = [
+        (_procurar(q, "tpMed"), _procurar(q, "qCarga"), _procurar(q, "cUnid"))
+        for q in _filhos(raiz, "CTe/infCte/infCTeNorm/infCarga/infQ")
+    ]
+    dados.notas_em_papel = [
+        (_procurar(n, "serie"), _procurar(n, "nDoc"))
+        for n in _filhos(raiz, "CTe/infCte/infCTeNorm/infDoc/infNF")
+    ]
+    dados.observacoes_fisco = [
+        _procurar(o, "xTexto") for o in _filhos(raiz, "CTe/infCte/compl/ObsFisco")
+    ]
+    dados.fluxo_origem = _procurar(raiz, "CTe/infCte/compl/fluxo/xOrig")
+    dados.fluxo_destino = _procurar(raiz, "CTe/infCte/compl/fluxo/xDest")
+    dados.fluxo_passagens = [
+        _procurar(p, "xPass") for p in _filhos(raiz, "CTe/infCte/compl/fluxo/pass")
+    ]
+
+
+def _extrair_complementos(raiz, dados: DadosDacte) -> None:
+    """Campos do leiaute 4.00 e da reforma além do quadro básico: tomador, carga, documentos, partilha, IBS/CBS."""
     indicador = _procurar(raiz, "CTe/infCte/ide/indIEToma")
     dados.indicador_ie_tomador = INDICADOR_IE_TOMADOR.get(indicador, indicador)
     dados.valor_carga_averbacao = moeda(
@@ -464,13 +498,8 @@ def _extrair_complementos(raiz, dados: DadosDacte, tomador: str) -> None:
     )
     dados.outras_caracteristicas = _procurar(raiz, "CTe/infCte/infCTeNorm/infCarga/xOutCat")
     dados.rntrc = _procurar(raiz, "CTe/infCte/infCTeNorm/infModal/rodo/RNTRC")
-    _extrair_modal(raiz, dados)
-    for quantidade in _filhos(raiz, "CTe/infCte/infCTeNorm/infCarga/infQ"):
-        unidade = _procurar(quantidade, "cUnid")
-        dados.quantidades.append(
-            f"{_procurar(quantidade, 'tpMed')}: {_procurar(quantidade, 'qCarga')} "
-            f"{UNIDADES_CARGA.get(unidade, unidade)}"
-        )
+    for inf in _filhos(raiz, "CTe/infCte"):
+        _extrair_modal(inf, dados)
     for outro in _filhos(raiz, "CTe/infCte/infCTeNorm/infDoc/infOutros"):
         tipo = _procurar(outro, "tpDoc")
         partes = [
@@ -524,8 +553,6 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
             break
 
     emitente_endereco, emitente_municipio_uf = _endereco(raiz, "CTe/infCte/emit/enderEmit")
-    remetente_endereco, remetente_municipio_uf = _endereco(raiz, "CTe/infCte/rem/enderReme")
-    destinatario_endereco, destinatario_municipio_uf = _endereco(raiz, "CTe/infCte/dest/enderDest")
 
     modal = _procurar(raiz, "CTe/infCte/ide/modal")
     tomador = _grupo_do_tomador(raiz)
@@ -533,8 +560,6 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
     # ICMSOutraUF, ICMSSN); o capítulo 3 do Anexo II mapeia CST, base, alíquota, valor e % de
     # redução para as variantes de cada um.
     icms = next((g for e in raiz.iter() if local(e.tag) == "ICMS" for g in e), None)
-    expedidor_endereco, _ = _endereco(raiz, "CTe/infCte/exped/enderExped")
-    recebedor_endereco, _ = _endereco(raiz, "CTe/infCte/receb/enderReceb")
     dados_dacte = DadosDacte(
         chave=chave,
         protocolo=_procurar(raiz, "protCTe/infProt/nProt"),
@@ -570,24 +595,10 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
         remetente_documento=_documento(
             _procurar(raiz, "CTe/infCte/rem/CNPJ") or _procurar(raiz, "CTe/infCte/rem/CPF")
         ),
-        remetente_endereco=remetente_endereco,
-        remetente_municipio_uf=remetente_municipio_uf,
         destinatario_nome=_procurar(raiz, "CTe/infCte/dest/xNome"),
         destinatario_documento=_documento(
             _procurar(raiz, "CTe/infCte/dest/CNPJ") or _procurar(raiz, "CTe/infCte/dest/CPF")
         ),
-        destinatario_endereco=destinatario_endereco,
-        destinatario_municipio_uf=destinatario_municipio_uf,
-        expedidor_nome=_procurar(raiz, "CTe/infCte/exped/xNome"),
-        expedidor_documento=_documento(
-            _procurar(raiz, "CTe/infCte/exped/CNPJ") or _procurar(raiz, "CTe/infCte/exped/CPF")
-        ),
-        expedidor_endereco=expedidor_endereco,
-        recebedor_nome=_procurar(raiz, "CTe/infCte/receb/xNome"),
-        recebedor_documento=_documento(
-            _procurar(raiz, "CTe/infCte/receb/CNPJ") or _procurar(raiz, "CTe/infCte/receb/CPF")
-        ),
-        recebedor_endereco=recebedor_endereco,
         tomador_nome=_procurar(raiz, f"{tomador}/xNome") if tomador else "",
         tomador_documento=_documento(
             _procurar(raiz, f"{tomador}/CNPJ", f"{tomador}/CPF") if tomador else ""
@@ -607,7 +618,8 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
         produto_predominante=_procurar(raiz, "CTe/infCte/infCTeNorm/infCarga/proPred"),
     )
 
-    _extrair_complementos(raiz, dados_dacte, tomador)
+    _extrair_complementos(raiz, dados_dacte)
+    _extrair_quadros_do_modelo(raiz, dados_dacte, tomador)
 
     # Componentes do valor (frete peso, pedágio, etc.)
     for elemento in raiz.iter():
@@ -619,9 +631,7 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
             dados_dacte.componentes.append((nome, valor))
 
     for observacao in _filhos(raiz, "CTe/infCte/compl/ObsCont"):
-        dados_dacte.observacoes_contribuinte.append(
-            f"{observacao.get('xCampo') or ''}: {_procurar(observacao, 'xTexto')}"
-        )
+        dados_dacte.observacoes_contribuinte.append(_procurar(observacao, "xTexto"))
 
     # Chaves das NF-e transportadas
     for elemento in raiz.iter():
@@ -638,248 +648,13 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
         "destinatario_nome": dados_dacte.destinatario_nome,
         "valor_servico": dados_dacte.valor_servico,
         "protocolo": dados_dacte.protocolo,
+        "qr_code": dados_dacte.qr_code,
     }
     dados_dacte.ausentes = [campo for campo, valor in obrigatorios.items() if not valor]
     return dados_dacte
 
 
-def _cabecalho(f: Folhas, dados: DadosDacte) -> float:
-    """Cabeçalho repetido em cada folha (Anexo II, item 2.12)."""
-    pdf, margem = f.pdf, f.margem
-    y = f.altura - margem
-    pdf.setFont("Helvetica-Bold", 12)
-    pdf.setFillColor(ESCURO)
-    pdf.drawString(margem, y, "DACTE")
-    pdf.setFont("Helvetica", 6.6)
-    pdf.drawString(
-        margem,
-        y - 4 * mm,
-        "Documento Auxiliar do Conhecimento de Transporte Eletrônico — "
-        "o XML autorizado prevalece sobre este impresso",
-    )
-    pdf.setFont("Helvetica-Bold", 8)
-    pdf.drawRightString(
-        f.largura - margem, y, f"CT-e {dados.numero}  Série {dados.serie}  Modelo {dados.modelo}"
-    )
-    pdf.setFont("Helvetica", 7)
-    pdf.drawRightString(f.largura - margem, y - 4 * mm, f"Modal {dados.modal}   {dados.emissao}")
-    pdf.setFont("Helvetica-Bold", 7)
-    pdf.drawRightString(f.largura - margem, y - 8 * mm, f"FOLHA {f.folha:02d}/{f.total:02d}")
-    # Homologação, documento sem protocolo ou com uso não autorizado: marca de "sem valor fiscal".
-    desenhar_avisos(
-        pdf,
-        avisos_sem_valor_fiscal(
-            "cte",
-            dados.ambiente,
-            dados.protocolo,
-            tipo_emissao=dados.tipo_emissao,
-            status=dados.status,
-        ),
-        x_inicio=ZONA_AVISO_PAISAGEM[0],
-        x_fim=ZONA_AVISO_PAISAGEM[1],
-        y=y,
-        tamanho_maximo=8,
-    )
-    y -= 10 * mm
-
-    pdf.setFont("Helvetica", 6.2)
-    pdf.setFillColor(ROTULO)
-    pdf.drawString(margem, y, "CHAVE DE ACESSO")
-    pdf.setFont("Helvetica-Bold", 7)
-    pdf.setFillColor(ESCURO)
-    pdf.drawString(margem + 26 * mm, y, chave_em_blocos(dados.chave) or "—")
-    pdf.setFont("Helvetica", 6.2)
-    pdf.setFillColor(ROTULO)
-    pdf.drawString(margem + 150 * mm, y, "PROTOCOLO")
-    pdf.setFont("Helvetica-Bold", 7)
-    pdf.setFillColor(ESCURO)
-    pdf.drawString(
-        margem + 170 * mm,
-        y,
-        protocolo_com_data(dados.protocolo, dados.data_autorizacao, ausente="—"),
-    )
-    y -= 4 * mm
-    if dados.chave:
-        desenhar_codigo_da_chave(pdf, dados.chave, margem, y + 1.5 * mm, ALTURA_CODIGO_TRANSPORTE)
-        y -= 16.5 * mm
-    if f.folha > 1:
-        # Folhas adicionais repetem emitente, inscrição, CNPJ e natureza da operação.
-        pdf.setFont("Helvetica-Bold", 7)
-        pdf.setFillColor(ESCURO)
-        identificacao = [
-            f"EMITENTE {dados.emitente_nome}",
-            f"CNPJ/CPF {dados.emitente_documento}" if dados.emitente_documento else "",
-            f"IE {dados.emitente_ie}" if dados.emitente_ie else "",
-            f"NATUREZA DA OPERAÇÃO {dados.natureza}" if dados.natureza else "",
-        ]
-        pdf.drawString(margem, y, "   ".join(filter(None, identificacao))[:210])
-        y -= 5 * mm
-    return y
-
-
-def _rodape(f: Folhas, dados: DadosDacte) -> None:
-    pdf = f.pdf
-    pdf.setFont("Helvetica", 5.8)
-    pdf.setFillColor(colors.HexColor("#666666"))
-    pdf.drawString(
-        f.margem,
-        5 * mm,
-        "Gerado localmente por open_notas_br. Leiaute [A VALIDAR] contra o MOC do CT-e; "
-        "o XML autorizado prevalece.",
-    )
-    if dados.ausentes:
-        pdf.drawString(
-            f.margem,
-            2.5 * mm,
-            f"Campos não encontrados no XML: {', '.join(dados.ausentes)}",
-        )
-
-
-def _quadros(f: Folhas, dados: DadosDacte) -> None:
-    f.bloco(
-        "EMITENTE (TRANSPORTADORA)",
-        [
-            ("NOME/RAZÃO SOCIAL", dados.emitente_nome),
-            ("CNPJ/CPF", dados.emitente_documento),
-            ("INSCRIÇÃO ESTADUAL", dados.emitente_ie),
-            ("ENDEREÇO", dados.emitente_endereco),
-            ("MUNICÍPIO/UF", f"{dados.emitente_municipio_uf}  CEP {dados.emitente_cep}".strip()),
-            ("TELEFONE", dados.emitente_telefone),
-        ],
-    )
-    f.bloco(
-        "TIPO DO CT-e E DO SERVIÇO",
-        [("TIPO DO CT-e", dados.tipo_cte), ("TIPO DO SERVIÇO", dados.tipo_servico)],
-    )
-    if dados.dh_cont or dados.justificativa_contingencia:
-        f.bloco(
-            titulo_contingencia_cte(dados.tipo_emissao),
-            linhas_contingencia(dados.dh_cont, dados.justificativa_contingencia),
-        )
-    f.bloco(
-        "REMETENTE / EXPEDIDOR / RECEBEDOR / DESTINATÁRIO / TOMADOR",
-        [
-            ("REMETENTE", dados.remetente_nome),
-            ("CNPJ/CPF", dados.remetente_documento),
-            ("ENDEREÇO", dados.remetente_endereco),
-            ("EXPEDIDOR", dados.expedidor_nome),
-            ("CNPJ/CPF", dados.expedidor_documento),
-            ("ENDEREÇO", dados.expedidor_endereco),
-            ("RECEBEDOR", dados.recebedor_nome),
-            ("CNPJ/CPF", dados.recebedor_documento),
-            ("ENDEREÇO", dados.recebedor_endereco),
-            ("DESTINATÁRIO", dados.destinatario_nome),
-            ("CNPJ/CPF", dados.destinatario_documento),
-            (
-                "ENDEREÇO",
-                f"{dados.destinatario_endereco} {dados.destinatario_municipio_uf}".strip(),
-            ),
-            (
-                "TOMADOR DO SERVIÇO",
-                dados.tomador_nome or "não informado no CT-e (o grupo toma é opcional)",
-            ),
-            ("CNPJ/CPF", dados.tomador_documento),
-            ("INSCRIÇÃO ESTADUAL", dados.tomador_ie),
-            ("ENDEREÇO", dados.tomador_endereco),
-            ("INDICADOR DE IE DO TOMADOR", dados.indicador_ie_tomador),
-        ],
-    )
-    documentos = [
-        (
-            "CHAVES DAS NF-e",
-            ", ".join(dados.chaves_nfe) or "nenhuma chave informada no XML",
-        )
-    ]
-    for rotulo, lista in (
-        ("OUTROS DOCUMENTOS", dados.outros_documentos),
-        ("CHAVES DAS DC-e", dados.chaves_dce),
-        ("DOCUMENTOS ANTERIORES", dados.documentos_anteriores),
-        ("CT-e MULTIMODAL VINCULADO", dados.chaves_multimodal),
-    ):
-        if lista:
-            documentos.append((rotulo, "; ".join(lista)))
-    f.bloco(
-        "CARGA E DOCUMENTO ORIGINÁRIO",
-        [
-            ("VALOR DA CARGA", dados.valor_carga),
-            ("PRODUTO PREDOMINANTE", dados.produto_predominante),
-            ("OUTRAS CARACTERÍSTICAS", dados.outras_caracteristicas),
-            ("QUANTIDADES", "; ".join(dados.quantidades)),
-            ("VALOR PARA AVERBAÇÃO", dados.valor_carga_averbacao),
-            ("RNTRC", dados.rntrc),
-            ("ORIGEM", dados.origem),
-            ("DESTINO", dados.destino),
-            *documentos,
-        ],
-    )
-    if dados.modal_detalhes:
-        f.bloco(dados.modal_titulo, dados.modal_detalhes)
-    f.bloco(
-        "PRESTAÇÃO DO SERVIÇO",
-        [
-            ("VALOR DO SERVIÇO", dados.valor_servico),
-            ("VALOR A RECEBER", dados.valor_receber),
-            ("NATUREZA DA OPERAÇÃO", dados.natureza),
-            ("CFOP", dados.cfop),
-            (
-                "COMPONENTES DO VALOR",
-                "; ".join(f"{nome}: {valor}" for nome, valor in dados.componentes),
-            ),
-        ],
-    )
-    f.bloco(
-        "ICMS",
-        [
-            ("CLASSIFICAÇÃO TRIBUTÁRIA (CST)", dados.cst_icms),
-            ("BASE DE CÁLCULO", dados.base_icms),
-            ("ALÍQUOTA", dados.aliquota_icms),
-            ("VALOR DO ICMS", dados.valor_icms),
-            ("% RED. BC. CALC.", dados.reducao_bc_icms),
-            ("ICMS DESONERADO", dados.desoneracao_icms),
-            ("VALOR TOTAL DOS TRIBUTOS", dados.valor_total_tributos),
-        ],
-        recuo=48,
-    )
-    if dados.partilha_icms:
-        f.bloco("PARTILHA DO ICMS COM A UF DE TÉRMINO", dados.partilha_icms, recuo=48)
-    if dados.ibs_cbs:
-        f.bloco(
-            "IBS E CBS",
-            [*dados.ibs_cbs, ("VALOR TOTAL DO DOCUMENTO", dados.valor_total_dfe)],
-            recuo=48,
-        )
-    observacoes = [
-        ("OBSERVAÇÕES", dados.observacoes),
-        *(("USO DO CONTRIBUINTE", texto) for texto in dados.observacoes_contribuinte),
-        ("INFORMAÇÕES AO FISCO", dados.informacoes_fisco),
-    ]
-    if any(valor for _rotulo, valor in observacoes):
-        f.bloco("OBSERVAÇÕES", observacoes)
-    # QR Code gerado do conteúdo exato de `infCTeSupl/qrCodCTe` (item 2.19.1, campo 3).
-    qr = qr_para_imagem(dados.qr_code)
-    if qr is not None:
-        f.imagem("QR CODE DE CONSULTA", qr)
-    else:
-        f.bloco(
-            "QR CODE DE CONSULTA",
-            [("QR CODE", "não presente no XML autorizado (infCTeSupl/qrCodCTe)")],
-        )
-
-
 def gerar_dacte(dados: DadosDacte) -> bytes:
-    """Gera o DACTE em PDF (A4 paisagem), com quantas folhas forem necessárias."""
-
-    repetidos = para_repetir(dados)
-
-    def desenhar(pdf: canvas.Canvas, total: int) -> int:
-        pdf.setTitle(f"DACTE {dados.chave}")
-        folhas = Folhas(
-            pdf,
-            total=total,
-            cabecalho=lambda f: _cabecalho(f, repetidos),
-            rodape=lambda f: _rodape(f, repetidos),
-        )
-        _quadros(folhas, dados)
-        return folhas.fechar()
-
-    return duas_passadas(desenhar)
+    """Gera o DACTE em PDF no modelo do Anexo II (A4 retrato)."""
+    registrar_ausentes(dados.ausentes)
+    return desenhar_dacte(dados)

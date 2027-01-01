@@ -43,6 +43,7 @@ from app.core.cota_emissao import (
 from app.core.erro_seguro import cnpj_recebido
 from app.core.idempotencia import travar
 from app.core.identificadores import cnpj_do_leiaute_numerico
+from app.core.marca_simulada import SobreDocumento
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import MODELO_NFE as SLUG_NFE
@@ -91,7 +92,7 @@ HTTP_200 = 200
 HTTP_201 = 201
 
 
-class NfeEmitidaOut(BaseModel):
+class NfeEmitidaOut(SobreDocumento):
     """Resultado da transmissão. `autorizada` só é `true` com protocolo do autorizador (A5)."""
 
     chave: str = Field(description="Chave de acesso (44 dígitos)")
@@ -446,6 +447,8 @@ async def emitir_nfe(
         # Circuito aberto = a UF está fora. Não chamamos o autorizador (evita queimar timeout) e dizemos
         # quanto falta — mas o documento pode ter sido recebido antes: a mensagem manda consultar.
         metricas.registrar_emissao(autorizador=pedido.emitente.uf.upper(), resultado="indisponivel")
+        fatura.status = StatusFatura.ERRO
+        fatura.erro = "circuito do autorizador aberto; nenhuma tentativa externa realizada"
         await auditoria.registrar(
             db,
             acao="nfe.emitir",
@@ -455,8 +458,6 @@ async def emitir_nfe(
             resultado="indisponivel",
             detalhe={"uf": pedido.emitente.uf.upper(), "serie": pedido.serie},
         )
-        fatura.status = StatusFatura.ERRO
-        fatura.erro = "circuito do autorizador aberto; nenhuma tentativa externa realizada"
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -487,6 +488,21 @@ async def emitir_nfe(
             pode_ter_sido_processada=True,
         ) from exc
 
+    # Desfecho do leiaute: autorizada (com protocolo) ou rejeitada. É o que o alerta consome.
+    if not resultado.cancelada:
+        metricas.registrar_emissao(
+            autorizador=pedido.emitente.uf.upper(),
+            resultado=desfecho_na_metrica(resultado),
+        )
+
+    # `emitir()` devolve o id do documento que ele mesmo criou nesta sessão: vínculo direto, sem `get`
+    # com ramo de "não achei" que nunca acontece.
+    await db.execute(
+        update(FiscalDocument)
+        .where(FiscalDocument.id == resultado.documento_id)
+        .values(invoice_id=fatura.id)
+    )
+    fatura.status = status_da_fatura(resultado, sem_autorizacao=StatusFatura.PROCESSANDO)
     await auditoria.registrar(
         db,
         acao="nfe.emitir",
@@ -506,22 +522,6 @@ async def emitir_nfe(
             "idempotency_key": idempotency_key,
         },
     )
-
-    # Desfecho do leiaute: autorizada (com protocolo) ou rejeitada. É o que o alerta consome.
-    if not resultado.cancelada:
-        metricas.registrar_emissao(
-            autorizador=pedido.emitente.uf.upper(),
-            resultado=desfecho_na_metrica(resultado),
-        )
-
-    # `emitir()` devolve o id do documento que ele mesmo criou nesta sessão: vínculo direto, sem `get`
-    # com ramo de "não achei" que nunca acontece.
-    await db.execute(
-        update(FiscalDocument)
-        .where(FiscalDocument.id == resultado.documento_id)
-        .values(invoice_id=fatura.id)
-    )
-    fatura.status = status_da_fatura(resultado, sem_autorizacao=StatusFatura.PROCESSANDO)
     await db.commit()
 
     return NfeEmitidaOut(

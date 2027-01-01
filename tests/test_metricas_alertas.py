@@ -54,17 +54,20 @@ class TestContadorDeEmissao:
 
 class TestGaugesDeEstado:
     def test_renderiza_dlq_e_pendentes(self) -> None:
-        texto = renderizar_estado(dlq={"pendente": 3, "descartado": 1}, pendentes=7)
+        texto = renderizar_estado(
+            dlq={"pendente": 3, "descartado": 1}, pendentes=7, revogacoes_por_registrar=2
+        )
 
         assert 'opennotas_dlq_itens{status="pendente"} 3' in texto
         assert 'opennotas_dlq_itens{status="descartado"} 1' in texto
         assert "opennotas_emissao_pendentes 7" in texto
+        assert "opennotas_revogacoes_por_registrar 2" in texto
         assert "# TYPE opennotas_dlq_itens gauge" in texto
         assert "# TYPE opennotas_emissao_pendentes gauge" in texto
 
     def test_sem_dlq_ainda_declara_a_serie(self) -> None:
         """Série ausente faz `sum(...) > 0` virar "sem dados", não "zero": o alerta nunca abriria."""
-        texto = renderizar_estado(dlq={}, pendentes=0)
+        texto = renderizar_estado(dlq={}, pendentes=0, revogacoes_por_registrar=0)
 
         assert "opennotas_emissao_pendentes 0" in texto
         assert "# HELP opennotas_dlq_itens" in texto

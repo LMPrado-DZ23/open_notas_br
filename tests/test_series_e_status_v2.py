@@ -205,6 +205,7 @@ async def test_onb_003_serie_por_emitente_e_ambiente(
         "denegados": [],
         "em_aberto": [3],
         "inutilizadas": [],
+        "em_inutilizacao": [],
         "lacunas": [{"inicio": 2, "fim": 2}, {"inicio": 5, "fim": 5}],
         # Só NF-e e NFC-e têm inutilização.
         "inutilizacao_disponivel": None,

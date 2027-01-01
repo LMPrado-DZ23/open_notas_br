@@ -145,7 +145,7 @@ async def test_emitir_consultar_cancelar_e_imprimir(
     )
     assert pdf.status_code == 200, pdf.text
     texto = _rotas._texto_pdf(pdf.content)
-    assert "DACTE - CT-e SIMPLIFICADO" in texto
+    assert "de Transporte Eletrônico Simplificado" in texto
     assert " ".join(chave[i : i + 4] for i in range(0, 44, 4)) in texto
     assert EMITENTE in texto.replace(".", "").replace("/", "").replace("-", "")
 
@@ -240,7 +240,7 @@ async def test_offline_com_chave_de_letras_imprime_e_transmite_com_a_mesma_chave
     assert emitida.json()["contingencia"]["status"] == "pendente" and roteador.enviados == []
     impresso = await cliente.get(f"/v1/contingencia/{chave.lower()}/representacao", headers=cab)
     assert impresso.status_code == 200, impresso.text
-    assert "DACTE - CT-e SIMPLIFICADO" in _rotas._texto_pdf(impresso.content)
+    assert "de Transporte Eletrônico Simplificado" in _rotas._texto_pdf(impresso.content)
     transmitida = await cliente.post(f"/v1/contingencia/{chave.lower()}/transmitir", headers=cab)
     assert transmitida.status_code == 200 and transmitida.json()["autorizado"] is True
     assert len(roteador.para(_rotas.URL_RECEPCAO)) == 1

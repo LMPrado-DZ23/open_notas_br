@@ -76,10 +76,10 @@ async def test_nfce_com_consumidor_sem_nome_autoriza_na_simulacao(
 
 async def test_grupo_nao_montado_responde_409_com_a_capacidade(cliente, tenant_pronto):
     corpo, modelo = _corpo("venda_interna")
-    corpo["entrega"] = {"xLgr": "Rua"}
+    corpo["retirada"] = {"xLgr": "Rua"}
     resposta = await _emitir(cliente, tenant_pronto, corpo, modelo)
     assert resposta.status_code == 409
-    assert resposta.json()["detalhes"][0]["capacidade"] == "entrega"
+    assert resposta.json()["detalhes"][0]["capacidade"] == "retirada"
 
 
 async def test_total_divergente_responde_422_com_o_campo(cliente, tenant_pronto):

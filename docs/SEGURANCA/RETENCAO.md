@@ -10,7 +10,7 @@ limite e o motivo, e o teste **lê o arquivo oficial** para conferir a letra da 
 | Fonte | O que diz | Arquivo |
 |---|---|---|
 | **Ajuste SINIEF 07/05**, cláusula quarta, § 3º, II | a chave identifica a NF-e "pelo **prazo decadencial estabelecido pela legislação tributária**" — o ajuste **não fixa o número** | `sources/oficiais/insumos-2026-12-03/legislacao/ajuste-sinief-07-2005-NFe.htm` |
-| **CTN (Lei 5.172/1966), art. 173** | o direito de a Fazenda constituir o crédito extingue-se após **5 (cinco) anos** | `sources/oficiais/insumos-2026-12-03/legislacao/ctn-l5172-compilado.htm` (sha256 `ccc59c7f…`) |
+| **CTN (Lei 5.172/1966), art. 173** | o direito de a Fazenda constituir o crédito extingue-se após **5 (cinco) anos** | `sources/oficiais/insumos-2026-12-03/legislacao/ctn-l5172-compilado.htm` (sha256 `2f28b149…` com fim de linha LF, conferido por `sha256_ctn()`) |
 | **CTN, art. 195** | não há disposição que limite o direito da Fazenda de examinar "livros, arquivos, documentos" | idem |
 
 O prazo **não** foi escolhido por costume nem copiado de outro produto: vem do art. 173 e o ajuste remete a ele.

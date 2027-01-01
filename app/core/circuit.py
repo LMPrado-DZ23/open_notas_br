@@ -29,10 +29,6 @@ class Estado(StrEnum):
     MEIO_ABERTO = "meio_aberto"
 
 
-class ErroTransitorio(Exception):
-    """Falha que justifica nova tentativa (timeout, 5xx, indisponível)."""
-
-
 class CircuitoAberto(Exception):
     """O circuito está aberto: nem tente, o serviço está fora."""
 

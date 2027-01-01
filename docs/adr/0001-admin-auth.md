@@ -42,8 +42,8 @@ mais de uma pessoa operando, e é maior que o restante do item 5.
 ## Recomendação
 
 **Opção A agora, B quando houver mais de um operador.** O replay já existe como serviço
-(`app/worker/dlq.py:preparar_replay`) com as garantias testadas — recusa replay duplo e
-devolve o item para pendente se o replay falhar. O que falta é só a porta de entrada.
+(`app/worker/dlq.py:preparar_replay`) com as garantias testadas — recusa replay duplo, e o
+replay que falha é desfeito pela rota (`rollback`), então o item continua pendente. O que falta é só a porta de entrada.
 
 A opção C permanece disponível como escape operacional e pode ser escrita junto com A.
 

@@ -12,6 +12,7 @@ tenant (`obter_transporte_municipal`). DANFSe e eventos do leiaute nacional não
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
 from fastapi import (
     APIRouter,
@@ -29,7 +30,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.cadastro.logos import logo_do_emitente
 from app.certificates.service import CertificadoAmbiguo
+from app.contrato_v2 import marca_simulada
 from app.contrato_v2.tipos import Estrito
 from app.core import idempotencia_corpo
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -37,13 +40,15 @@ from app.core.config import Settings, get_settings
 from app.core.fiscal import hoje_em_brasilia
 from app.core.idempotencia import travar
 from app.core.idempotencia_corpo import sem_nulos
+from app.core.marca_simulada import SobreDocumento
 from app.core.metrics import registro
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.fora_do_laco import gerar_pdf
+from app.danfe.nfce_desenho import DESCRICAO_DA_LARGURA, LarguraDaBobina
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.danfe.situacao import e_de_simulacao, situacao_do_documento
-from app.danfse.service import ErroDanfse, obter_danfse
+from app.danfse.service import ErroDanfse, gerar_do_xml, obter_danfse
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
@@ -188,6 +193,14 @@ async def _buscar_por_idempotencia(
     return resultado.scalar_one_or_none()
 
 
+async def conferir_chave_do_cliente(db: AsyncSession, tenant: Tenant, chave: str) -> None:
+    """Só nas rotas do `/v1`: a chave do `/v2` só é aceita na repetição, e a resposta diz se a nota é de simulação."""
+    if chave.startswith(idempotencia_corpo.PREFIXO_DO_V2):
+        gravada = await _buscar_por_idempotencia(db, tenant.id, chave)
+        idempotencia_corpo.recusar_chave_do_v2(chave, gravada=gravada is not None)
+        await marca_simulada.anotar(db, tenant.id, faturas=[gravada.id] if gravada else [])
+
+
 async def _documento_da_fatura(db: AsyncSession, invoice: Invoice) -> FiscalDocument | None:
     resultado = await db.execute(
         select(FiscalDocument)
@@ -257,6 +270,7 @@ async def emitir(
                 "(recomendado) ou no campo `idempotency_key` do body"
             ),
         )
+    await conferir_chave_do_cliente(db, tenant, chave)
     return await emitir_nfse(
         dados,
         chave,
@@ -624,7 +638,9 @@ async def listar_emissoes(
         .offset(deslocamento)
     )
     saida: list[EmissaoOut] = []
-    for invoice in resultado.scalars().all():
+    faturas = resultado.scalars().all()
+    await marca_simulada.anotar(db, tenant.id, faturas=[f.id for f in faturas])
+    for invoice in faturas:
         saida.append(
             _emissao_out(invoice, await _documento_da_fatura(db, invoice), ja_existia=False)
         )
@@ -668,12 +684,23 @@ async def baixar_danfse(
 
     _recusar_representacao_municipal(documento)
     situacao = await situacao_do_documento(db, documento)
-    fonte = await danfse_adn.fonte_do_adn(
-        db, tenant, invoice, documento, settings, situacao=situacao
+    simulacao = await e_de_simulacao(db, documento)
+    # O ADN nunca recebeu a nota de simulação: nada a consultar.
+    fonte = (
+        danfse_adn.FonteDoAdn(None, "simulacao")
+        if simulacao
+        else await danfse_adn.fonte_do_adn(
+            db, tenant, invoice, documento, settings, situacao=situacao
+        )
     )
     try:
         obtido = await obter_danfse(
-            documento, fonte.cliente, sem_fonte=fonte.motivo, situacao=situacao
+            documento,
+            fonte.cliente,
+            sem_fonte=fonte.motivo,
+            situacao=situacao,
+            simulacao=bool(simulacao),
+            logo=await logo_do_emitente(db, tenant.id, documento.xml_autorizado),
         )
     except (ErroDanfse, ErroRepresentacao) as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
@@ -706,8 +733,10 @@ async def baixar_representacao(
     invoice_id: uuid.UUID,
     formato: str = Query(
         default="danfe_simplificado",
-        description="danfe_simplificado (NF-e) ou danfse (NFS-e)",
+        description="danfe_simplificado (NF-e), cupom (NFC-e) ou danfse (NFS-e)",
     ),
+    # `Annotated`: quem chama a função direto recebe `None`, e não o objeto `Query`.
+    largura: Annotated[LarguraDaBobina | None, Query(description=DESCRICAO_DA_LARGURA)] = None,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
@@ -716,6 +745,8 @@ async def baixar_representacao(
     Pedir representação inexistente devolve 422 com a lista do que existe — nunca
     um PDF incompleto, que pareceria válido.
     """
+    if largura and formato != "cupom":
+        raise HTTPException(status_code=HTTP_422, detail="`largura` é só do formato cupom")
     resultado = await db.execute(
         select(Invoice).where(Invoice.tenant_id == tenant.id, Invoice.id == invoice_id)
     )
@@ -730,16 +761,29 @@ async def baixar_representacao(
         )
     _recusar_representacao_municipal(documento)
 
+    situacao = await situacao_do_documento(db, documento)
+    simulacao = await e_de_simulacao(db, documento)
     try:
-        pdf = await gerar_pdf(
-            gerar_representacao,
-            documento.tipo_documento.value,
-            documento.xml_autorizado.encode("utf-8"),
-            formato=formato,
-            simulacao=await e_de_simulacao(db, documento),
-            situacao=await situacao_do_documento(db, documento),
-        )
-    except ErroRepresentacao as exc:
+        if formato == "danfse" and documento.tipo_documento is TipoDocumento.NFSE:
+            pdf = await gerar_pdf(
+                gerar_do_xml,
+                documento.xml_autorizado,
+                situacao=situacao,
+                simulacao=bool(simulacao),
+                logo=await logo_do_emitente(db, tenant.id, documento.xml_autorizado),
+            )
+        else:
+            pdf = await gerar_pdf(
+                gerar_representacao,
+                documento.tipo_documento.value,
+                documento.xml_autorizado.encode("utf-8"),
+                formato=formato,
+                simulacao=simulacao,
+                situacao=situacao,
+                largura_mm=int(largura or 80),
+                logo=await logo_do_emitente(db, tenant.id, documento.xml_autorizado),
+            )
+    except (ErroDanfse, ErroRepresentacao) as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
     nome = f"{formato}-{documento.chave or invoice.id}.pdf"
@@ -772,7 +816,7 @@ class CancelamentoIn(Estrito):
     )
 
 
-class CancelamentoOut(BaseModel):
+class CancelamentoOut(SobreDocumento):
     invoice_id: uuid.UUID
     status: str
     chave: str
@@ -916,7 +960,7 @@ class EventoIn(Estrito):
     )
 
 
-class EventoRegistradoOut(BaseModel):
+class EventoRegistradoOut(SobreDocumento):
     invoice_id: uuid.UUID
     codigo: str
     status: str

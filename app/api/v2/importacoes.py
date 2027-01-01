@@ -21,7 +21,12 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import FormData
 
-from app.api.deps import tenant_atual, vinculo_da_requisicao
+from app.api.deps import (
+    reconferir_credencial,
+    tenant_atual,
+    tenant_reconferido,
+    vinculo_da_requisicao,
+)
 from app.contrato_v2.nfse import EmitenteNfseIn
 from app.contrato_v2.tipos import Estrito
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -326,6 +331,7 @@ async def _criar_previa(
         nome_arquivo=nome,
         conteudo=conteudo,
         settings=settings,
+        antes_de_gravar=lambda: reconferir_credencial(request, db),
     )
     await db.commit()
     return PreviaOut(
@@ -405,7 +411,7 @@ async def confirmar_importacao(
     importacao_id: uuid.UUID,
     dados: ConfirmacaoIn,
     request: Request,
-    tenant: Tenant = Depends(tenant_atual),
+    tenant: Tenant = Depends(tenant_reconferido),
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> ImportacaoOut:

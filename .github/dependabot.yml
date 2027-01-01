@@ -1,7 +1,6 @@
 # Dependabot: atualizações semanais, agrupadas por ecossistema.
 #
-# Por que semanal e não diário: cada PR de dependência roda a suíte inteira (2.527 testes) e o gate de
-# 9 verificações. Diário geraria fila de PRs que ninguém revisa, e PR de dependência acumulado é pior que
+# Por que semanal e não diário: cada PR de dependência roda a suíte inteira e o gate. Diário geraria fila de PRs que ninguém revisa, e PR de dependência acumulado é pior que
 # PR nenhum. Segunda-feira de manhã dá a semana inteira para revisar.
 #
 # Segurança continua fora do ciclo semanal: alerta do Dependabot abre PR imediatamente, independente disto.
@@ -19,6 +18,10 @@ updates:
       timezone: "America/Sao_Paulo"
     open-pull-requests-limit: 5
     versioning-strategy: "increase-if-necessary"
+    ignore:
+      # O `arq` (0.28) exige `redis[hiredis] <6`: um PR com redis 6 não resolve. Tirar quando o `arq` aceitar.
+      - dependency-name: "redis"
+        versions: [">=6"]
     commit-message:
       prefix: "build"
       include: "scope"

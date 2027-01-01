@@ -18,23 +18,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from reportlab.lib import colors
-from reportlab.lib.units import mm
-from reportlab.pdfgen import canvas
-
+from app.danfe.avisos_do_impresso import registrar_ausentes
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import (
-    ALTURA_CODIGO_TRANSPORTE,
-    ZONA_AVISO_PAISAGEM,
-    avisos_sem_valor_fiscal,
-    chave_em_blocos,
     data_hora_completa,
-    desenhar_avisos,
-    desenhar_codigo_da_chave,
-    linhas_contingencia,
-    protocolo_com_data,
-    qr_para_imagem,
-    titulo_contingencia_cte,
 )
 from app.danfe.cte import (
     MODAIS,
@@ -45,8 +32,9 @@ from app.danfe.cte import (
     campos_ibs_cbs,
     campos_partilha_icms,
 )
-from app.danfe.formatos import moeda, para_repetir
-from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
+from app.danfe.dacte_os_desenho import gerar_dacte_os as desenhar_dacte_os
+from app.danfe.formatos import moeda
+from app.danfe.mdfe_modais import numero_do_xml
 from notasbr.xml_util import local, parse_seguro
 
 #: `ide/tpServ` do `TCTeOS` (documentação do XSD).
@@ -97,7 +85,10 @@ class DadosDacteOS:
     tomador_documento: str = ""
     tomador_ie: str = ""
     tomador_endereco: str = ""
-    tomador_municipio_uf: str = ""
+    tomador_municipio: str = ""
+    tomador_uf: str = ""
+    tomador_cep: str = ""
+    tomador_pais: str = ""
     tomador_telefone: str = ""
 
     descricao_servico: str = ""
@@ -114,6 +105,8 @@ class DadosDacteOS:
     partilha_icms: list[tuple[str, str]] = field(default_factory=list)
     ibs_cbs: list[tuple[str, str]] = field(default_factory=list)
     valor_total_dfe: str = ""
+    desoneracao_icms: str = ""
+    valor_total_tributos: str = ""
 
     observacoes: str = ""
     tipo_emissao: str = ""
@@ -225,12 +218,13 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
             campo(f"{toma}/enderToma/xCpl"),
             campo(f"{toma}/enderToma/xBairro"),
         ),
-        tomador_municipio_uf=_juntar(
-            campo(f"{toma}/enderToma/xMun"), campo(f"{toma}/enderToma/UF"), separador="/"
-        ),
+        tomador_municipio=campo(f"{toma}/enderToma/xMun"),
+        tomador_uf=campo(f"{toma}/enderToma/UF"),
+        tomador_cep=campo(f"{toma}/enderToma/CEP"),
+        tomador_pais=campo(f"{toma}/enderToma/xPais"),
         tomador_telefone=campo(f"{toma}/fone"),
         descricao_servico=campo("infCte/infCTeNorm/infServico/xDescServ"),
-        quantidade=campo("infCte/infCTeNorm/infServico/infQ/qCarga"),
+        quantidade=numero_do_xml(campo("infCte/infCTeNorm/infServico/infQ/qCarga")),
         valor_servico=moeda(campo("infCte/vPrest/vTPrest")),
         valor_receber=moeda(campo("infCte/vPrest/vRec")),
         cst_icms=_campo_icms(icms, "CST"),
@@ -273,6 +267,10 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
         dados.partilha_icms = campos_partilha_icms(imp)
         dados.ibs_cbs = campos_ibs_cbs(imp)
         dados.valor_total_dfe = moeda(_procurar(imp, "vTotDFe"))
+        dados.valor_total_tributos = moeda(_procurar(imp, "vTotTrib"))
+    deson = _campo_icms(icms, "vICMSDeson")
+    if deson:
+        dados.desoneracao_icms = f"{moeda(deson)} (cBenef {_campo_icms(icms, 'cBenef')})"
     obrigatorios = {
         "chave": dados.chave,
         "numero": dados.numero,
@@ -280,236 +278,16 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
         "tomador_nome": dados.tomador_nome,
         "valor_servico": dados.valor_servico,
         "protocolo": dados.protocolo,
+        "qr_code": dados.qr_code,
     }
     dados.ausentes = [nome for nome, valor in obrigatorios.items() if not valor]
     return dados
 
 
-def _cabecalho(f: Folhas, dados: DadosDacteOS) -> float:
-    """Cabeçalho repetido em cada folha (Anexo II, item 2.12)."""
-    pdf, margem = f.pdf, f.margem
-    y = f.altura - margem
-    pdf.setFont("Helvetica-Bold", 12)
-    pdf.setFillColor(ESCURO)
-    pdf.drawString(margem, y, "DACTE OS")
-    pdf.setFont("Helvetica", 6.6)
-    pdf.drawString(
-        margem,
-        y - 4 * mm,
-        "Documento Auxiliar do CT-e para Outros Serviços — o XML autorizado prevalece",
-    )
-    pdf.setFont("Helvetica-Bold", 8)
-    pdf.drawRightString(
-        f.largura - margem,
-        y,
-        f"CT-e OS {dados.numero}  Série {dados.serie}  Modelo {dados.modelo}",
-    )
-    pdf.setFont("Helvetica", 7)
-    pdf.drawRightString(f.largura - margem, y - 4 * mm, f"Modal {dados.modal}   {dados.emissao}")
-    pdf.setFont("Helvetica-Bold", 7)
-    pdf.drawRightString(f.largura - margem, y - 8 * mm, f"FOLHA {f.folha:02d}/{f.total:02d}")
-    desenhar_avisos(
-        pdf,
-        avisos_sem_valor_fiscal(
-            "cte",
-            dados.ambiente,
-            dados.protocolo,
-            tipo_emissao=dados.tipo_emissao,
-            status=dados.status,
-        ),
-        x_inicio=ZONA_AVISO_PAISAGEM[0],
-        x_fim=ZONA_AVISO_PAISAGEM[1],
-        y=y,
-        tamanho_maximo=8,
-    )
-    y -= 10 * mm
-
-    pdf.setFont("Helvetica", 6.2)
-    pdf.setFillColor(ROTULO)
-    pdf.drawString(margem, y, "CHAVE DE ACESSO")
-    pdf.setFont("Helvetica-Bold", 7)
-    pdf.setFillColor(ESCURO)
-    pdf.drawString(margem + 26 * mm, y, chave_em_blocos(dados.chave) or "—")
-    pdf.setFont("Helvetica", 6.2)
-    pdf.setFillColor(ROTULO)
-    pdf.drawString(margem + 150 * mm, y, "PROTOCOLO")
-    pdf.setFont("Helvetica-Bold", 7)
-    pdf.setFillColor(ESCURO)
-    pdf.drawString(
-        margem + 170 * mm,
-        y,
-        protocolo_com_data(dados.protocolo, dados.data_autorizacao, ausente="—"),
-    )
-    y -= 4 * mm
-    if dados.chave:
-        desenhar_codigo_da_chave(pdf, dados.chave, margem, y + 1.5 * mm, ALTURA_CODIGO_TRANSPORTE)
-        y -= 16.5 * mm
-    if f.folha > 1:
-        pdf.setFont("Helvetica-Bold", 7)
-        pdf.setFillColor(ESCURO)
-        identificacao = [
-            f"EMITENTE {dados.emitente_nome}",
-            f"CNPJ {dados.emitente_documento}" if dados.emitente_documento else "",
-            f"IE {dados.emitente_ie}" if dados.emitente_ie else "",
-            f"NATUREZA DA OPERAÇÃO {dados.natureza}" if dados.natureza else "",
-        ]
-        pdf.drawString(margem, y, "   ".join(filter(None, identificacao))[:210])
-        y -= 5 * mm
-    return y
-
-
-def _rodape(f: Folhas, dados: DadosDacteOS) -> None:
-    pdf = f.pdf
-    pdf.setFont("Helvetica", 5.8)
-    pdf.setFillColor(colors.HexColor("#666666"))
-    pdf.drawString(
-        f.margem,
-        5 * mm,
-        "Gerado localmente por open_notas_br a partir do XML (MOC CT-e 4.00, Anexo II, item 4); "
-        "o XML autorizado prevalece.",
-    )
-    if dados.ausentes:
-        pdf.drawString(
-            f.margem, 2.5 * mm, f"Campos não encontrados no XML: {', '.join(dados.ausentes)}"
-        )
-
-
-def _quadros(f: Folhas, dados: DadosDacteOS) -> None:
-    f.bloco(
-        "IDENTIFICAÇÃO DO EMITENTE",
-        [
-            ("NOME/RAZÃO SOCIAL", dados.emitente_nome),
-            ("CNPJ", dados.emitente_documento),
-            ("INSCRIÇÃO ESTADUAL", dados.emitente_ie),
-            ("ENDEREÇO", dados.emitente_endereco),
-            ("BAIRRO", dados.emitente_bairro),
-            ("MUNICÍPIO/UF", dados.emitente_municipio_uf),
-            ("CEP", dados.emitente_cep),
-            ("TELEFONE", dados.emitente_telefone),
-        ],
-    )
-    f.bloco(
-        "TIPO DO CT-e, SERVIÇO E PRESTAÇÃO",
-        [
-            ("TIPO DO CT-e", dados.tipo_cte),
-            ("TIPO DO SERVIÇO", dados.tipo_servico),
-            ("CFOP - NATUREZA DA OPERAÇÃO", dados.cfop_natureza),
-            ("INÍCIO DA PRESTAÇÃO", dados.inicio),
-            ("PERCURSO DO VEÍCULO", dados.percurso),
-            ("TÉRMINO DA PRESTAÇÃO", dados.termino),
-        ],
-    )
-    if dados.dh_cont or dados.justificativa_contingencia:
-        f.bloco(
-            titulo_contingencia_cte(dados.tipo_emissao),
-            linhas_contingencia(dados.dh_cont, dados.justificativa_contingencia),
-        )
-    f.bloco(
-        "TOMADOR/USUÁRIO DO SERVIÇO",
-        [
-            ("TOMADOR", dados.tomador_nome),
-            ("CNPJ/CPF", dados.tomador_documento),
-            ("INSCRIÇÃO ESTADUAL", dados.tomador_ie),
-            ("ENDEREÇO", dados.tomador_endereco),
-            ("MUNICÍPIO/UF", dados.tomador_municipio_uf),
-            ("FONE", dados.tomador_telefone),
-        ],
-    )
-    f.bloco(
-        "INFORMAÇÕES DA PRESTAÇÃO DO SERVIÇO",
-        [
-            ("DESCRIÇÃO DO SERVIÇO PRESTADO", dados.descricao_servico),
-            ("QUANTIDADE", dados.quantidade),
-        ],
-    )
-    f.bloco(
-        "COMPONENTES DO VALOR DA PRESTAÇÃO DE SERVIÇO",
-        [
-            *((nome, valor) for nome, valor in dados.componentes),
-            ("VALOR TOTAL DO SERVIÇO", dados.valor_servico),
-            ("VALOR A RECEBER", dados.valor_receber),
-        ],
-    )
-    f.bloco(
-        "INFORMAÇÕES RELATIVAS AO IMPOSTO",
-        [
-            ("CLASSIFICAÇÃO TRIBUTÁRIA (CST)", dados.cst_icms),
-            ("BASE DE CÁLCULO", dados.base_icms),
-            ("ALÍQUOTA DO ICMS", dados.aliquota_icms),
-            ("VALOR DO ICMS", dados.valor_icms),
-            ("% RED. BC. CALC.", dados.reducao_bc_icms),
-        ],
-        recuo=48,
-    )
-    if dados.partilha_icms:
-        f.bloco("PARTILHA DO ICMS COM A UF DE TÉRMINO", dados.partilha_icms, recuo=48)
-    if dados.ibs_cbs:
-        f.bloco(
-            "IBS E CBS",
-            [*dados.ibs_cbs, ("VALOR TOTAL DO DOCUMENTO", dados.valor_total_dfe)],
-            recuo=48,
-        )
-    f.bloco("OBSERVAÇÕES GERAIS", [("OBSERVAÇÕES", dados.observacoes)])
-    f.bloco(
-        "SEGURO DA VIAGEM",
-        [
-            linha
-            for responsavel, seguradora, apolice in dados.seguros or [("", "", "")]
-            for linha in (
-                ("RESPONSÁVEL", responsavel),
-                ("NOME DA SEGURADORA", seguradora),
-                ("NÚMERO DA APÓLICE", apolice),
-            )
-        ],
-    )
-    f.bloco(
-        "INFORMAÇÕES ESPECÍFICAS DO MODAL RODOVIÁRIO",
-        [
-            ("TERMO DE AUTORIZAÇÃO DE FRETAMENTO - TAF", dados.taf),
-            ("NÚMERO DO REGISTRO ESTADUAL", dados.registro_estadual),
-            ("PLACA DO VEÍCULO", dados.placa),
-            ("RENAVAM DO VEÍCULO", dados.renavam),
-            ("CPF/CNPJ DO PROPRIETÁRIO", dados.proprietario_documento),
-            ("TAF DO PROPRIETÁRIO", dados.proprietario_taf),
-            ("REGISTRO ESTADUAL DO PROPRIETÁRIO", dados.proprietario_registro_estadual),
-        ],
-        recuo=58,
-    )
-    f.bloco(
-        "USO EXCLUSIVO DO EMISSOR DE CT-e / RESERVADO AO FISCO",
-        [
-            ("USO EXCLUSIVO DO EMISSOR", dados.uso_emissor),
-            ("RESERVADO AO FISCO", dados.reservado_fisco),
-        ],
-    )
-    # QR Code do conteúdo exato de `infCTeSupl/qrCodCTe` (Anexo II, item 2.18).
-    qr = qr_para_imagem(dados.qr_code)
-    if qr is not None:
-        f.imagem("QR CODE DE CONSULTA", qr)
-    else:
-        f.bloco(
-            "QR CODE DE CONSULTA",
-            [("QR CODE", "não presente no XML autorizado (infCTeSupl/qrCodCTe)")],
-        )
-
-
 def gerar_dacte_os(dados: DadosDacteOS) -> bytes:
-    """Gera o DACTE OS em PDF (A4 paisagem), com quantas folhas forem necessárias."""
-
-    repetidos = para_repetir(dados)
-
-    def desenhar(pdf: canvas.Canvas, total: int) -> int:
-        pdf.setTitle(f"DACTE OS {dados.chave}")
-        folhas = Folhas(
-            pdf,
-            total=total,
-            cabecalho=lambda f: _cabecalho(f, repetidos),
-            rodape=lambda f: _rodape(f, repetidos),
-        )
-        _quadros(folhas, dados)
-        return folhas.fechar()
-
-    return duas_passadas(desenhar)
+    """Gera o DACTE OS em PDF no modelo do Anexo II (A4 retrato)."""
+    registrar_ausentes(dados.ausentes)
+    return desenhar_dacte_os(dados)
 
 
 __all__ = ["DadosDacteOS", "extrair_dacte_os", "gerar_dacte_os"]

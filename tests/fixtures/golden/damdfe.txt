@@ -1,37 +1,50 @@
 === página 1 ===
-DAMDFE
-Documento Auxiliar do Manifesto Eletrônico de Documentos Fiscais — o XML autorizado prevalece sobre este impresso
-MDF-e 77 Série 1 Modelo 58
-1-Rodoviário 21/01/2025 08:00
-FL 1/1
-CHAVE DE ACESSO 3525 0111 2223 3300 0181 5800 1000 0000 7718 7654 3212 PROTOCOLO 135250000000003 21/01/2025 08:05:00
-EMITENTE
-NOME/RAZÃO SOCIAL Transportadora Exemplo LTDA
-CNPJ/CPF 11.222.333/0001-81
-INSCRIÇÃO ESTADUAL 111111111111
-RNTRC 12345678
-ENDEREÇO Rua Exemplo, 100, Centro
-MUNICÍPIO/UF Sao Paulo / SP CEP 01001000
+Transportadora Exemplo LTDA
+Rua Exemplo, 100, Centro
+Sao Paulo / SP CEP 01001000
+CNPJ/CPF: 11.222.333/0001-81 IE: 111111111111 RNTRC 12345678
+DAMDFE - Documento Auxiliar de Manifesto Eletrônico de Documentos Fiscais
+Modelo
+58
+Série
+1
+Número
+77
+FL
+1/1
+Data e hora de Emissão
+21/01/2025 08:00
+UF Carreg.
+SP
+UF Descarreg.
+RJ
+Modelo Rodoviário de Carga CONTROLE DO FISCO
+Qtd. CT-e
+1
+Qtd. NF-e
+1
+Peso total (Kg)
+15.000,0000
+Protocolo de autorização Chave de Acesso
+135250000000003 21/01/2025 08:05:00 3525 0111 2223 3300 0181 5800 1000 0000 7718 7654 3212
+Consulte em https://www.exemplo.fazenda.gov.br/mdfe/qrcode
+Veículo
+Placa RNTRC
+ABC1D23 12345678
+DEF4G56 87654321
+Condutor
+CPF Nome
+111.444.777-35 Condutor Exemplo
+Vale Pedágio
+Responsável CNPJ Fornecedor CNPJ Nº Comprovante
+11.444.777/0001-61 22.333.444/0001-81 998877
+Informações da Composição da Carga
+Documentos fiscais vinculados ao manifesto Unidade de transporte Unidade de carga
+CT-e - 3525 0111 2223 3300 0181 5700 1000 0004 5611 2345 6787
+Observações
 PERCURSO
-UF DE INÍCIO SP
-UF DE FIM RJ
-CARREGAMENTO Sao Paulo
-DESCARGA Rio de Janeiro
-UFs DO PERCURSO MG
+Carregamento Descarga UFs
+Sao Paulo Rio de Janeiro MG
 MODAL RODOVIÁRIO
-PLACA DO VEÍCULO ABC1D23 RNTRC 12345678
-REBOQUE DEF4G56 RNTRC 87654321
-TARA (kg) 8500
-CAPACIDADE (kg) 25000
-CAPACIDADE (m³) 60
-TIPO DO TRANSPORTADOR 1-ETC
-CONDUTOR 111.444.777-35 Condutor Exemplo
-VALE-PEDÁGIO 11.444.777/0001-61 / 22.333.444/0001-81 / 998877
-DOCUMENTOS VINCULADOS E TOTAIS
-QUANTIDADE DE CT-e 1
-QUANTIDADE DE NF-e 1
-VALOR DA CARGA 10.000,00
-PESO DA CARGA 15000.0000 KG
-CHAVES DOS CT-e 35250111222333000181570010000004561123456787
-QR CODE DE CONSULTA
-Gerado localmente por open_notas_br a partir do XML (MOC MDF-e 3.00b, Anexo II, fig. 2.7.1); o XML autorizado prevalece.
+Modal Tipo do transportador Tara (kg) Capacidade (kg) Capacidade (m³) Valor da carga (R$)
+1-Rodoviário 1-ETC 8500 25000 60 10.000,00

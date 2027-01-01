@@ -18,7 +18,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import tenant_atual
+from app.api.deps import tenant_reconferido
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.ops import WebhookDelivery
@@ -45,7 +45,7 @@ class EntregaV2Out(BaseModel):
 )
 async def reprocessar_entrega(
     entrega_id: uuid.UUID,
-    tenant: Tenant = Depends(tenant_atual),
+    tenant: Tenant = Depends(tenant_reconferido),
     db: AsyncSession = Depends(get_session),
 ) -> EntregaV2Out:
     entrega = await db.scalar(

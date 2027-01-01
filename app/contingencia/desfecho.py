@@ -127,7 +127,6 @@ async def sincronizar(
     if status_efetivo(linha, documento) != STATUS_AUTORIZADA:
         return False
     contingencia.anotar_autorizada_por_consulta(linha)
-    linha.proxima_tentativa = None
     await acompanhar_v2(db, linha, documento)
     cancelada = foi_cancelada(documento)
     await fechar_fatura(
@@ -159,7 +158,6 @@ async def fechar_linha_do_cancelado(
     if linha is None or linha.status == STATUS_AUTORIZADA:
         return
     contingencia.anotar_autorizada_por_consulta(linha)
-    linha.proxima_tentativa = None
     await _auditar_sincronia(db, linha, documento, ator=ator, cancelada=True)
 
 

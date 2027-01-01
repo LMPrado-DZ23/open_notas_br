@@ -17,41 +17,33 @@ Campos da figura 2.7.1, e de onde cada um sai:
 6. Condutor: CPF e nome
 7. Vale-pedágio: responsável (`disp/CNPJPg` ou `CPFPg`), fornecedor (`CNPJForn`) e número do comprovante (`nCompra`)
 8. Observações (`infAdic/infCpl`)
+9. Composição da carga: chaves dos CT-e e NF-e vinculados, com as unidades de transporte e de carga de cada um
 
 O item 2.1 permite campos além do padrão, abaixo dele: o motor imprime também modal, tipo de transportador
-(`ide/tpTransp`), percurso, tara e capacidades, e as chaves dos documentos vinculados. **Seguro (`seg`) e produto
-predominante (`prodPred`) não aparecem na figura 2.7.1 e não são impressos** — o anexo não os prevê.
+(`ide/tpTransp`), percurso, tara, capacidades e valor da carga. **Seguro (`seg`) e produto predominante (`prodPred`)
+não aparecem na figura 2.7.1 e não são impressos** — o anexo não os prevê. O desenho está em `app.danfe.mdfe_desenho`.
 
 O que falta no XML é impresso como ausente, nunca suposto.
 """
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 
-from reportlab.lib import colors
-from reportlab.lib.units import mm
-from reportlab.pdfgen import canvas
-
-from app.danfe.comum import (
-    ALTURA_CODIGO_TRANSPORTE,
-    TEXTO_MDFE_CONTINGENCIA,
-    VERMELHO,
-    ZONA_AVISO_PAISAGEM,
-    avisos_sem_valor_fiscal,
-    chave_em_blocos,
-    data_hora_completa,
-    desenhar_avisos,
-    desenhar_codigo_da_chave,
-    mdfe_em_contingencia,
-    protocolo_com_data,
-    qr_para_imagem,
+from app.danfe.avisos_do_impresso import registrar_ausentes
+from app.danfe.comum import data_hora_completa
+from app.danfe.formatos import moeda
+from app.danfe.mdfe_desenho import desenhar_damdfe
+from app.danfe.mdfe_modais import (
+    UNIDADES_DE_CARGA,
+    UNIDADES_DE_TRANSPORTE,
+    DadosDoModal,
+    dados_do_modal,
+    data_e_hora,
+    procurar,
 )
-from app.danfe.formatos import moeda, para_repetir
-from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
 from notasbr.cadastros import formatar_documento
-from notasbr.xml_util import local, parse_seguro, texto
+from notasbr.xml_util import local, parse_seguro
 
 
 @dataclass(slots=True)
@@ -96,6 +88,9 @@ class DadosDamdfe:
 
     chaves_cte: list[str] = field(default_factory=list)
     chaves_nfe: list[str] = field(default_factory=list)
+    #: Por chave vinculada: identificação das unidades de transporte e de carga dela.
+    unidades_transporte: dict[str, list[str]] = field(default_factory=dict)
+    unidades_carga: dict[str, list[str]] = field(default_factory=dict)
     qr_code: str = ""
     quantidade_cte: str = ""
     quantidade_nfe: str = ""
@@ -104,6 +99,12 @@ class DadosDamdfe:
     quantidade_carga: str = ""
 
     informacoes_adicionais: str = ""
+    informacoes_fisco: str = ""
+    quantidade_mdfe: str = ""
+    chaves_mdfe: list[str] = field(default_factory=list)
+    #: `ide/modal` e os quadros dos modais aéreo, aquaviário e ferroviário.
+    codigo_modal: str = ""
+    dados_modal: DadosDoModal | None = None
     ausentes: list[str] = field(default_factory=list)
 
 
@@ -122,37 +123,22 @@ TRANSPORTADORES = {"1": "1-ETC", "2": "2-TAC", "3": "3-CTC"}
 VEICULO = "MDFe/infMDFe/infModal/rodo/veicTracao"
 
 
-def _procurar(raiz, *caminhos: str) -> str:
-    for caminho in caminhos:
-        atual = raiz
-        achou = True
-        for parte in caminho.split("/"):
-            proximo = None
-            for filho in atual:
-                if local(filho.tag) == parte:
-                    proximo = filho
-                    break
-            if proximo is None:
-                achou = False
-                break
-            atual = proximo
-        if achou:
-            valor = texto(atual)
-            if valor:
-                return valor
-    return ""
-
-
 def _documento(valor: str) -> str:
     return formatar_documento(valor)
 
 
-def _data(valor: str) -> str:
-    achado = re.match(r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2})", valor)
-    if not achado:
-        return valor
-    ano, mes, dia, hora, minuto = achado.groups()
-    return f"{dia}/{mes}/{ano} {hora}:{minuto}"
+def _unidades(dados: DadosDamdfe, chave: str, documento) -> None:
+    """Unidades de transporte e de carga do documento vinculado, cada uma com o tipo e a identificação."""
+    for elemento in documento.iter():
+        nome = local(elemento.tag)
+        for grupo, sufixo, tipos, destino in (
+            ("infUnidTransp", "UnidTransp", UNIDADES_DE_TRANSPORTE, dados.unidades_transporte),
+            ("infUnidCarga", "UnidCarga", UNIDADES_DE_CARGA, dados.unidades_carga),
+        ):
+            if nome == grupo:
+                tipo = procurar(elemento, f"tp{sufixo}")
+                unidade = (tipos.get(tipo, tipo), procurar(elemento, f"id{sufixo}"))
+                destino.setdefault(chave, []).append(" ".join(filter(None, unidade)))
 
 
 def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
@@ -168,36 +154,37 @@ def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
             break
 
     # O leiaute 3.00 chama a modalidade de `ide/modal` (`TModalMD`); `modTransp` é do CT-e e nunca vem no MDF-e.
-    modal = _procurar(raiz, "MDFe/infMDFe/ide/modal")
-    transportador = _procurar(raiz, "MDFe/infMDFe/ide/tpTransp")
-    rntrc_emitente = _procurar(raiz, "MDFe/infMDFe/infModal/rodo/infANTT/RNTRC")
-    unidade = _procurar(raiz, "MDFe/infMDFe/tot/cUnid")
+    modal = procurar(raiz, "MDFe/infMDFe/ide/modal")
+    transportador = procurar(raiz, "MDFe/infMDFe/ide/tpTransp")
+    rntrc_emitente = procurar(raiz, "MDFe/infMDFe/infModal/rodo/infANTT/RNTRC")
+    unidade = procurar(raiz, "MDFe/infMDFe/tot/cUnid")
 
     dados_mdfe = DadosDamdfe(
         chave=chave,
-        protocolo=_procurar(raiz, "protMDFe/infProt/nProt"),
-        status=_procurar(raiz, "protMDFe/infProt/cStat"),
-        data_autorizacao=data_hora_completa(_procurar(raiz, "protMDFe/infProt/dhRecbto")),
-        numero=_procurar(raiz, "MDFe/infMDFe/ide/nMDF"),
-        serie=_procurar(raiz, "MDFe/infMDFe/ide/serie"),
-        modelo=_procurar(raiz, "MDFe/infMDFe/ide/mod"),
-        emissao=_data(_procurar(raiz, "MDFe/infMDFe/ide/dhEmi")),
-        ambiente=_procurar(raiz, "MDFe/infMDFe/ide/tpAmb"),
-        tipo_emissao=_procurar(raiz, "MDFe/infMDFe/ide/tpEmis"),
+        protocolo=procurar(raiz, "protMDFe/infProt/nProt"),
+        status=procurar(raiz, "protMDFe/infProt/cStat"),
+        data_autorizacao=data_hora_completa(procurar(raiz, "protMDFe/infProt/dhRecbto")),
+        numero=procurar(raiz, "MDFe/infMDFe/ide/nMDF"),
+        serie=procurar(raiz, "MDFe/infMDFe/ide/serie"),
+        modelo=procurar(raiz, "MDFe/infMDFe/ide/mod"),
+        emissao=data_e_hora(procurar(raiz, "MDFe/infMDFe/ide/dhEmi")),
+        ambiente=procurar(raiz, "MDFe/infMDFe/ide/tpAmb"),
+        tipo_emissao=procurar(raiz, "MDFe/infMDFe/ide/tpEmis"),
         tipo_transportador=TRANSPORTADORES.get(transportador, transportador),
         modal=MODAIS.get(modal, modal),
-        emitente_nome=_procurar(raiz, "MDFe/infMDFe/emit/xNome"),
+        emitente_nome=procurar(raiz, "MDFe/infMDFe/emit/xNome"),
         emitente_documento=_documento(
-            _procurar(raiz, "MDFe/infMDFe/emit/CNPJ") or _procurar(raiz, "MDFe/infMDFe/emit/CPF")
+            procurar(raiz, "MDFe/infMDFe/emit/CNPJ") or procurar(raiz, "MDFe/infMDFe/emit/CPF")
         ),
-        emitente_ie=_procurar(raiz, "MDFe/infMDFe/emit/IE"),
+        emitente_ie=procurar(raiz, "MDFe/infMDFe/emit/IE"),
         emitente_endereco=", ".join(
             filter(
                 None,
                 [
-                    _procurar(raiz, "MDFe/infMDFe/emit/enderEmit/xLgr"),
-                    _procurar(raiz, "MDFe/infMDFe/emit/enderEmit/nro"),
-                    _procurar(raiz, "MDFe/infMDFe/emit/enderEmit/xBairro"),
+                    procurar(raiz, "MDFe/infMDFe/emit/enderEmit/xLgr"),
+                    procurar(raiz, "MDFe/infMDFe/emit/enderEmit/nro"),
+                    procurar(raiz, "MDFe/infMDFe/emit/enderEmit/xCpl"),
+                    procurar(raiz, "MDFe/infMDFe/emit/enderEmit/xBairro"),
                 ],
             )
         ),
@@ -205,29 +192,33 @@ def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
             filter(
                 None,
                 [
-                    _procurar(raiz, "MDFe/infMDFe/emit/enderEmit/xMun"),
-                    _procurar(raiz, "MDFe/infMDFe/emit/enderEmit/UF"),
+                    procurar(raiz, "MDFe/infMDFe/emit/enderEmit/xMun"),
+                    procurar(raiz, "MDFe/infMDFe/emit/enderEmit/UF"),
                 ],
             )
         ),
-        emitente_cep=_procurar(raiz, "MDFe/infMDFe/emit/enderEmit/CEP"),
-        uf_inicio=_procurar(raiz, "MDFe/infMDFe/ide/UFIni"),
-        uf_fim=_procurar(raiz, "MDFe/infMDFe/ide/UFFim"),
+        emitente_cep=procurar(raiz, "MDFe/infMDFe/emit/enderEmit/CEP"),
+        uf_inicio=procurar(raiz, "MDFe/infMDFe/ide/UFIni"),
+        uf_fim=procurar(raiz, "MDFe/infMDFe/ide/UFFim"),
         # No leiaute 3.00b o veículo de tração fica em `rodo/veicTracao`; o caminho antigo, direto
         # em `rodo`, é mantido porque o construtor de teste legado e emissores antigos o usam.
         rntrc=rntrc_emitente,
-        rntrc_tracao=_procurar(raiz, f"{VEICULO}/prop/RNTRC") or rntrc_emitente,
-        qr_code=_procurar(raiz, "MDFe/infMDFeSupl/qrCodMDFe", "infMDFeSupl/qrCodMDFe"),
-        placa=_procurar(raiz, f"{VEICULO}/placa", "MDFe/infMDFe/infModal/rodo/placa"),
-        tara=_procurar(raiz, f"{VEICULO}/tara", "MDFe/infMDFe/infModal/rodo/tara"),
-        capacidade_kg=_procurar(raiz, f"{VEICULO}/capKG", "MDFe/infMDFe/infModal/rodo/capKG"),
-        capacidade_m3=_procurar(raiz, f"{VEICULO}/capM3", "MDFe/infMDFe/infModal/rodo/capM3"),
-        quantidade_cte=_procurar(raiz, "MDFe/infMDFe/tot/qCTe"),
-        quantidade_nfe=_procurar(raiz, "MDFe/infMDFe/tot/qNFe"),
-        valor_carga=moeda(_procurar(raiz, "MDFe/infMDFe/tot/vCarga")),
+        rntrc_tracao=procurar(raiz, f"{VEICULO}/prop/RNTRC") or rntrc_emitente,
+        qr_code=procurar(raiz, "MDFe/infMDFeSupl/qrCodMDFe", "infMDFeSupl/qrCodMDFe"),
+        placa=procurar(raiz, f"{VEICULO}/placa", "MDFe/infMDFe/infModal/rodo/placa"),
+        tara=procurar(raiz, f"{VEICULO}/tara", "MDFe/infMDFe/infModal/rodo/tara"),
+        capacidade_kg=procurar(raiz, f"{VEICULO}/capKG", "MDFe/infMDFe/infModal/rodo/capKG"),
+        capacidade_m3=procurar(raiz, f"{VEICULO}/capM3", "MDFe/infMDFe/infModal/rodo/capM3"),
+        quantidade_cte=procurar(raiz, "MDFe/infMDFe/tot/qCTe"),
+        quantidade_nfe=procurar(raiz, "MDFe/infMDFe/tot/qNFe"),
+        valor_carga=moeda(procurar(raiz, "MDFe/infMDFe/tot/vCarga")),
         unidade_carga=UNIDADES_CARGA.get(unidade, unidade),
-        quantidade_carga=_procurar(raiz, "MDFe/infMDFe/tot/qCarga"),
-        informacoes_adicionais=_procurar(raiz, "MDFe/infMDFe/infAdic/infCpl"),
+        quantidade_carga=procurar(raiz, "MDFe/infMDFe/tot/qCarga"),
+        informacoes_adicionais=procurar(raiz, "MDFe/infMDFe/infAdic/infCpl"),
+        informacoes_fisco=procurar(raiz, "MDFe/infMDFe/infAdic/infAdFisco"),
+        quantidade_mdfe=procurar(raiz, "MDFe/infMDFe/tot/qMDFe"),
+        codigo_modal=modal,
+        dados_modal=dados_do_modal(raiz),
     )
 
     # Municípios de carregamento e descarga, UFs de percurso e chaves de CT-e.
@@ -235,49 +226,50 @@ def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
     for elemento in raiz.iter():
         tag = local(elemento.tag)
         if tag == "infMunCarrega":
-            nome = _procurar(elemento, "xMunCarrega")
+            nome = procurar(elemento, "xMunCarrega")
             if nome:
                 dados_mdfe.municipios_carregamento.append(nome)
         elif tag == "infMunDescarga":
-            nome = _procurar(elemento, "xMunDescarga")
+            nome = procurar(elemento, "xMunDescarga")
             if nome:
                 dados_mdfe.municipios_descarga.append(nome)
         elif tag == "infPercurso":
             # `infPercurso/UFPer` (mdfeTiposBasico_v3.00.xsd).
-            uf = _procurar(elemento, "UFPer")
+            uf = procurar(elemento, "UFPer")
             if uf:
                 dados_mdfe.ufs_percurso.append(uf)
-        elif tag == "infCTe":
-            chave_cte = _procurar(elemento, "chCTe")
-            if chave_cte:
-                dados_mdfe.chaves_cte.append(chave_cte)
-        elif tag == "infNFe":
-            chave_nfe = _procurar(elemento, "chNFe")
-            if chave_nfe:
-                dados_mdfe.chaves_nfe.append(chave_nfe)
+        elif tag in ("infCTe", "infNFe"):
+            chave_do_documento = procurar(elemento, "chCTe" if tag == "infCTe" else "chNFe")
+            if chave_do_documento:
+                vinculados = dados_mdfe.chaves_cte if tag == "infCTe" else dados_mdfe.chaves_nfe
+                vinculados.append(chave_do_documento)
+                _unidades(dados_mdfe, chave_do_documento, elemento)
+        elif tag == "infMDFeTransp":
+            referido = procurar(elemento, "chMDFe")
+            if referido:
+                dados_mdfe.chaves_mdfe.append(referido)
+                _unidades(dados_mdfe, referido, elemento)
         elif tag == "veicReboque":
-            placa_reboque = _procurar(elemento, "placa")
+            placa_reboque = procurar(elemento, "placa")
             if placa_reboque:
                 dados_mdfe.reboques.append(
-                    (placa_reboque, _procurar(elemento, "prop/RNTRC") or rntrc_emitente)
+                    (placa_reboque, procurar(elemento, "prop/RNTRC") or rntrc_emitente)
                 )
         elif tag == "disp":
-            fornecedor = _procurar(elemento, "CNPJForn")
+            fornecedor = procurar(elemento, "CNPJForn")
             if fornecedor:
-                responsavel = _procurar(elemento, "CNPJPg") or _procurar(elemento, "CPFPg")
+                responsavel = procurar(elemento, "CNPJPg") or procurar(elemento, "CPFPg")
                 dados_mdfe.vale_pedagio.append(
                     (
                         _documento(responsavel),
                         _documento(fornecedor),
-                        _procurar(elemento, "nCompra"),
+                        procurar(elemento, "nCompra"),
                     )
                 )
         elif tag == "condutor":
-            nome_condutor = _procurar(elemento, "xNome")
+            nome_condutor = procurar(elemento, "xNome")
             if nome_condutor:
-                dados_mdfe.condutores.append(
-                    (nome_condutor, _documento(_procurar(elemento, "CPF")))
-                )
+                dados_mdfe.condutores.append((nome_condutor, _documento(procurar(elemento, "CPF"))))
 
     obrigatorios = {
         "chave": dados_mdfe.chave,
@@ -286,202 +278,13 @@ def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
         "uf_inicio": dados_mdfe.uf_inicio,
         "valor_carga": dados_mdfe.valor_carga,
         "protocolo": dados_mdfe.protocolo,
+        "qr_code": dados_mdfe.qr_code,
     }
     dados_mdfe.ausentes = [campo for campo, valor in obrigatorios.items() if not valor]
     return dados_mdfe
 
 
-def _cabecalho(f: Folhas, dados: DadosDamdfe) -> float:
-    """Cabeçalho repetido em cada folha, com "FL n/N" (figura 2.7.1 do Anexo II)."""
-    pdf, margem = f.pdf, f.margem
-    y = f.altura - margem
-    pdf.setFont("Helvetica-Bold", 12)
-    pdf.setFillColor(ESCURO)
-    pdf.drawString(margem, y, "DAMDFE")
-    pdf.setFont("Helvetica", 6.6)
-    pdf.drawString(
-        margem,
-        y - 4 * mm,
-        "Documento Auxiliar do Manifesto Eletrônico de Documentos Fiscais — "
-        "o XML autorizado prevalece sobre este impresso",
-    )
-    pdf.setFont("Helvetica-Bold", 8)
-    pdf.drawRightString(
-        f.largura - margem, y, f"MDF-e {dados.numero}  Série {dados.serie}  Modelo {dados.modelo}"
-    )
-    pdf.setFont("Helvetica", 7)
-    pdf.drawRightString(f.largura - margem, y - 4 * mm, f"{dados.modal}   {dados.emissao}")
-    pdf.setFont("Helvetica-Bold", 7)
-    pdf.drawRightString(f.largura - margem, y - 8 * mm, f"FL {f.folha}/{f.total}")
-    # Homologação, documento sem protocolo ou com uso não autorizado: marca de "sem valor fiscal".
-    desenhar_avisos(
-        pdf,
-        avisos_sem_valor_fiscal(
-            "mdfe",
-            dados.ambiente,
-            dados.protocolo,
-            tipo_emissao=dados.tipo_emissao,
-            status=dados.status,
-        ),
-        x_inicio=ZONA_AVISO_PAISAGEM[0],
-        x_fim=ZONA_AVISO_PAISAGEM[1],
-        y=y,
-        tamanho_maximo=8,
-    )
-    y -= 10 * mm
-
-    pdf.setFont("Helvetica", 6.2)
-    pdf.setFillColor(ROTULO)
-    pdf.drawString(margem, y, "CHAVE DE ACESSO")
-    pdf.setFont("Helvetica-Bold", 7)
-    pdf.setFillColor(ESCURO)
-    pdf.drawString(margem + 26 * mm, y, chave_em_blocos(dados.chave) or "—")
-    pdf.setFont("Helvetica", 6.2)
-    pdf.setFillColor(ROTULO)
-    pdf.drawString(margem + 150 * mm, y, "PROTOCOLO")
-    pdf.setFont("Helvetica-Bold", 7)
-    pdf.setFillColor(ESCURO)
-    # Off-line sem protocolo: "EMISSÃO EM CONTINGÊNCIA" "no local destinado a impressão do Protocolo de
-    # Autorização" (MOC MDF-e 3.00b Anexo II §2.4).
-    if mdfe_em_contingencia("mdfe", dados.tipo_emissao, dados.protocolo):
-        pdf.setFillColor(VERMELHO)
-        pdf.drawString(margem + 170 * mm, y, TEXTO_MDFE_CONTINGENCIA)
-        pdf.setFillColor(ESCURO)
-    else:
-        pdf.drawString(
-            margem + 170 * mm,
-            y,
-            protocolo_com_data(dados.protocolo, dados.data_autorizacao, ausente="—"),
-        )
-    y -= 4 * mm
-    if dados.chave:
-        desenhar_codigo_da_chave(pdf, dados.chave, margem, y + 1.5 * mm, ALTURA_CODIGO_TRANSPORTE)
-        y -= 16.5 * mm
-    if f.folha > 1:
-        pdf.setFont("Helvetica-Bold", 7)
-        pdf.setFillColor(ESCURO)
-        identificacao = [
-            f"EMITENTE {dados.emitente_nome}",
-            f"CNPJ/CPF {dados.emitente_documento}" if dados.emitente_documento else "",
-            f"IE {dados.emitente_ie}" if dados.emitente_ie else "",
-        ]
-        pdf.drawString(margem, y, "   ".join(filter(None, identificacao))[:210])
-        y -= 5 * mm
-    return y
-
-
-def _rodape(f: Folhas, dados: DadosDamdfe) -> None:
-    pdf = f.pdf
-    pdf.setFont("Helvetica", 5.8)
-    pdf.setFillColor(colors.HexColor("#666666"))
-    pdf.drawString(
-        f.margem,
-        5 * mm,
-        "Gerado localmente por open_notas_br a partir do XML (MOC MDF-e 3.00b, Anexo II, fig. 2.7.1); "
-        "o XML autorizado prevalece.",
-    )
-    if dados.ausentes:
-        pdf.drawString(
-            f.margem,
-            2.5 * mm,
-            f"Campos não encontrados no XML: {', '.join(dados.ausentes)}",
-        )
-
-
-def _rotulado(rotulo: str, valor: str) -> str:
-    return f"{rotulo} {valor}" if valor else ""
-
-
-def _junto(*partes: str) -> str:
-    return "   ".join(parte for parte in partes if parte)
-
-
-def _quadros(f: Folhas, dados: DadosDamdfe) -> None:
-    f.bloco(
-        "EMITENTE",
-        [
-            ("NOME/RAZÃO SOCIAL", dados.emitente_nome),
-            ("CNPJ/CPF", dados.emitente_documento),
-            ("INSCRIÇÃO ESTADUAL", dados.emitente_ie),
-            ("RNTRC", dados.rntrc),
-            ("ENDEREÇO", dados.emitente_endereco),
-            (
-                "MUNICÍPIO/UF",
-                _junto(dados.emitente_municipio_uf, _rotulado("CEP", dados.emitente_cep)),
-            ),
-        ],
-    )
-    f.bloco(
-        "PERCURSO",
-        [
-            ("UF DE INÍCIO", dados.uf_inicio),
-            ("UF DE FIM", dados.uf_fim),
-            ("CARREGAMENTO", ", ".join(dados.municipios_carregamento) or "não informado"),
-            ("DESCARGA", ", ".join(dados.municipios_descarga) or "não informado"),
-            ("UFs DO PERCURSO", ", ".join(dados.ufs_percurso) or "não informado"),
-        ],
-    )
-    f.bloco(
-        "MODAL RODOVIÁRIO",
-        [
-            ("PLACA DO VEÍCULO", _junto(dados.placa, _rotulado("RNTRC", dados.rntrc_tracao))),
-            *[
-                ("REBOQUE", _junto(placa, _rotulado("RNTRC", rntrc)))
-                for placa, rntrc in dados.reboques
-            ],
-            ("TARA (kg)", dados.tara),
-            ("CAPACIDADE (kg)", dados.capacidade_kg),
-            ("CAPACIDADE (m³)", dados.capacidade_m3),
-            ("TIPO DO TRANSPORTADOR", dados.tipo_transportador),
-            *[("CONDUTOR", " ".join(filter(None, [cpf, nome]))) for nome, cpf in dados.condutores],
-            # Vale-pedágio (fig. 2.7.1): responsável / fornecedor / número do comprovante, um por dispositivo.
-            *[
-                ("VALE-PEDÁGIO", " / ".join(valor or "—" for valor in dispositivo))
-                for dispositivo in dados.vale_pedagio
-            ],
-        ],
-    )
-    f.bloco(
-        "DOCUMENTOS VINCULADOS E TOTAIS",
-        [
-            ("QUANTIDADE DE CT-e", dados.quantidade_cte),
-            ("QUANTIDADE DE NF-e", dados.quantidade_nfe),
-            ("VALOR DA CARGA", dados.valor_carga),
-            ("PESO DA CARGA", f"{dados.quantidade_carga} {dados.unidade_carga}".strip()),
-            ("CHAVES DOS CT-e", ", ".join(dados.chaves_cte) or "nenhuma chave no XML"),
-            ("CHAVES DAS NF-e", ", ".join(dados.chaves_nfe)),
-        ],
-    )
-    if dados.informacoes_adicionais:
-        f.bloco(
-            "INFORMAÇÕES COMPLEMENTARES",
-            [("OBSERVAÇÕES", dados.informacoes_adicionais)],
-        )
-    # QR Code gerado do conteúdo exato de `infMDFeSupl/qrCodMDFe` (item 2.3 do Anexo II).
-    qr = qr_para_imagem(dados.qr_code)
-    if qr is not None:
-        f.imagem("QR CODE DE CONSULTA", qr)
-    else:
-        f.bloco(
-            "QR CODE DE CONSULTA",
-            [("QR CODE", "não presente no XML autorizado (infMDFeSupl/qrCodMDFe)")],
-        )
-
-
 def gerar_damdfe(dados: DadosDamdfe) -> bytes:
-    """Gera o DAMDFE em PDF (A4 paisagem), com quantas folhas forem necessárias."""
-
-    repetidos = para_repetir(dados)
-
-    def desenhar(pdf: canvas.Canvas, total: int) -> int:
-        pdf.setTitle(f"DAMDFE {dados.chave}")
-        folhas = Folhas(
-            pdf,
-            total=total,
-            cabecalho=lambda f: _cabecalho(f, repetidos),
-            rodape=lambda f: _rodape(f, repetidos),
-        )
-        _quadros(folhas, dados)
-        return folhas.fechar()
-
-    return duas_passadas(desenhar)
+    """Gera o DAMDFE em PDF (A4 retrato), com quantas folhas forem necessárias."""
+    registrar_ausentes(dados.ausentes)
+    return desenhar_damdfe(dados)

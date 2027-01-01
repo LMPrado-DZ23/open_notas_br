@@ -74,6 +74,7 @@ from app.api.v2.transportes import (
     evento_implementado,
     evento_obrigatorio,
 )
+from app.cadastro.logos import logo_do_emitente
 from app.certificates import service as certificados
 from app.certificates.cofre import ErroCertificado
 from app.contrato_v2 import prova as provas
@@ -86,7 +87,7 @@ from app.contrato_v2.venda import (
     outra_nota_da_venda,
     travar_anterior,
 )
-from app.core import auditoria
+from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
@@ -748,12 +749,7 @@ async def _conferir_anterior(
     db: AsyncSession, tenant: Tenant, modelo: ModeloV2, substitui: str, *, ambiente: str
 ) -> None:
     """ONB-021/121: só tentativa terminada sem nota, numa venda (a cadeia inteira) sem outra nota."""
-    raiz = await travar_anterior(db, tenant, modelo, substitui)
-    anterior = await buscar_registro(db, tenant, modelo, substitui)
-    if anterior is None:
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO, detalhe=f"substitui_referencia {substitui} não existe"
-        )
+    raiz, anterior = await travar_anterior(db, tenant, modelo, substitui, ambiente=ambiente)
     fatura, documento = await _fatura(db, anterior)
     if fatura is not None and (fatura.payload or {}).get("substitui_invoice_id") is not None:
         # A nota comum emitida no lugar de uma substituição deixaria a original autorizada: duas notas do mesmo serviço.
@@ -805,8 +801,24 @@ def hash_do_pedido(pedido: BaseModel) -> str:
     return hash_canonico(pedido.model_dump(mode="json", exclude_none=True))
 
 
+async def _exigir_referencia_livre(
+    db: AsyncSession, tenant: Tenant, modelo: str, referencia: str
+) -> None:
+    """A fatura com a chave deste pedido nasce junto do registro. Se já existe sem ele, é de outro pedido (a chave foi
+    informada numa rota do `/v1`), e o registro novo diria a natureza de uma nota que não é dele."""
+    alheia = await db.scalar(
+        select(Invoice.id).where(
+            Invoice.tenant_id == tenant.id,
+            Invoice.idempotency_key == chave_da_fatura(modelo, referencia),
+        )
+    )
+    if alheia is not None:
+        raise idempotencia_corpo.conflito()
+
+
 async def registrar(via: Via, db: AsyncSession, tenant: Tenant, pedido: Any) -> DocumentoV2:
     """Nasce `processando` e vai ao banco no commit que precede a rede, junto da fatura e do documento assinado."""
+    await _exigir_referencia_livre(db, tenant, via.modelo, pedido.referencia)
     registro = DocumentoV2(
         tenant_id=tenant.id,
         modelo=str(via.modelo),
@@ -1047,6 +1059,7 @@ async def substituir_nfse_v2(
             detalhe=f"a substituição pede uma NFS-e autorizada; estado atual: {estado}",
         )
     await _conferir_conteudo(db, tenant, pedido, ambiente, settings)
+    await _exigir_referencia_livre(db, tenant, MODELO, pedido.referencia)
     db.add(
         DocumentoV2(
             tenant_id=tenant.id,
@@ -1261,12 +1274,14 @@ async def pdf_nfse_v2(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
-    documento, _ = await autorizado(db, tenant, referencia)
+    documento, registro = await autorizado(db, tenant, referencia)
     try:
         pdf = await gerar_pdf(
             gerar_do_xml,
             documento.xml_autorizado,
             situacao=await situacao_do_documento(db, documento),
+            simulacao=registro.ambiente == "simulacao",
+            logo=await logo_do_emitente(db, tenant.id, documento.xml_autorizado),
         )
     except (ErroDanfse, ErroRepresentacao) as exc:
         raise ErroDeCliente(

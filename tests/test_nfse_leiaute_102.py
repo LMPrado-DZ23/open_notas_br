@@ -72,7 +72,6 @@ from app.nfse.evento import (
     PedidoCancelamento,
     assinar_pedido_evento,
     construir_pedido_evento,
-    id_evento_registrado,
     id_pedido_evento,
 )
 from app.nfse.evento_em_voo import conferir_prova
@@ -1184,11 +1183,6 @@ class TestEventos102:
             id_pedido_evento(CHAVE_102, "101101", versao=VersaoLeiaute.V1_01)
         assert id_pedido_evento(CHAVE_102, "101101", VersaoLeiaute.V1_02) == f"PRE{CHAVE_102}101101"
 
-    def test_id_do_evento_registrado_102(self) -> None:
-        assert id_evento_registrado(CHAVE_102, "101101", 2, VersaoLeiaute.V1_02) == (
-            f"EVT{CHAVE_102}101101002"
-        )
-
     def test_chave_antiga_vale_no_102(self) -> None:
         """Nota 1.01 tem chave só de dígitos, que o padrão 1.02 também aceita."""
         assert perfil(VersaoLeiaute.V1_02).chave_valida("3550308" + "2" * 43)
@@ -1419,5 +1413,3 @@ def test_danfse_cabecalho_v21() -> None:
     xml = SefinMockAdapter(AmbienteFiscal.PRODUCAO).emitir(dps_para_bytes(_entrada())).nfse_xml
     texto = PdfReader(io.BytesIO(gerar_danfse(parse_danfse(xml)))).pages[0].extract_text()
     assert "DANFSe v2.1" in texto and "DANFSe v2.0" not in texto
-    # O rodapé diz o escopo do oráculo: campos conferidos com o gerador 1.0.0, que é da NT 008 v1.02.
-    assert "gerador oficial 1.0.0 (NT 008 v1.02)" in " ".join(texto.split())

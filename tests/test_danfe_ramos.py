@@ -22,11 +22,13 @@ from xml.etree import ElementTree as ET
 
 from app.danfe.a4 import extrair_danfe_a4
 from app.danfe.a4_desenho import gerar_danfe_a4
+from app.danfe.avisos_do_impresso import coletar
 from app.danfe.cte import extrair_dacte, gerar_dacte
 from app.danfe.etiquetas import extrair_etiquetas, gerar_etiquetas
 from app.danfe.formatos import quebrar
 from app.danfe.mdfe import extrair_damdfe, gerar_damdfe
-from app.danfe.nfce import extrair_cupom, gerar_cupom
+from app.danfe.nfce import extrair_cupom
+from app.danfe.nfce_desenho import gerar_cupom
 from app.danfe.nfe import extrair_nfe, gerar_danfe_simplificado
 from pypdf import PdfReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
@@ -130,13 +132,13 @@ class TestNfceRamos:
         dados = extrair_cupom(xml)
         assert dados.valor_desconto == "10,00"
         corpo = texto_do_pdf(gerar_cupom(dados))
-        assert "DESCONTO" in corpo
+        assert "Desconto R$" in corpo
         assert "10,00" in corpo
 
     def test_desconto_zerado_nao_ocupa_linha_no_cupom(self) -> None:
         dados = extrair_cupom(nfe(modelo="65", valor_item="38.90"))
         assert dados.valor_desconto == "0,00"
-        assert "DESCONTO" not in texto_do_pdf(gerar_cupom(dados))
+        assert "Desconto" not in texto_do_pdf(gerar_cupom(dados))
 
     def test_informacoes_adicionais_entram_no_cupom(self) -> None:
         xml = _anexar(nfe(modelo="65"), "NFe/infNFe", "infAdic")
@@ -145,13 +147,14 @@ class TestNfceRamos:
         assert dados.informacoes_adicionais == "Pedido 1234 do cliente"
         assert "Pedido 1234 do cliente" in texto_do_pdf(gerar_cupom(dados))
 
-    def test_campos_ausentes_ficam_listados_no_cupom(self) -> None:
+    def test_campos_ausentes_vao_para_a_resposta_e_nao_para_o_cupom(self) -> None:
         xml = sem_campo(nfe(modelo="65"), "NFe/infNFe/emit/xNome")
         dados = extrair_cupom(xml)
         assert dados.ausentes == ["emitente_nome"]
-        corpo = texto_do_pdf(gerar_cupom(dados))
-        assert "Campos ausentes no XML" in corpo
-        assert "emitente_nome" in corpo
+        with coletar() as ausentes:
+            corpo = texto_do_pdf(gerar_cupom(dados))
+        assert ausentes == ["emitente_nome"]
+        assert "Campos ausentes" not in corpo and "emitente_nome" not in corpo
 
     def test_qr_code_fora_do_suplemento_padrao_e_encontrado(self) -> None:
         # Há emissores que serializam o `qrCode` fora de `infNFeSupl`. O cupom
@@ -267,12 +270,11 @@ class TestDacteRamos:
         assert "NATUREZA DA OPERAÇÃO" not in corpo
         assert "PRESTAÇÃO DO SERVIÇO" in corpo
 
-    def test_campos_ausentes_ficam_no_rodape(self) -> None:
+    def test_campos_ausentes_ficam_na_lista_e_fora_do_papel(self) -> None:
         dados = extrair_dacte(sem_campo(cte(), "CTe/infCte/emit/xNome"))
-        assert dados.ausentes == ["emitente_nome"]
+        assert "emitente_nome" in dados.ausentes
         corpo = texto_do_pdf(gerar_dacte(dados))
-        assert "Campos não encontrados" in corpo
-        assert "emitente_nome" in corpo
+        assert "Campos não encontrados" not in corpo and "emitente_nome" not in corpo
 
     def test_valor_a_receber_ausente_nao_e_inventado(self) -> None:
         dados = extrair_dacte(sem_campo(cte(), "CTe/infCte/vPrest/vRec"))
@@ -332,7 +334,7 @@ class TestDamdfeRamos:
         dados = extrair_damdfe(xml)
         assert dados.informacoes_adicionais == "Pedido 1234 do cliente"
         corpo = texto_do_pdf(gerar_damdfe(dados))
-        assert "INFORMAÇÕES COMPLEMENTARES" in corpo
+        assert "Observações" in corpo
         assert "Pedido 1234 do cliente" in corpo
 
     def test_qvol_ilegivel_fica_registrado_nas_ausencias(self) -> None:

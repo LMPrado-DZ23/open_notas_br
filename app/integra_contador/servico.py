@@ -286,8 +286,12 @@ async def autenticar_procurador(
     procurador: Identificacao,
     contribuinte: Identificacao,
     xml_base64: str,
+    antes_de_gravar: Callable[[], Awaitable[object]],
 ) -> ProcuradorIntegraContador:
-    """Envia o termo assinado pelo procurador e guarda o token selado até a validade que o Serpro informar."""
+    """Envia o termo assinado pelo procurador e guarda o token selado até a validade que o Serpro informar.
+
+    `antes_de_gravar` roda depois da rede: é onde a rota reconfere a credencial.
+    """
     validar_termo(xml_base64)
     try:
         resposta = await cliente.chamar(
@@ -299,6 +303,7 @@ async def autenticar_procurador(
         token, expira = _token_do_termo(resposta)
     except ErroIntegra as erro:
         raise erro_de_cliente(erro) from erro
+    await antes_de_gravar()
     await travar(db, tenant.id, f"integra-contador:procurador:{procurador.numero}")
     registro = await db.scalar(
         select(ProcuradorIntegraContador).where(

@@ -54,6 +54,8 @@ from lxml import etree
 from pypdf import PdfReader
 from scripts.oraculo_danfse_oficial import binario, construir
 
+from tests.impressos_comum import descricao_impressa
+
 RAIZ = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).with_name("fixtures")
 XSD_NT009 = RAIZ / "src" / "notasbr" / "schemas" / "nfse-1.01" / "NFSe_v1.01.xsd"
@@ -574,7 +576,8 @@ def test_todo_valor_comparado_sai_no_nosso_pdf(execucao: Execucao) -> None:
         nosso = campo.nosso(execucao.nosso)
         oficial = _texto(campo.valor_oficial(execucao.oficial)).removeprefix("R$").strip()
         # Sem o valor do oficial (limitação dele na NT 009), exige-se o nosso, já comparado no outro leiaute.
-        if nosso:
+        # O endereço do QR code só vai dentro dele (NT 008, Anexo I): conferido em `tests/test_danfse_modelo.py`.
+        if nosso and campo.oficial != "Acesso.CodigoQR":
             valores.append((campo.oficial, oficial or _formatado(campo, nosso)))
     assert len(valores) > 60
     faltando = [(caminho, v) for caminho, v in valores if " ".join(v.split()) not in texto]
@@ -627,7 +630,7 @@ def test_todo_codigo_sai_com_a_descricao(execucao: Execucao) -> None:
     for caminho, (extrair, _) in CODIGOS.items():
         codigo = extrair(execucao.nosso)
         if codigo:
-            assert TABELAS[caminho][codigo] in execucao.texto_nosso_pdf, caminho
+            assert descricao_impressa(execucao.texto_nosso_pdf, TABELAS[caminho][codigo]), caminho
 
 
 def test_descricao_so_difere_do_oficial_onde_o_anexo_i_difere() -> None:
@@ -731,9 +734,9 @@ def test_pis_cofins_retidos_somam_nas_contribuicoes_como_no_oficial(tmp_path: Pa
         ("COFINSDebito", federal.cofins_debito),
     ):
         assert _numero(_valor(oficial, f"Tributacoes.Federal.{campo}")) == _numero(valor)
-    assert "Contribuições sociais - retidas 8,84" in texto
-    assert "PIS - débito apuração própria 0,00" in texto
-    assert "COFINS - débito apuração própria 0,00" in texto
+    assert "Contribuições Sociais - Retidas R$ 8,84" in texto
+    assert "PIS - Débito Apuração Própria R$ 0,00" in texto
+    assert "COFINS - Débito Apuração Própria R$ 0,00" in texto
 
 
 def test_sem_valor_de_tributos_o_oficial_imprime_zero_o_nosso_traco(tmp_path: Path) -> None:

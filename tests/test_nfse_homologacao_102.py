@@ -701,6 +701,50 @@ class TestSemDuplicar:
             assert cancelada.status_code == 200, cancelada.text
         assert (await _faturas())[0].status is StatusFatura.CANCELADA
 
+    @pytest.mark.parametrize("como", ["nota", "recuperada", "recusa"])
+    async def test_resposta_que_chega_depois_de_a_substituta_ser_encerrada(
+        self, cliente, tenant, restrita, como: str
+    ) -> None:
+        """O envio passa da reserva, a SEFIN ainda diz `E2404` e a reconciliação encerra a substituta. A nota que chega
+        depois existe e é gravada, com a troca; a recusa que chega depois não vira 201."""
+        _, original = await _emitir("v1", cliente, tenant, "substituida-tardia")
+        enviando, envio_responde = threading.Event(), threading.Event()
+
+        def segurar() -> None:
+            enviando.set()
+            assert envio_responde.wait(60)
+
+        restrita.no_envio = segurar
+        if como == "recuperada":
+            restrita.depois = httpx.ReadTimeout("sem resposta")
+        elif como == "recusa":
+            restrita.processa, restrita.da_emissao = False, _erro("E0001", "recusada")
+        envio = asyncio.create_task(
+            self._substituir(cliente, tenant, original, "substituta-tardia")
+        )
+        assert await asyncio.to_thread(enviando.wait, 60)
+        await _vencer()
+        substituta = (await _faturas())[-1]
+        encerrada = await cliente.post(
+            f"/v1/emissoes/{substituta.id}/reconciliar", headers=cabecalho(tenant)
+        )
+        assert encerrada.json()["status"] == "error", encerrada.text
+        envio_responde.set()
+        resposta = await envio
+
+        antiga, nova = await _faturas()
+        if como == "recusa":
+            assert resposta.status_code == 409, resposta.text
+            assert (antiga.status, nova.status) == (StatusFatura.AUTORIZADA, StatusFatura.ERRO)
+            return
+        assert resposta.status_code == 201, resposta.text
+        assert resposta.json()["status"] == "authorized"
+        assert (antiga.status, nova.status) == (StatusFatura.CANCELADA, StatusFatura.AUTORIZADA)
+        assert nova.erro is None
+        async with obter_sessionmaker()() as sessao:
+            documentos = list(await sessao.scalars(select(FiscalDocument.invoice_id)))
+        assert sorted(documentos) == sorted([antiga.id, nova.id])
+
     @pytest.mark.parametrize("versao", ["1.01", "1.02"])
     async def test_reconsulta_do_v2_nao_encerra_envio_em_curso(
         self, cliente, tenant, restrita, versao: str

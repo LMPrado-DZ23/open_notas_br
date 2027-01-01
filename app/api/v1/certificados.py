@@ -9,12 +9,22 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import tenant_atual
+from app.api.deps import reconferir_credencial, tenant_atual
 from app.certificates import service
 from app.certificates.cofre import ErroCertificado
 from app.certificates.schemas import CertificadoOut, SaudeCertificadoOut
@@ -63,6 +73,7 @@ def _saida(registro) -> CertificadoOut:
     summary="Envia o certificado A1 (.pfx/.p12) e sela no cofre",
 )
 async def enviar_certificado(
+    request: Request,
     arquivo: UploadFile = File(..., description="Arquivo .pfx ou .p12"),
     senha: str = Form(..., description="Senha do certificado"),
     apelido: str = Form(..., min_length=1, max_length=100),
@@ -80,7 +91,13 @@ async def enviar_certificado(
 
     try:
         registro = await service.registrar(
-            db, tenant.id, apelido=apelido, pfx=conteudo, senha=senha, ator=tenant.api_key_prefix
+            db,
+            tenant.id,
+            apelido=apelido,
+            pfx=conteudo,
+            senha=senha,
+            ator=tenant.api_key_prefix,
+            antes_de_gravar=lambda: reconferir_credencial(request, db),
         )
         await db.commit()
     except CertificadoDuplicado as exc:

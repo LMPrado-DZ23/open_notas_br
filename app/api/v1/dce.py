@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_cota, obter_transporte
+from app.cadastro.logos import logo_do_emitente
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria, idempotencia_corpo
@@ -44,6 +45,7 @@ from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.identificadores import ChaveDeAcesso
+from app.core.marca_simulada import SobreDocumento
 from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO, recusa_em_duvida
 from app.core.transmissao import (
     RESPOSTA_SEM_PRODUCAO,
@@ -103,7 +105,7 @@ class DCeEmitirIn(DCeIn):
     )
 
 
-class DCeOut(BaseModel):
+class DCeOut(SobreDocumento):
     chave: str
     numero: int
     serie: int
@@ -149,7 +151,7 @@ class CancelamentoDCeIn(Estrito):
     )
 
 
-class EventoDCeOut(BaseModel):
+class EventoDCeOut(SobreDocumento):
     chave: str
     tipo_evento: str
     sequencia: int
@@ -571,6 +573,7 @@ async def dace(
             formato=formato,
             simulacao=await e_de_simulacao(db, documento),
             situacao=await situacao_do_documento(db, documento),
+            logo=await logo_do_emitente(db, tenant.id, xml),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

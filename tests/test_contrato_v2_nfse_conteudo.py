@@ -631,8 +631,24 @@ def _com_valores(sefin: SefinMockAdapter, valores: str, depois: str = "") -> Non
     sefin.emitir = emitir_com  # type: ignore[method-assign]
 
 
+@pytest.mark.parametrize(
+    ("competencia_da_autoridade", "v_ibs_uf", "v_ibs_mun", "v_ibs", "v_cbs", "p_cbs", "v_tot_nf"),
+    [
+        ("2026-11-30", 15, 0, 15, 135, 9000, 15050),
+        ("2027-01-01", 8, 8, 16, 1565, 104000, 16631),
+    ],
+)
 async def test_onb_014_123_apurado_pela_autoridade_separado_do_declarado(
-    cliente, normal, sefin
+    cliente,
+    normal,
+    sefin,
+    competencia_da_autoridade,
+    v_ibs_uf,
+    v_ibs_mun,
+    v_ibs,
+    v_cbs,
+    p_cbs,
+    v_tot_nf,
 ) -> None:
     """Valor apurado diferente do que o cliente calculou: volta em centavos e o estado segue `autorizado`."""
     _com_valores(
@@ -641,7 +657,19 @@ async def test_onb_014_123_apurado_pela_autoridade_separado_do_declarado(
         "<vTotalRet>0.00</vTotalRet><vLiq>150.50</vLiq><tpBM>1</tpBM><vCalcBM>x</vCalcBM>",
         "<cLocIncid>3550308</cLocIncid>",
     )
-    pedido = corpo(documento__IBSCBS=IBSCBS)
+    # As alíquotas saem da competência que o dublê lê. A de 2027 é trocada só na entrada dele: o pedido continua
+    # numa data que a rota aceita em qualquer dia em que o teste rode (E0015 recusa competência futura).
+    com_valores = sefin.emitir
+
+    def na_competencia(dps: bytes) -> RespostaEmissao:
+        declarada = b"<dCompet>2026-11-30</dCompet>"
+        assert declarada in dps
+        return com_valores(
+            dps.replace(declarada, f"<dCompet>{competencia_da_autoridade}</dCompet>".encode())
+        )
+
+    sefin.emitir = na_competencia  # type: ignore[method-assign]
+    pedido = corpo(documento__dCompet="2026-11-30", documento__IBSCBS=IBSCBS)
     resposta = await emitir(cliente, normal, pedido)
     assert resposta.status_code == 201, resposta.text
     doc = resposta.json()
@@ -656,14 +684,14 @@ async def test_onb_014_123_apurado_pela_autoridade_separado_do_declarado(
         "vTotalRet_cents": 0,
         "vLiq_cents": 15050,
         "tpBM": "1",
-        "vIBSUF_cents": 15,
-        "vIBSMun_cents": 0,
-        "vIBSTot_cents": 15,
-        "vCBS_cents": 135,
-        "vTotNF_cents": 15050,
+        "vIBSUF_cents": v_ibs_uf,
+        "vIBSMun_cents": v_ibs_mun,
+        "vIBSTot_cents": v_ibs,
+        "vCBS_cents": v_cbs,
+        "vTotNF_cents": v_tot_nf,
     }
-    assert ibscbs["valores"]["fed"] == {"pCBS_ppm": 9000, "pAliqEfetCBS_ppm": 9000}
-    assert ibscbs["totCIBS"]["gCBS"] == {"vCBS_cents": 135}
+    assert ibscbs["valores"]["fed"] == {"pCBS_ppm": p_cbs, "pAliqEfetCBS_ppm": p_cbs}
+    assert ibscbs["totCIBS"]["gCBS"] == {"vCBS_cents": v_cbs}
     lido = (await ler(cliente, normal, pedido["referencia"])).json()
     assert lido["apurado_pela_autoridade"]["vBC_cents"] == 10000
 

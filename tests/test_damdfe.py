@@ -79,11 +79,11 @@ class TestExtracao:
 
 
 class TestPdf:
-    def test_paisagem(self, xml_mdfe: bytes) -> None:
+    def test_retrato(self, xml_mdfe: bytes) -> None:
         pdf = gerar_damdfe(extrair_damdfe(xml_mdfe))
         assert pdf.startswith(b"%PDF")
         pagina = PdfReader(BytesIO(pdf)).pages[0]
-        assert float(pagina.mediabox.width) > float(pagina.mediabox.height)
+        assert float(pagina.mediabox.width) < float(pagina.mediabox.height)
 
     def test_conteudo(self, xml_mdfe: bytes) -> None:
         corpo = texto(gerar_damdfe(extrair_damdfe(xml_mdfe)))
@@ -94,18 +94,12 @@ class TestPdf:
         assert "ABC1D23" in corpo
         assert "10.000,00" in corpo
 
-    def test_declara_a_fonte_do_leiaute(self, xml_mdfe: bytes) -> None:
-        """O rodapé cita o anexo oficial do DAMDFE; o "[A VALIDAR]" antigo dizia que não havia XSD, e há."""
-        corpo = texto(gerar_damdfe(extrair_damdfe(xml_mdfe)))
-        assert "MOC MDF-e 3.00b, Anexo II" in corpo
-        assert "A VALIDAR" not in corpo
-
-    def test_avisa_campo_ausente(self) -> None:
+    def test_campo_ausente_vai_para_o_aviso_e_nao_para_o_papel(self) -> None:
         from tests.construir import sem_campo
 
-        xml = sem_campo(mdfe(), "MDFe/infMDFe/ide/UFIni")
-        corpo = texto(gerar_damdfe(extrair_damdfe(xml)))
-        assert "Campos não encontrados" in corpo
+        dados = extrair_damdfe(sem_campo(mdfe(), "MDFe/infMDFe/ide/UFIni"))
+        assert "uf_inicio" in dados.ausentes
+        assert "Campos não encontrados" not in texto(gerar_damdfe(dados))
 
 
 class TestRegistro:
@@ -204,10 +198,10 @@ class TestXmlDoGerador:
         """Seguro e produto predominante não estão na figura 2.7.1 do Anexo II: não são impressos."""
         corpo = texto(gerar_damdfe(extrair_damdfe(proc)))
         assert "1-Rodoviário" in corpo
-        assert "REBOQUE DEF4G56 RNTRC 87654321" in corpo
-        assert "VALE-PEDÁGIO" in corpo
-        assert "11.444.777/0001-61 / 22.333.444/0001-81 / 998877" in corpo
-        assert "— / 22.333.444/0001-81 / —" in corpo
+        assert "DEF4G56 87654321" in corpo
+        assert "Vale Pedágio" in corpo
+        assert "11.444.777/0001-61 22.333.444/0001-81 998877" in corpo
+        assert "- 22.333.444/0001-81 -" in corpo
         assert "SEGURADORA DE TESTE" not in corpo
         assert "ELETRONICOS DIVERSOS" not in corpo
 
@@ -222,4 +216,4 @@ class TestXmlDoGerador:
         dados = extrair_damdfe(etree.tostring(raiz))
         assert dados.reboques == []
         assert dados.vale_pedagio == []
-        assert "VALE-PEDÁGIO" not in texto(gerar_damdfe(dados))
+        assert "Vale Pedágio" not in texto(gerar_damdfe(dados))

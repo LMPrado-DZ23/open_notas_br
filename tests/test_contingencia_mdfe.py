@@ -1,6 +1,6 @@
 """Contingência off-line do MDF-e (tpEmis 2) por rota HTTP + PostgreSQL + transporte falso.
 
-MOC MDF-e 3.00b (`sources/oficiais/insumos-2026-12-03/mdfe/manuais/MOC-MDFe-VisaoGeral-v3.00b.pdf`):
+MOC MDF-e 3.00b (`sources/oficiais/insumos-2026-12-03/mdfe/manuais/MDFe-MOC-MDF-e-Viso-Geral-Verso-3.0b-Agosto-2022.pdf`):
 
 - §11.1/§11.2: `tpEmis = 2`, "Gerar nova chave de acesso com o tpEmis = 2, mantendo o mesmo cMDF", QR Code com o
   parâmetro `sign`, DAMDFE com "EMISSÃO EM CONTINGÊNCIA", transmissão "assim que superada a dificuldade técnica";

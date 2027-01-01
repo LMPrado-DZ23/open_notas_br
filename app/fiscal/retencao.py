@@ -52,7 +52,7 @@ FONTES: dict[str, tuple[str, str]] = {
         "124a344d8d806070b33cb699fe4630823d213380ca25759d048e5b277c4f248a",
     ),
     "moc_nfe": (
-        "sources/oficiais/insumos-2026-12-04/moc7-visao-geral.pdf",
+        "sources/oficiais/insumos-2026-12-03/nfe/manuais/MOC-MOC-verso-7.0-NF-e-e-NFC-e.pdf",
         "f812d229cc3cb9c237fecdfdf9577b8b6884efaab541a8ad2a0633d9eed4194a",
     ),
 }

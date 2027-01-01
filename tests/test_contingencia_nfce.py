@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from io import BytesIO
 
 import pytest
 from app.contingencia import regras, transmissao
@@ -27,6 +28,7 @@ from app.db.models.invoice import FiscalDocument
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.nfe.validacao import validar_xml, validar_xsd
 from lxml import etree
+from pypdf import PdfReader
 from sqlalchemy import select
 
 from tests.contrato_v2_comum import situacao
@@ -181,6 +183,11 @@ async def test_indisponivel_contingencia_retorno_e_regularizacao_sem_duplicar_ne
     assert segunda.status_code == 200
     assert "Via do Estabelecimento" in colapsar(texto_normalizado(segunda.content))
     assert "via-estabelecimento" in segunda.headers["content-disposition"]
+    estreita = await cliente.get(
+        f"/v1/contingencia/{chave}/representacao?largura=58", headers=tenant_pronto["cabecalho"]
+    )
+    assert estreita.status_code == 200, estreita.text
+    assert float(PdfReader(BytesIO(estreita.content)).pages[0].mediabox.width) < 170
 
     # 4. Transmissão posterior: mesma chave, mesmo XML.
     capturados: list[bytes] = []
@@ -241,20 +248,28 @@ async def test_indisponivel_contingencia_retorno_e_regularizacao_sem_duplicar_ne
             cnpj=pendente.chave[6:20],
         )
 
+    pedido_da_faixa = {
+        "referencia": uuid.uuid4().hex,
+        "ambiente": "homologacao",
+        "uf": "GO",
+        "serie": 1,
+        "numero_inicial": 1,
+        "numero_final": 1,
+        "justificativa": "Numero sem retorno substituido em contingencia",
+        "ano": pendente.chave[2:4],
+    }
+    # A consulta só lê: sem o 217 gravado, a nota segue sem desfecho, e o 409 diz como gravá-lo.
+    sem_prova = await cliente.post(
+        "/v2/nfce/inutilizacoes", json=pedido_da_faixa, headers=tenant_pronto["cabecalho"]
+    )
+    assert sem_prova.status_code == 409 and sem_prova.json()["codigo"] == "NUMERO_EM_USO"
+    reconciliar = f"/v1/nfce/{pendente.chave}/reconciliar"
+    assert reconciliar in sem_prova.json()["proxima_acao"]
+    conciliada = await cliente.post(f"{reconciliar}?uf=GO", headers=tenant_pronto["cabecalho"])
+    assert conciliada.status_code == 200, conciliada.text
     transporte_falso["impl"] = inutiliza
     inutilizada = await cliente.post(
-        "/v2/nfce/inutilizacoes",
-        json={
-            "referencia": uuid.uuid4().hex,
-            "ambiente": "homologacao",
-            "uf": "GO",
-            "serie": 1,
-            "numero_inicial": 1,
-            "numero_final": 1,
-            "justificativa": "Numero sem retorno substituido em contingencia",
-            "ano": pendente.chave[2:4],
-        },
-        headers=tenant_pronto["cabecalho"],
+        "/v2/nfce/inutilizacoes", json=pedido_da_faixa, headers=tenant_pronto["cabecalho"]
     )
     assert inutilizada.status_code == 201, inutilizada.text
     serie = await cliente.get("/v2/nfce/series/1?uf=GO", headers=tenant_pronto["cabecalho"])

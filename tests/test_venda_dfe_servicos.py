@@ -137,8 +137,12 @@ async def test_tentativa_de_outro_ambiente_nao_barra(
 ) -> None:
     tenant = await doc.tenant(cliente, sessao_db)
     a = await _rejeitada(cliente, tenant, doc, transporte_falso)
-    _, simulada = await _v2(cliente, tenant, doc, ambiente="simulacao", substitui_referencia=a)
-    assert simulada.json()["estado"] == "autorizado", simulada.text
+    b, autorizada = await _v2(cliente, tenant, doc, substitui_referencia=a)
+    assert autorizada.json()["estado"] == "autorizado", autorizada.text
+    await sessao_db.execute(
+        update(DocumentoV2).where(DocumentoV2.referencia == b).values(ambiente="simulacao")
+    )
+    await sessao_db.commit()
     _, homologacao = await _v2(cliente, tenant, doc, substitui_referencia=a)
     assert homologacao.status_code == 201, homologacao.text
 

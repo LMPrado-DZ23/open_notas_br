@@ -55,6 +55,7 @@ from app.nfse.evento import (
     id_pedido_evento,
 )
 from app.nfse.eventos_tipos import ErroDeEventoCatalogo, conferir_no_xsd
+from app.nfse.simulada import adapter_da_nota, transporte_da_nota
 
 logger = logging.getLogger(__name__)
 
@@ -190,6 +191,9 @@ async def cancelar(
         ambiente=documento.ambiente,
     )
     if municipal:
+        transporte = transporte_municipal or TransporteAbrasfDoTenant(
+            sessao, tenant.id, ambiente=documento.ambiente.value, settings=conf
+        )
         return await emissao_municipal.cancelar(
             sessao,
             tenant,
@@ -197,12 +201,10 @@ async def cancelar(
             documento,
             c_motivo=c_motivo,
             x_motivo=x_motivo,
-            transporte=transporte_municipal
-            or TransporteAbrasfDoTenant(
-                sessao, tenant.id, ambiente=documento.ambiente.value, settings=conf
-            ),
+            transporte=await transporte_da_nota(sessao, invoice, transporte),
             settings=conf,
         )
+    adapter = await adapter_da_nota(sessao, invoice, adapter)
     validar_motivo(c_motivo, x_motivo)
     await _conferir_eventos_vinculados(sessao, invoice)
     # Só a nota nacional tem versão de leiaute nacional; a ABRASF já saiu acima (o XML dela é 2.04).

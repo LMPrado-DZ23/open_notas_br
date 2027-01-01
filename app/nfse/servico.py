@@ -86,6 +86,7 @@ from app.nfse.procuracao import ResultadoProcuracao, SituacaoProcuracao, avaliar
 from app.nfse.roteamento import DecisaoRota, decidir_rota
 from app.nfse.schemas import GruposNt009In
 from app.nfse.signer import ErroAssinatura, assinar_dps
+from app.nfse.simulada import adapter_da_nota, transporte_da_nota
 from app.tax import indicadores_operacao
 from app.tax.indicadores_operacao import Situacao
 from notasbr.cadastros import mesma_raiz, normalizar_cnpj
@@ -953,11 +954,16 @@ async def emitir(
             certificado=certificado,
             rascunho=rascunho,
             numero_rps=numero_dps,
-            transporte=transporte_municipal
-            or TransporteAbrasfDoTenant(
-                sessao, tenant.id, ambiente=config.ambiente.value, settings=conf
+            transporte=await transporte_da_nota(
+                sessao,
+                invoice,
+                transporte_municipal
+                or TransporteAbrasfDoTenant(
+                    sessao, tenant.id, ambiente=config.ambiente.value, settings=conf
+                ),
             ),
         )
+    adapter = await adapter_da_nota(sessao, invoice, adapter)
     assert versao is not None  # rota nacional: decidida acima, antes do certificado e do número
 
     entrada = entrada_da_dps(
@@ -1247,10 +1253,16 @@ async def _retomar(
             "ao endpoint errado; nada foi enviado"
         ) from exc
     if municipal:
-        transporte_municipal = transporte_municipal or TransporteAbrasfDoTenant(
-            sessao, tenant.id, ambiente=invoice.ambiente.value, settings=conf
+        transporte_municipal = await transporte_da_nota(
+            sessao,
+            invoice,
+            transporte_municipal
+            or TransporteAbrasfDoTenant(
+                sessao, tenant.id, ambiente=invoice.ambiente.value, settings=conf
+            ),
         )
     else:
+        adapter = await adapter_da_nota(sessao, invoice, adapter)
         # Antes da reserva: sem certificado a recusa é local, e a tentativa continua como estava.
         cliente, _ = await _cliente_da_reconciliacao(
             sessao, tenant, invoice.ambiente, adapter, conf, versao
@@ -1651,6 +1663,15 @@ async def _consultar_e_concluir(
     )
     if invoice is None:
         raise ReconciliacaoInvalida("fatura não encontrada para este tenant")
+    adapter = await adapter_da_nota(sessao, invoice, adapter)
+    transporte = await transporte_da_nota(
+        sessao,
+        invoice,
+        transporte_municipal
+        or TransporteAbrasfDoTenant(
+            sessao, tenant.id, ambiente=invoice.ambiente.value, settings=conf
+        ),
+    )
     substituida_id = (invoice.payload or {}).get("substitui_invoice_id")
     vinculo_aberto = (
         await substituicao.confirmacao_aberta(sessao, uuid.UUID(str(substituida_id)))
@@ -1673,10 +1694,7 @@ async def _consultar_e_concluir(
                 tenant,
                 invoice,
                 vinculo_aberto,
-                transporte=transporte_municipal
-                or TransporteAbrasfDoTenant(
-                    sessao, tenant.id, ambiente=invoice.ambiente.value, settings=conf
-                ),
+                transporte=transporte,
                 settings=conf,
             )
             return invoice, None
@@ -1709,10 +1727,7 @@ async def _consultar_e_concluir(
             invoice,
             requisicao=requisicao,
             xml_enviado=xml_enviado or None,
-            transporte=transporte_municipal
-            or TransporteAbrasfDoTenant(
-                sessao, tenant.id, ambiente=invoice.ambiente.value, settings=conf
-            ),
+            transporte=transporte,
             settings=conf,
         )
         return invoice, ultima if nao_consta else None

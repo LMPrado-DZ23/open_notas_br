@@ -19,10 +19,10 @@ from app.nfse.abrasf204.roteamento import (
     CodigoRotaMunicipal,
     DecisaoMunicipal,
     ErroRotaMunicipal,
-    decidir_rota_municipal,
     resolver_emissor,
 )
 from app.nfse.abrasf204.soap import Operacao
+from app.nfse.roteamento import decidir_rota
 from sqlalchemy import select
 
 from tests.apoio_abrasf204 import (
@@ -46,13 +46,16 @@ INDEFINIDA = {"aderente_emissor_nacional": False, "aderente_confirmado": False}
 
 
 def decisao(codigo: str, ambiente: str = "homologacao", cenario=None) -> DecisaoMunicipal:
-    return decidir_rota_municipal(
+    return DecisaoMunicipal(
         codigo_ibge=codigo,
         ambiente=ambiente,
-        simples_nacional=False,
-        optante_mei=False,
-        competencia="2026-10",
-        **(cenario or MUNICIPAL),
+        decisao=decidir_rota(
+            simples_nacional=False,
+            optante_mei=False,
+            competencia="2026-10",
+            ambiente=ambiente,
+            **(cenario or MUNICIPAL),
+        ),
     )
 
 

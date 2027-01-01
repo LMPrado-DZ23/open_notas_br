@@ -39,6 +39,7 @@ from sqlalchemy import select, update
 
 from tests import bpe_comum as c
 from tests.impressos_comum import ler_paginas, marcas
+from tests.ordem_das_travas_comum import gravador
 from tests.test_fase2_certificado import SENHA
 from tests.verificacao_xmldsig import (
     AssinaturaInvalida,
@@ -47,6 +48,8 @@ from tests.verificacao_xmldsig import (
     erros_xsd,
     verificar_assinatura,
 )
+
+__all__ = ["gravador"]
 
 NS = f"{{{c.NS}}}"
 JUSTIFICATIVA = "passageiro desistiu da viagem"
@@ -1994,3 +1997,10 @@ class TestRecusaEmDuvida:
         assert (recusada.json()["cstat"], recusada.json()["aceito"]) == ("108", False)
         sessao_db.expire_all()
         assert [e.cstat for e in (await sessao_db.scalars(select(NfeEvento))).all()] == ["108"]
+
+
+async def test_a_emissao_trava_o_contador_na_ordem(
+    cliente, tenant, transporte_falso, gravador
+) -> None:
+    await _autorizado(cliente, tenant, transporte_falso)
+    gravador.conferir_o_contador()

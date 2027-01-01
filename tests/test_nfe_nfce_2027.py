@@ -725,6 +725,8 @@ def test_tabela_do_simples_nao_vale_em_2026_nem_na_devolucao(crt, ibscbs) -> Non
     corpo = _simples(ibscbs, crt=crt) if ibscbs else _por_fora(crt, None)
     devolucao = {**corpo, "finNFe": "4", "NFref": [{"refNFe": c.chave(c.CNPJ_FORNECEDOR, 321)}]}
     devolucao["pag"] = {"detPag": [{"tPag": "90", "vPag_cents": 0}]}
+    # Devolve-se ao fornecedor, que é contribuinte: a não contribuinte o CSOSN 900 é recusado (600).
+    devolucao["destinatario"] = {**corpo["destinatario"], "indIEDest": "1", "IE": "1098765432"}
     devolucao["itens"] = copy.deepcopy(corpo["itens"])
     devolucao["itens"][0]["CFOP"] = "5202"
     devolucao["itens"][0]["ICMS"] = {"orig": "0", "CSOSN": "900"}

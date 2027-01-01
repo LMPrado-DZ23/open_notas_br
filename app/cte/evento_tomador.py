@@ -59,7 +59,6 @@ from app.cte import NS
 from app.cte import evento as construtor
 from app.cte import eventos_prestacao as ev
 from app.cte.evento import ErroEventoCTe
-from app.cte.evento_prestacao import protocolos_cancelados, registrados
 from app.cte.evento_registro import (
     EventoRegistrado,
     PerfilEvento,
@@ -264,10 +263,12 @@ def _exigir_prazo(linha: DocumentoRecebido, *, agora: datetime, perfil: PerfilEv
 
 def _exigir_desacordo_ativo(anteriores: list[EventoRecebido], protocolo: str) -> None:
     """866 (§6.6.1 O03): o protocolo a cancelar é de desacordo registrado deste CT-e e ainda não cancelado."""
-    anulados = protocolos_cancelados(anteriores, ev.TIPO_CANCELAMENTO_DESACORDO, "nProtEvPrestDes")
+    anulados = ev.protocolos_cancelados(
+        anteriores, ev.TIPO_CANCELAMENTO_DESACORDO, "nProtEvPrestDes"
+    )
     ativos = {
         item.protocolo_evento
-        for item in registrados(anteriores, ev.TIPO_DESACORDO)
+        for item in ev.registrados(anteriores, ev.TIPO_DESACORDO)
         if item.protocolo_evento not in anulados
     }
     if protocolo not in ativos:
@@ -348,7 +349,7 @@ async def registrar(
     do_tipo = [item for item in todos if item.tipo_evento == tipo]
     detalhe = construtor.detalhe_canonico(montar(1))
     revogados = (
-        protocolos_cancelados(todos, ev.TIPO_CANCELAMENTO_DESACORDO, "nProtEvPrestDes")
+        ev.protocolos_cancelados(todos, ev.TIPO_CANCELAMENTO_DESACORDO, "nProtEvPrestDes")
         if isinstance(pedido, Desacordo)
         else frozenset()
     )

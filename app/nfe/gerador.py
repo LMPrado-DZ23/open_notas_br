@@ -488,7 +488,9 @@ def _infnfe_pronto(
     total_nf = icms_tot["vNF"]
     assert isinstance(total_nf, Decimal)
     dados["pag"] = conteudo.pag
-    for tag in ("infIntermed", "cobr", "gPgtoVinc", "infAdic", "agropecuario"):
+    if conteudo.autXML:
+        dados["autXML"] = list(conteudo.autXML)
+    for tag in ("entrega", "infIntermed", "cobr", "gPgtoVinc", "infAdic", "compra", "agropecuario"):
         grupo = getattr(conteudo, tag)
         if grupo is not None:
             dados[tag] = grupo

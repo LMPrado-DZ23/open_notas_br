@@ -18,7 +18,7 @@ import uuid
 
 from fastapi import APIRouter, Depends
 from lxml import etree
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,6 +31,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.identificadores import chave_da_rota
+from app.core.marca_simulada import SobreDocumento
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.retorno_de_evento import fault_no_evento
@@ -86,7 +87,7 @@ class CartaCorrecaoIn(Estrito):
     )
 
 
-class EventoOut(BaseModel):
+class EventoOut(SobreDocumento):
     chave: str
     tipo_evento: str
     sequencia: int

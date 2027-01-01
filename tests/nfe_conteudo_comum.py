@@ -255,7 +255,7 @@ def st_mva() -> dict:
 
 
 def simples_credito() -> dict:
-    """Emitente do Simples Nacional (CRT 1) com permissão de crédito: CSOSN 101."""
+    """Emitente do Simples Nacional (CRT 1) com permissão de crédito: CSOSN 101, só para contribuinte (600)."""
     emitente = {**copy.deepcopy(EMITENTE), "crt": "1"}
     outr = {"vBC_cents": 0, "vPIS_cents": 0}
     item = _item(
@@ -278,7 +278,11 @@ def simples_credito() -> dict:
         "vNF_cents": 20000,
     }
     return _base(
-        [item], total, emitente=emitente, pag={"detPag": [{"tPag": "15", "vPag_cents": 20000}]}
+        [item],
+        total,
+        emitente=emitente,
+        destinatario={**DESTINATARIO, "indIEDest": "1", "IE": "1098765432"},
+        pag={"detPag": [{"tPag": "15", "vPag_cents": 20000}]},
     )
 
 

@@ -1,21 +1,9 @@
 """DACE — Declaração Auxiliar de Conteúdo eletrônica, gerada do XML (autorizado ou, sem prova, do assinado).
 
 Fonte do leiaute: Manual DC-e, Anexo II v1.0 (`sources/oficiais/insumos-2026-12-03/dce/manuais/`), e a NT 2024.001 §9
-(máscara do CPF). O anexo regula o **conteúdo** e o desenho dos dois modelos (§2.5), não posições exatas; sai, de cima
-para baixo:
-
-- cabeçalho (§2.5.1 e §2.3): "DACE", "DECLARAÇÃO AUXILIAR DE CONTEÚDO ELETRÔNICA", número com máscara 999.999.999,
-  série, folha, chave em 11 blocos de 4 (§2.2) e o código de barras CODE-128C da chave (§1.1);
-- data de emissão, modalidade do transporte (`modTrans` e a descrição do Anexo I, X02) e o protocolo de autorização;
-  na contingência off-line sem protocolo, "EMITIDA EM CONTINGÊNCIA" no lugar dele (nota do §2.5.1);
-- remetente (usuário emitente) e destinatário: CNPJ/CPF, nome, cidade-UF e endereço completo (§2.4.2). O **CPF sai
-  mascarado** (`NNN.***.***-NN`, NT 2024.001 §9, LGPD); o `idOutros` sai como veio;
-- fisco, marketplace ou transportadora (grupo D), quando houver;
-- itens (só na DACE completa, §2.5.1): descrição, quantidade e valor, e o valor total;
-- dados adicionais (informações complementares e do fisco) e as duas observações fixas (`infDec`);
-- QR Code de `infDCeSupl/qrCodDCe` (§3).
-
-Em homologação, "EMITIDA EM HOMOLOGAÇÃO" (§2). A DACE resumida (§2.5.2) tem os mesmos quadros, sem os itens.
+(máscara do CPF). Este módulo lê o XML; `app.danfe.dace_desenho` desenha os dois modelos (§2.5.1 completa e §2.5.2
+resumida). O **CPF sai mascarado** (`NNN.***.***-NN`, NT 2024.001 §9, LGPD); o `idOutros` sai como veio. Em
+homologação, "EMITIDA EM HOMOLOGAÇÃO"; na contingência off-line sem protocolo, "EMITIDA EM CONTINGÊNCIA" (§2).
 """
 
 from __future__ import annotations
@@ -23,30 +11,18 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from reportlab.lib.units import mm
-from reportlab.pdfgen import canvas
-
 from app.danfe import formatos
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import (
-    ALTURA_CODIGO,
     TEXTO_DCE_CONTINGENCIA,
-    ZONA_AVISO_PAISAGEM,
     avisos_sem_valor_fiscal,
-    chave_em_blocos,
-    data_hora_completa,
     dce_em_contingencia,
-    desenhar_avisos,
-    desenhar_codigo_da_chave,
     protocolo_com_data,
-    qr_para_imagem,
 )
-from app.danfe.formatos import como_veio, decimal_do_xml, para_repetir
-from app.danfe.pagina import ESCURO, Folhas, duas_passadas
+from app.danfe.formatos import como_veio, decimal_do_xml
 from notasbr.cadastros import formatar_cnpj
 from notasbr.xml_util import filhos, local, parse_seguro, primeiro, texto_em
 
-TITULO = "DECLARAÇÃO AUXILIAR DE CONTEÚDO ELETRÔNICA"
 #: Anexo I, X02.
 MODALIDADES = {
     "0": "Transporte pelos correios",
@@ -80,7 +56,6 @@ class DadosDace:
     modalidade: str = ""
     protocolo: str = ""
     status: str = ""
-    data_autorizacao: str = ""
     remetente_documento: str = ""
     remetente_nome: str = ""
     remetente_cidade: str = ""
@@ -173,7 +148,6 @@ def extrair_dace(xml: bytes) -> DadosDace:
         modalidade=f"{modalidade}-{MODALIDADES.get(modalidade, '')}".rstrip("-"),
         protocolo=_valor(protocolo, "nProt"),
         status=_valor(protocolo, "cStat"),
-        data_autorizacao=data_hora_completa(_valor(protocolo, "dhRecbto")),
         remetente_documento=mascarar_documento(emit),
         remetente_nome=_valor(emit, "xNome"),
         remetente_cidade=remetente_cidade,
@@ -206,7 +180,7 @@ def extrair_dace(xml: bytes) -> DadosDace:
     return dados
 
 
-def _avisos(dados: DadosDace) -> list[str]:
+def avisos_da_dace(dados: DadosDace) -> list[str]:
     return avisos_sem_valor_fiscal(
         "dce",
         dados.ambiente,
@@ -217,135 +191,20 @@ def _avisos(dados: DadosDace) -> list[str]:
 
 
 def texto_do_protocolo(dados: DadosDace) -> str:
-    """Campo "PROTOCOLO DE AUTORIZAÇÃO"; na contingência sem protocolo, "EMITIDA EM CONTINGÊNCIA" (§2.5.1)."""
+    """Campo "PROTOCOLO DE AUTORIZAÇÃO": o número; na contingência sem protocolo, "EMITIDA EM CONTINGÊNCIA" (§2.5.1)."""
     if dados_em_contingencia(dados):
         return TEXTO_DCE_CONTINGENCIA
-    return protocolo_com_data(
-        dados.protocolo, dados.data_autorizacao, ausente="sem protocolo no XML"
-    )
+    return protocolo_com_data(dados.protocolo, "")
 
 
 def dados_em_contingencia(dados: DadosDace) -> bool:
     return dce_em_contingencia("dce", dados.tipo_emissao, dados.protocolo)
 
 
-def _cabecalho(f: Folhas, dados: DadosDace, resumida: bool) -> float:
-    pdf, margem = f.pdf, f.margem
-    y = f.altura - margem
-    pdf.setFont("Helvetica-Bold", 12)
-    pdf.setFillColor(ESCURO)
-    pdf.drawString(margem, y, "DACE RESUMIDA" if resumida else "DACE")
-    pdf.setFont("Helvetica", 6.6)
-    pdf.drawString(margem, y - 4 * mm, TITULO)
-    pdf.setFont("Helvetica-Bold", 8)
-    pdf.drawRightString(
-        f.largura - margem,
-        y,
-        f"Nº {numero_com_mascara(dados.numero)}  SÉRIE {dados.serie}",
-    )
-    pdf.setFont("Helvetica", 7)
-    pdf.drawRightString(f.largura - margem, y - 4 * mm, f"FOLHA {f.folha:02d}/{f.total:02d}")
-    desenhar_avisos(
-        pdf,
-        _avisos(dados),
-        x_inicio=ZONA_AVISO_PAISAGEM[0],
-        x_fim=ZONA_AVISO_PAISAGEM[1],
-        y=y,
-        tamanho_maximo=8,
-    )
-    if dados.chave:
-        desenhar_codigo_da_chave(pdf, dados.chave, margem, y - 6 * mm, ALTURA_CODIGO)
-    pdf.setFont("Helvetica", 7)
-    pdf.setFillColor(ESCURO)
-    pdf.drawString(margem + 110 * mm, y - 11.8 * mm, chave_em_blocos(dados.chave))
-    return y - 19 * mm
-
-
-def _rodape(f: Folhas) -> None:
-    f.pdf.setFont("Helvetica", 5.8)
-    f.pdf.drawString(
-        f.margem,
-        5 * mm,
-        "Gerado por open_notas_br a partir do XML (Manual DC-e, Anexo II v1.0); a DC-e prevalece sobre a DACE.",
-    )
-
-
-def _quadros(f: Folhas, dados: DadosDace, resumida: bool) -> None:
-    f.bloco(
-        "IDENTIFICAÇÃO DA DC-e",
-        [
-            ("DATA DE EMISSÃO", dados.emissao),
-            ("MODALIDADE DO TRANSPORTE", dados.modalidade),
-            ("PROTOCOLO DE AUTORIZAÇÃO", texto_do_protocolo(dados)),
-            ("CHAVE DE ACESSO", chave_em_blocos(dados.chave)),
-        ],
-    )
-    f.bloco(
-        "IDENTIFICAÇÃO DO REMETENTE (USUÁRIO EMITENTE)",
-        [
-            ("CNPJ/CPF REMETENTE", dados.remetente_documento),
-            ("NOME REMETENTE", dados.remetente_nome),
-            ("CIDADE-UF REMETENTE", dados.remetente_cidade),
-            ("ENDEREÇO REMETENTE", dados.remetente_endereco),
-        ],
-    )
-    f.bloco(
-        "IDENTIFICAÇÃO DO DESTINATÁRIO",
-        [
-            ("CNPJ/CPF DESTINATÁRIO", dados.destinatario_documento),
-            ("NOME DESTINATÁRIO", dados.destinatario_nome),
-            ("CIDADE-UF DESTINATÁRIO", dados.destinatario_cidade),
-            ("ENDEREÇO DESTINATÁRIO", dados.destinatario_endereco),
-        ],
-    )
-    if dados.emissor_rotulo:
-        f.bloco(
-            "IDENTIFICAÇÃO DO FISCO, MARKETPLACE OU TRANSPORTADORA",
-            [
-                (f"CNPJ {dados.emissor_rotulo}", dados.emissor_cnpj),
-                (f"NOME {dados.emissor_rotulo}", dados.emissor_nome),
-            ],
-        )
-    if not resumida:
-        f.bloco(
-            "IDENTIFICAÇÃO DOS BENS OU MERCADORIAS (ITEM / DESCRIÇÃO / QUANTIDADE / VALOR)",
-            [
-                *[
-                    (item.numero, f"{item.descricao}  /  {item.quantidade}  /  {item.valor}")
-                    for item in dados.itens
-                ],
-                ("VALOR TOTAL", dados.total),
-            ],
-        )
-    f.bloco(
-        "DADOS ADICIONAIS",
-        [
-            ("INFORMAÇÕES COMPLEMENTARES", dados.informacoes_complementares),
-            ("INFORMAÇÕES ADICIONAIS DO FISCO", dados.informacoes_fisco),
-            *[("AVISO", aviso) for aviso in _avisos(dados)],
-        ],
-    )
-    f.bloco("OBSERVAÇÕES", [("", texto) for texto in dados.observacoes])
-    qr = qr_para_imagem(dados.qr_code)
-    if qr is not None:
-        f.imagem("QR-CODE", qr)
-
-
 def gerar_dace(dados: DadosDace, *, resumida: bool = False) -> bytes:
-    repetidos = para_repetir(dados)
+    from app.danfe.dace_desenho import desenhar
 
-    def desenhar(pdf: canvas.Canvas, total: int) -> int:
-        pdf.setTitle(f"DACE {dados.chave}")
-        folhas = Folhas(
-            pdf,
-            total=total,
-            cabecalho=lambda f: _cabecalho(f, repetidos, resumida),
-            rodape=_rodape,
-        )
-        _quadros(folhas, dados, resumida)
-        return folhas.fechar()
-
-    return duas_passadas(desenhar)
+    return desenhar(dados, resumida=resumida)
 
 
 __all__ = [

@@ -370,6 +370,17 @@ def test_autorizada_nao_regride() -> None:
     assert linha.status == "autorizada" and linha.tentativas == 1
 
 
+def test_aceite_sem_protocolo_nao_apaga_o_registro_que_ja_esta_guardado() -> None:
+    registrado_em = datetime(2027, 1, 1, 12, tzinfo=UTC)
+    linha = DocumentoContingencia(epec_protocolo="1" * 15, epec_registrado_em=registrado_em)
+    contingencia.anotar_epec(
+        linha, aceito=True, cstat="573", motivo="Duplicidade de evento", protocolo=None
+    )
+    assert contingencia.epec_registro(linha) == ("1" * 15, registrado_em)
+    assert linha.epec_motivo == "Duplicidade de evento"
+    assert linha.status == "pendente"
+
+
 # ---------------------------------------------------------------- item 8
 
 

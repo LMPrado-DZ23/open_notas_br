@@ -27,6 +27,7 @@ from app.bpe import evento, servico
 from app.bpe.autorizacao import CSTAT_AUTORIZADA, CSTAT_INCERTA
 from app.bpe.pedido import ContingenciaBPeIn, DocumentoBPeIn, EmitenteBPeIn, conferir
 from app.bpe.variante import COMUM, Variante, da_raiz
+from app.cadastro.logos import logo_do_emitente
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria, idempotencia_corpo
@@ -37,6 +38,7 @@ from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.identificadores import chave_da_rota
+from app.core.marca_simulada import SobreDocumento
 from app.core.retorno_de_evento import RESERVA_DO_EVENTO as RESERVA_DA_EMISSAO
 from app.core.retorno_de_evento import limite_da_ausencia, recusa_em_duvida
 from app.core.transmissao import (
@@ -91,7 +93,7 @@ class BPeEmitirIn(BPeIn):
     )
 
 
-class BPeOut(ComAvisos):
+class BPeOut(ComAvisos, SobreDocumento):
     chave: str
     numero: int
     serie: int
@@ -138,7 +140,7 @@ class EventoBPeIn(Estrito):
     )
 
 
-class EventoBPeOut(ComAvisos):
+class EventoBPeOut(ComAvisos, SobreDocumento):
     chave: str
     tipo_evento: str
     sequencia: int
@@ -729,6 +731,7 @@ async def dabpe(
             formato="dabpe",
             simulacao=await e_de_simulacao(db, documento),
             situacao=await situacao_do_documento(db, documento),
+            logo=await logo_do_emitente(db, tenant.id, servico.xml_da_representacao(documento)),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

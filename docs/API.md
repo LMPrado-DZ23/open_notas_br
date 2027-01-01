@@ -55,15 +55,16 @@ Confere a trilha de auditoria encadeada e aponta o primeiro elo quebrado (ADR 00
 
 ### `POST /v1/admin/tenants/{tenant_id}/revogar-chave`
 
-Revoga a API key de um tenant (operação de plataforma)
+Revoga todas as chaves de um tenant e, se pedido, os vínculos dele (operação de plataforma)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `tenant_id` | path | sim | string |  |
+| `encerrar_vinculos` | query | não | boolean | Encerra também as autorizações a outros consumidores. Sem isso, elas continuam valendo |
 | `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
-- `204`: Successful Response
+- `200`: Successful Response
 - `422`: Validation Error
 
 ### `POST /v1/admin/tenants/{tenant_id}/chave`
@@ -114,6 +115,49 @@ Corpo: `application/json`: PapeisDCeIn
 - `200`: Successful Response
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `GET /v1/admin/tenants/{tenant_id}/chaves`
+
+Chaves de um tenant, sem segredo (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/admin/tenants/{tenant_id}/chaves`
+
+Cria uma chave adicional para um tenant (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: ChaveAdicionalIn
+
+- `201`: Successful Response
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `DELETE /v1/admin/tenants/{tenant_id}/chaves/{chave_id}`
+
+Revoga uma chave adicional de um tenant (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave_id` | path | sim | string |  |
+| `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
 
 ## apuracao
 
@@ -736,15 +780,26 @@ Entregas de webhook destinadas a este consumidor
 
 Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)
 
-Corpo: `application/json`: TenantCreate
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string |  |
+
+Corpo: `application/json`: TenantDoConsumidorIn
 
 - `201`: Successful Response
+- `200`: Já criado por esta chave
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `GET /v1/consumidor/tenants`
 
 Tenants que o consumidor alcança (dono ou vinculado)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `slug` | query | não | string |  |
+| `limite` | query | não | integer | Sem o campo, todos |
+| `deslocamento` | query | não | integer |  |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -759,6 +814,57 @@ Um tenant alcançável
 
 - `200`: Successful Response
 - `422`: Validation Error
+
+### `GET /v1/consumidor/tenants/{tenant_id}/chaves`
+
+Chaves da empresa: a principal e as adicionais, sem segredo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/consumidor/tenants/{tenant_id}/chaves`
+
+Cria uma chave adicional da empresa, sem tocar nas que já existem
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+
+Corpo: `application/json`: ChaveAdicionalIn
+
+- `201`: Successful Response
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `DELETE /v1/consumidor/tenants/{tenant_id}/chaves/{chave_id}`
+
+Revoga uma chave adicional da empresa; as outras continuam valendo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `chave_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/consumidor/tenants/{tenant_id}/rotacionar-chave`
+
+Troca a chave principal da empresa sem a atual (perdida, vencida ou revogada)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+
+Corpo: `application/json`: TrocarChaveIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/consumidor/tenants/{tenant_id}/empresas`
 
@@ -884,14 +990,31 @@ Cria um consumidor e a primeira credencial (operação de plataforma)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
+| `Idempotency-Key` | header | não | string |  |
 | `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: ConsumidorCreate
 
 - `201`: Successful Response
+- `200`: Já criado por esta chave
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `GET /v1/admin/consumidores`
+
+Consumidores, em página; `slug` acha um (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `slug` | query | não | string |  |
+| `limite` | query | não | integer |  |
+| `deslocamento` | query | não | integer |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
 
 ### `POST /v1/admin/consumidores/{consumidor_id}/credenciais`
 
@@ -1012,6 +1135,7 @@ DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE, DANFE-COM, DANF3E, DANFAG, DANFGas 
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 | `via` | query | não | consumidor\|estabelecimento | NFC-e e BP-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4; MOC BP-e 1.00b Anexo II §2.2.10) |
+| `largura` | query | não | 80\|58 | Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58 |
 
 - `200`: PDF
 - `409`: Contingência sem direito a impresso (EPEC não registrado, SVC sem autorização)
@@ -2919,7 +3043,7 @@ Corpo: `application/json`: InutilizacaoV2In
 
 - `201`: Successful Response
 - `200`: Mesma referência e mesmo corpo: o mesmo resultado, sem retransmitir
-- `409`: Referência com outro corpo
+- `409`: Referência com outro corpo; NUMERO_EM_USO: a faixa tem nota na rede ou ainda sem desfecho, ou cruza outra já inutilizada (`faltam` traz os números a pedir); ou IDEMPOTENCIA_EM_ANDAMENTO: a mesma faixa, ou outra que a cruza, está sendo inutilizada ou ficou sem resposta
 - `504`: Autorizador sem resposta: repita a mesma referência
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
@@ -2974,6 +3098,7 @@ Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de
 | `referencia` | path | sim | string |  |
 | `formato` | query | não | a4\|simplificado\|cupom | NF-e: a4 (padrão) ou simplificado; NFC-e: cupom |
 | `via` | query | não | consumidor\|estabelecimento | NFC-e off-line: `estabelecimento` imprime a 2ª via, que fica à disposição do Fisco até a autorização (MOC 7.0 Anexo IV §4) |
+| `largura` | query | não | 80\|58 | Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58 |
 | `If-None-Match` | header | não | string |  |
 
 - `200`: PDF
@@ -3430,7 +3555,8 @@ Representação impressa do documento (DANFE simplificado, DANFSe)
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `invoice_id` | path | sim | string |  |
-| `formato` | query | não | string | danfe_simplificado (NF-e) ou danfse (NFS-e) |
+| `formato` | query | não | string | danfe_simplificado (NF-e), cupom (NFC-e) ou danfse (NFS-e) |
+| `largura` | query | não | 80\|58 | Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58 |
 
 - `200`: PDF da representação
 - `404`: Emissão não encontrada
@@ -4031,6 +4157,46 @@ Corpo: `application/json`: object
 - `409`: `IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento
 - `422`: Payload inválido
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+## logos
+
+### `PUT /v1/me/logos/{documento}`
+
+Guarda ou troca o logotipo do emitente que sai nos impressos
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `documento` | path | sim | string |  |
+
+Corpo: `application/json`: LogoIn
+
+- `200`: Successful Response
+- `201`: Primeiro logotipo deste documento
+- `422`: LOGO_FORMATO_NAO_ACEITO, LOGO_GRANDE_DEMAIS, LOGO_PIXELS_DEMAIS, LOGO_ILEGIVEL ou documento inválido; a logo anterior continua valendo
+- `503`: LOGO_OCUPADO: logos demais em decodificação; repetir após `Retry-After`
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `GET /v1/me/logos/{documento}`
+
+Dados do logotipo do emitente (a imagem não volta)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `documento` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `DELETE /v1/me/logos/{documento}`
+
+Remove o logotipo do emitente; idempotente
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `documento` | path | sim | string |  |
+
+- `204`: Successful Response
+- `422`: Validation Error
 
 ## lotes
 
@@ -5347,6 +5513,7 @@ Gera DANFE ou etiquetas a partir do XML autorizado
 | `volumes` | query | não | integer | Etiquetas: total de volumes do documento, no lugar do `transp/vol` do XML. Se o XML declara mais de 2000, o total impresso é o declarado, e um número menor aqui só limita quantas saem. |
 | `volume_inicial` | query | não | integer | Etiquetas: primeiro volume do pedido. Cada pedido gera até 2000; o documento com mais volumes sai em partes (`volume_inicial=1&quantidade=2000`, depois `volume_inicial=2001`), sempre numeradas pelo total. |
 | `quantidade` | query | não | integer | Etiquetas: quantas gerar a partir de `volume_inicial`. Sem isso, até o último volume. |
+| `largura` | query | não | 80\|58 | Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58 |
 
 Corpo: `multipart/form-data`: Body_gerar_representacao_v1_representacoes_post
 

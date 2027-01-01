@@ -45,22 +45,14 @@ SEFAZ, DANFSe, DANFE, DACTE, DAMDFE, Reforma Tributária, IBS, CBS, certificado
 digital A1, assinatura XMLDSig, Melhor Envio, etiqueta de envio, Python, FastAPI,
 multi-tenant, open source, Brasil.
 
-> ### Estado em 2026-12-02 (versão 0.6.0)
+> ### Estado do projeto
 >
-> | Medida | Valor | Como conferir |
-> |---|---|---|
-> | Testes | **2.677** | `pytest --collect-only -q` |
-> | Cobertura | **100%** de linha e ramo (11.512 statements, 2.394 ramos) | `pytest --cov=app --cov=src/notasbr` |
-> | Gate | **10/10** checagens | `python -m scripts.check_ci` |
-> | Demonstração ponta a ponta | **20/20** verificações, sem rede | `python -m scripts.demo_e2e` |
-> | Rotas | **68** | `python -m scripts.gerar_estado --check` |
-> | Pacote | `notasbr 0.6.0` no PyPI | `pip install notasbr` |
->
-> O estado **por capacidade**, em três dimensões (implementação, validação, dependência), é
-> [`docs/MATRIZ-CAPACIDADES.md`](docs/MATRIZ-CAPACIDADES.md). [`docs/ESTADO.md`](docs/ESTADO.md) mede o que o
-> repositório tem (testes, rotas, migrations) e resume a matriz por documento; a rastreabilidade
-> requisito → fonte → teste é [`docs/RASTREABILIDADE.md`](docs/RASTREABILIDADE.md). Números aqui são um
-> retrato datado; as páginas geradas são a fonte de verdade.
+> As medidas não são copiadas para cá, porque envelhecem a cada commit. [`docs/ESTADO.md`](docs/ESTADO.md) mede o
+> que o repositório tem (testes, rotas, tabelas, migrations) e resume a matriz por documento; é regenerado com
+> `python -m scripts.gerar_estado`. O estado **por capacidade**, em três dimensões (implementação, validação,
+> dependência), é [`docs/MATRIZ-CAPACIDADES.md`](docs/MATRIZ-CAPACIDADES.md), e a rastreabilidade requisito →
+> fonte → teste é [`docs/RASTREABILIDADE.md`](docs/RASTREABILIDADE.md). Para conferir na sua máquina: o gate é
+> `python -m scripts.check_ci` e a demonstração ponta a ponta, sem rede, é `python -m scripts.demo_e2e`.
 
 > ### ✅ Emissão real validada contra a SEFIN
 >
@@ -251,10 +243,10 @@ o XML que o motor gerar ou receber. O serviço é o extra `app`.
 |---|---|---|
 | **Python 3.12 + FastAPI** | tipagem, OpenAPI nativo, asyncio | menos performático que Go em pico extremo; irrelevante para emissão fiscal |
 | **PostgreSQL 16** | JSONB para payload fiscal, constraint real, transação confiável | exige serviço extra no compose |
-| **SQLAlchemy 2.0 async + Alembic** | migração versionada e reversível | mais cerimônia que SQL puro |
+| **SQLAlchemy 2.1 async + Alembic** | migração versionada e reversível | mais cerimônia que SQL puro |
 | **ARQ** em vez de Celery | já é asyncio ponta a ponta; mesmo loop e mesma conexão Redis | ecossistema menor que Celery |
 | **AES-256-GCM (`cryptography`)** | AEAD: confidencialidade + detecção de adulteração no mesmo passo | gestão de chave-mestra é responsabilidade do operador |
-| **WeasyPrint** (Fase 4) | HTML→PDF com layout fiel e CSS | peso de dependências nativas no container |
+| **ReportLab** para os documentos auxiliares | PDF desenhado com medidas exatas, sem biblioteca nativa | cada quadro é posicionado em código |
 | **Docker + compose** | ambiente reproduzível com um comando | requer Docker |
 
 ## Segurança
@@ -365,6 +357,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `CERTIFICADO_AUSENTE` | 422 | tenant sem A1 ativo |
 | `CSC_AUSENTE` | 422 | NFC-e com QR Code v2 sem o CSC da UF e do ambiente no cofre |
 | `RNTRC_AUSENTE` | 422 | CT-e, CT-e Simplificado ou MDF-e que exige o RNTRC do emitente, sem ele no pedido nem no cofre |
+| `DOCUMENTO_DE_SIMULACAO` | 409 | consulta ao autorizador, ou troca por documento real, de documento emitido em simulação; nada foi enviado |
 | `EVENTO_REVOGADO` | 422 | evento que uma nota técnica revogou (110170, informações da GTV); `detail` cita a nota e o que o substitui |
 | `TAF_AUSENTE` | 422 | CT-e OS que exige o TAF ou o registro estadual, sem ele no pedido nem no cofre |
 | `CERTIFICADO_VENCIDO` | 422 | A1 fora da validade |
@@ -432,6 +425,11 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `ENTREGA_NAO_ENCONTRADA` | 404 | contrato v2 (`/v2`): não há entrega de webhook com este identificador para este tenant |
 | `VENDA_NAO_ENCONTRADA` | 404 | venda → documento (`/v2/vendas`): não há venda com esta referência para este tenant; registre-a em `POST /v2/vendas` |
 | `CSRT_LIMITE_DA_UF` | 409 | responsável técnico: a UF já tem 5 CSRT gravados (NT 2018.005 §2.2); apague um revogado antes de gravar o sexto |
+| `LOGO_FORMATO_NAO_ACEITO` | 422 | logotipo do emitente: o arquivo não é PNG nem JPEG; a logo anterior continua valendo |
+| `LOGO_GRANDE_DEMAIS` | 422 | logotipo do emitente: arquivo acima de 1 MiB; a logo anterior continua valendo |
+| `LOGO_PIXELS_DEMAIS` | 422 | logotipo do emitente: imagem acima de 4.000.000 de pixels; a logo anterior continua valendo |
+| `LOGO_ILEGIVEL` | 422 | logotipo do emitente: base64 inválido, imagem incompleta ou JPEG com mais de 32 varreduras; a logo anterior continua valendo |
+| `LOGO_OCUPADO` | 503 | logotipos demais sendo processados (no processo, ou da empresa); nada mudou — `retryable: true`, respeitar `Retry-After` |
 | `EVENTO_FORA_DO_PRAZO` | 409 | contrato v2 (`/v2`): o prazo da fonte oficial para este evento venceu |
 | `EVENTO_INEXISTENTE_NO_MODELO` | 422 | contrato v2 (`/v2`): a fonte oficial não define este evento para o modelo |
 | `EVENTO_NAO_ENCONTRADO` | 404 | contrato v2 (`/v2`): não há pedido de evento com esta idempotência na referência deste tenant |
@@ -468,6 +466,8 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `INTEGRA_CONTADOR_PROCURADOR_SEM_TERMO` | 422 | Integra Contador (`/v1/integra-contador`): o pedido é em nome de um procurador que não tem termo de autorização válido neste tenant; o Serpro recusaria com 403 cobrado, então nada foi enviado |
 | `INTEGRA_CONTADOR_TERMO_INVALIDO` | 422 | Integra Contador (`/v1/integra-contador`): o termo precisa ser o XML assinado em base64, com raiz termoDeAutorizacao (Autentica Procurador, mensagens 019 e 020); nada foi enviado |
 | `EXPORTACAO_NAO_ENCONTRADA` | 404 | exportação em lote (`/v1/exportacoes`): não há exportação com este identificador para esta credencial |
+| `REVOGACAO_SIMULTANEA` | 409 | chaves da empresa: a plataforma revogou o acesso enquanto o pedido de chave esperava; nada foi criado nem trocado |
+| `CHAVES_LIMITE` | 409 | chaves da empresa: já há o máximo de chaves em vigor (`CHAVES_ATIVAS_POR_EMPRESA`); nada foi criado nem trocado |
 | `EXPORTACAO_LIMITE` | 429 | exportação em lote: o tenant já tem o máximo de exportações em andamento; nada foi criado |
 | `EXPORTACAO_NAO_CONCLUIDA` | 409 | exportação em lote: o ZIP não está pronto (pendente, em processamento, falhou ou foi cancelada) |
 | `EXPORTACAO_EXPIRADA` | 410 | exportação em lote: o ZIP passou do prazo e foi apagado; o XML fiscal continua guardado |
@@ -522,15 +522,15 @@ Esta seção existe para não haver dúvida sobre o que está pronto.
 | Área | Evidência |
 |---|---|
 | `docker compose up` sobe API, worker, PostgreSQL e Redis | 4 containers `healthy`, `/health` 200 |
-| **2.673 testes** passando | `pytest -q` |
-| Cobertura de **linha e ramo em 100%** (11.512 statements, 2.394 ramos, 0 descobertos / 0 parciais) — medido no CI (Linux) | `pytest --cov=app --cov=src/notasbr --cov-report=term-missing`; `branch = true` e `fail_under = 100` no `pyproject.toml` |
-| Fluxo fim-a-fim mockado | `python -m scripts.demo_e2e` → **20/20 verificações** |
+| Suíte de testes passando (contagem em [`docs/ESTADO.md`](docs/ESTADO.md)) | `pytest -q` |
+| Cobertura de **linha e ramo em 100%**, medida no CI (Linux) | `pytest --cov=app --cov=src/notasbr --cov-report=term-missing`; `branch = true` e `fail_under = 100` no `pyproject.toml` |
+| Fluxo fim-a-fim mockado | `python -m scripts.demo_e2e` |
 | Cofre A1 AES-256-GCM, assinatura XMLDSig | testes de cifra/decifra e validação de assinatura |
 | Webhook HMAC-SHA256 com retry/backoff | receptor real recebeu e validou a assinatura |
 | Idempotência em emissão, lote e parceiros | reenvio devolve 200 com a nota existente |
 | Configuração documentada sem divergir do código | teste compara `.env.example` com `Settings` |
-| Gate de CI completo (lint, formatação, tipos, segredos, deps, contrato OpenAPI, 115 XSD, DPS, **estado**) | `python -m scripts.check_ci` → **10/10** |
-| Erro de cliente com **código estável** no corpo (16 códigos) | `app/core/catalogo_erros.py`, `tests/test_catalogo_erros.py` |
+| Gate de CI completo (lint, formatação, tipos, segredos, deps, contrato OpenAPI, XSD, DPS, **estado**) | `python -m scripts.check_ci` |
+| Erro de cliente com **código estável** no corpo | `app/core/catalogo_erros.py`, `tests/test_catalogo_erros.py` |
 | Consulta das tabelas oficiais (NCM, NBS, CEST, CFOP) com procedência | `GET /v1/tabelas/*`, `tests/test_rotas_tabelas.py` |
 | NF-e de pedido até **XML assinado** (sem transmitir) | `POST /v1/nfe/gerar`, validado no XSD 4.00 em `tests/test_nfe_pedido.py` |
 | Idempotência concorrente provada com dois contextos de banco | `tests/test_concorrencia_numeracao.py` |
@@ -618,10 +618,10 @@ existe** — nunca PDF incompleto.
 
 - `docker compose up` sobe os 4 serviços, com `migrate` aplicando as migrações antes.
 - `/health` retorna 200 com banco e Redis reais (e 503 quando algum cai — testado).
-- Migração inicial com as 9 tabelas, sem drift (`alembic check`).
+- Migrações Alembic sem drift (`alembic check`).
 - Multi-tenant com API key, rotação, isolamento e configuração fiscal por município.
 - Worker ARQ com batimento e healthcheck próprio.
-- 2.677 testes passando; `openapi.json` gerado do app e conferido no gate.
+- `openapi.json` gerado do app e conferido no gate.
 
 **Caminho real da emissão (Fases 2–4 implementadas; transmissão pendente de credenciamento)**
 
@@ -754,7 +754,7 @@ errada.
 ## Desenvolvimento
 
 ```bash
-pip install -e ".[app,dev,pdf,assinatura]"
+pip install -e ".[app,dev,assinatura]"
 docker compose up -d postgres redis
 python -m pytest                  # os testes de integração exigem o banco acima
 python -m ruff check .

@@ -5,8 +5,34 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## Não lançado
 
+### Cupom da NFC-e em 58 mm
+
+* `Cliente.pdf_v2(..., largura="58")` (Python), `pdfV2` e `representacaoContingencia` (TypeScript) aceitam a largura da
+  bobina; sem ela continua 80 mm. `app.danfe.gerar` recusa largura diferente de 80 e 58 (manual 6.0, item 3.3).
+
 ### Mudança de contrato
 
+* **`substitui_referencia` entre `simulacao` e `homologacao` recebe 422 `PEDIDO_INVALIDO`**, nos dois sentidos e em todos os modelos. Antes a nota
+  simulada podia levar o número e a contingência da nota de homologação.
+* **Importação de NFS-e por arquivo, envio e remoção da logo conferem a credencial de novo antes de gravar:** chave trocada, revogada ou vencida no
+  meio recebe `401`; sem o escopo, `403`. Revogada ou vencida a chave que confirmou a importação, as linhas que faltam saem `nao_emitida`.
+  Trocar a principal não a para, nem quando a sobreposição termina; revogar a anterior, sim.
+* **Cancelamento do CT-e e do CT-e Simplificado passa a recusar com 409 (`EVENTO_NAO_PERMITIDO_NO_ESTADO`), antes da rede,** o que o
+  MOC CT-e 4.00 manda rejeitar e o motor tem provado: CT-e em MDF-e autorizado do próprio tenant (528; a mensagem diz qual e o que
+  fazer) e CT-e com comprovante de entrega registrado e não cancelado (862). Antes ia ao autorizador, que rejeitava.
+* As respostas de evento do CT-e e do CT-e OS (`/v1` e `/v2`) ganham `avisos`. No cancelamento depois de 168 h da autorização vem
+  `CANCELAMENTO_CTE_FORA_DO_PRAZO`, com o prazo final; o pedido é enviado mesmo assim. MDF-e ou comprovante sem desfecho conhecido
+  também só avisam.
+  A próxima ação vem no contrato de quem pediu (`/v1` ou `/v2`), com endereço e corpo preenchidos; documento de simulação
+  nunca é mandado para a `/v1`.
+* **Documento emitido em simulação pelo `/v2` é tratado pelo simulador também nas rotas `/v1` e no worker.** Evento, cancelamento, carta de
+  correção e reconciliação respondem como no `/v2`, sem abrir conexão com o autorizador. Consultar no autorizador um documento autorizado em
+  simulação, informar produção para ele ou trocá-lo por um real responde 409 `DOCUMENTO_DE_SIMULACAO` (código novo), com a rota que cabe.
+  Documento de homologação ou de produção, e chave que o motor não tem, não mudam.
+* **Resposta e webhook da `/v1` sobre documento emitido em simulação trazem `simulada: true`**, os de erro também. No documento real nada muda:
+  o campo não aparece, ou continua `false` nas três respostas da NFC-e que já o tinham.
+* **`Idempotency-Key` nova começando com `v2:` é recusada nas rotas `/v1` da NFS-e** (emissão, substituição, lote de RPS e lote CSV) com 422
+  `PEDIDO_INVALIDO`: esse começo é o das notas do `/v2`. Chave já gravada continua devolvendo a mesma nota.
 * **NF-e e NFC-e com `cStat` 120 ("Autorizado o uso da NF-e, com alerta", NT 2026.002 v1.11, em produção desde 05/10/2026) são
   autorizadas**, na `/v1` e na `/v2`. Antes saíam como rejeitadas. No `/v2`, os alertas da SEFAZ vêm em `avisos`
   (`ALERTA_SEFAZ_<cMsg>`), também os que acompanham uma rejeição; sem alerta, a resposta não muda.
@@ -20,13 +46,61 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   nas últimas 6 horas do prazo dela sai mesmo sem ele, com `outra_nota_da_venda` e o aviso `OUTRA_NOTA_SEM_RESPOSTA`. A EPEC sem o
   evento registrado, que não tem impresso, continua esperando, salvo se o autorizador respondeu 573 ou 485 (já tem o evento). Se a
   primeira já está autorizada, a EPEC sem o evento só sai quando a consulta da chave dela traz o registro. Sem ele, 504 com a referência da
-  primeira, e a substituta segue pendente.
+  primeira.
+* **Essa EPEC agora termina.** Com duas consultas 217 separadas por uma hora ou mais, ela passa a `rejeitado`, com o 217 literal, a
+  explicação em `rejeicao.motivo` e a primeira em `outra_nota_da_venda`. Se o evento aparecer depois, com o protocolo, ela reabre com aviso e
+  é transmitida. Se a consulta traz a própria nota, ela termina autorizada, cancelada ou denegada. Migration 0106.
+* `contingencia.proxima_acao` no `/v2`: quando só a SEFAZ destrava o EPEC (124 sem o protocolo do evento, ou nota recusada com 206), diz
+  para pedir a ela a liberação, com a chave. O 504 e o 409 da regularização trazem a mesma orientação.
+* Inutilizar faixa com o número de nota em contingência sem desfecho, ou com EPEC registrado e não autorizada, responde 409
+  `NUMERO_EM_USO`, na `/v1` e na `/v2`. Em `GET /v2/{modelo}/series/{serie}` esse número aparece em aberto, e o de nota recusada com 691 ou
+  692 não aparece como lacuna.
+* **Um número não é emitido e inutilizado ao mesmo tempo**, na `/v1` e na `/v2`. A faixa pedida fica reservada antes do envio: a emissão pula
+  esses números, e o número explícito recebe 409 `NUMERO_EM_USO`. Inutilizar faixa com nota na rede, sem resposta ou gerada e não transmitida
+  também é 409 `NUMERO_EM_USO`, até a consulta dar o desfecho dela.
+* Inutilização sem resposta mantém a faixa reservada: repita o mesmo pedido. O 563 (pedido igual já registrado) vale como prova, com o
+  protocolo do primeiro. Uma recusa que não fala da faixa, na repetição, é 504, e não mais 422. O mesmo pedido enquanto o primeiro está na rede
+  recebe 409 `IDEMPOTENCIA_EM_ANDAMENTO`. `GET /v2/{modelo}/series/{serie}` traz as faixas pendentes em `em_inutilizacao`, com `estado`
+  (`na_rede` ou `sem_resposta`) e `proxima_acao`. A que passa de 24 horas sem resposta gera um aviso `numeracao.lacuna`, com a `orientacao` de
+  repetir o pedido.
+* **Inutilização com `cStat` 256 é recusa**, e não mais faixa inutilizada: algum número já pertencia a outra faixa, e nenhum foi inutilizado
+  agora (MOC 7.0, §5.3.5). Na `/v1`, 422 (antes, 200 com `homologada: false`); no `/v2`, `estado` `rejeitada` (antes, `homologada` ou
+  `situacao_incerta`). As duas trazem `proxima_acao`: pedir só os números que faltam. O pedido repetido volta à SEFAZ.
+* Inutilizar faixa que cruza outra já inutilizada responde 409 `NUMERO_EM_USO`, sem ir à SEFAZ, com os números que faltam em `faltam`. Se a
+  outra está na rede ou sem resposta, 409 `IDEMPOTENCIA_EM_ANDAMENTO`.
+* As faixas gravadas com 256 por versão anterior deixam de contar como inutilizadas: podem reaparecer em `lacunas` e em `numeracao.lacuna`, e a
+  numeração automática pode usar esses números. O que a SEFAZ já tiver inutilizado volta rejeitado com 206, e a emissão seguinte usa o próximo.
+* A faixa inutilizada em homologação não impede mais a mesma faixa em produção, e a de simulação não responde mais pelo pedido de
+  homologação: ele vai à SEFAZ.
+* `POST /v1/contingencia/{chave}/epec` com o EPEC já registrado devolve a linha sem reenviar o evento.
+* A NF-e em FS-DA (`tpEmis` 5) passa a ter `prazo_transmissao`: 168 horas da emissão (Ajuste SINIEF 07/05, cláusula 11ª, § 7º).
 * `POST /v1/contingencia/{chave}/transmitir` responde 409 à NF-e em EPEC cujo evento não foi registrado. Antes a enviava, e o autorizador a
   recusava (468).
 * A resposta do envio da NF-e e da NFC-e só autoriza com o `tpAmb` do ambiente e, quando vem, o `digVal` do XML enviado, na `/v1` e na
   `/v2`. Se um deles diverge, a nota fica sem desfecho e a consulta decide. Antes a `/v1` devolvia `autorizada: true`.
 * `cenario_simulacao` da NF-e e da NFC-e ganha `autorizar_com_alerta`.
-* `POST /v1/nfe/{chave}/reconciliar` e o da NFC-e passam a fechar a fatura como autorizada quando a consulta traz a prova.
+* `POST /v1/consumidor/tenants`: a chave da empresa nova passa a nascer com `leitura`, `emissao`, `eventos` e `recebidos` (antes, sem
+  restrição) e com o prazo da credencial que a cria. `escopos` e `dias_validade` são opcionais no pedido. Para `producao`, a plataforma emite a
+  chave (`POST /v1/admin/tenants/{tenant_id}/chave`).
+* `POST /v1/me/vinculos` responde `201` também quando o identificador não é de nenhum consumidor (antes, `404`). `consumidor_id` fica nulo
+  para a empresa até o autorizado emitir a credencial; use o campo novo `consumidor`.
+* Várias chaves por empresa, com nome, escopos, validade e revogação próprias: `/v1/consumidor/tenants/{tenant_id}/chaves` e
+  `/v1/admin/tenants/{tenant_id}/chaves`. Troca da principal pelo dono, com sobreposição opcional de até 15 minutos:
+  `POST /v1/consumidor/tenants/{tenant_id}/rotacionar-chave`. Pedem o escopo de consumidor `chaves`, que só entra quando pedido.
+* `POST /v1/admin/tenants/{tenant_id}/revogar-chave` responde `200` com corpo (antes, `204`): encerra todas as chaves da empresa, lista os vínculos
+  que continuam ativos e, com `encerrar_vinculos=true`, os encerra junto. O corte vale na hora, sob qualquer volume de gravação, e para o lote que
+  ainda está na fila (`lotes_interrompidos`). `registro_pendente` diz que falta só a trilha: repetir a chamada completa. O campo também
+  vem na lista de chaves da empresa, e a métrica `opennotas_revogacoes_por_registrar` conta as empresas nessa situação.
+* A revogação alcança o pedido que já tinha passado pela conferência da chave e ainda não gravou: envio de lote, exportação, certificado,
+  webhook, reentrega, termo do procurador, vínculo e rotação respondem `401`; criar ou trocar chave pelo dono responde `409 REVOGACAO_SIMULTANEA`.
+* O relatório do lote interrompido separa a linha que já tem nota (`ja_existia`, ou `ignorada` com `invoice_id` e `situacao` se ela está por
+  concluir) da que não foi emitida.
+* **`producao` só a administração da plataforma concede**: em `POST /v1/me/rotacionar-chave`, a chave sem escopos declarados que pede `producao`
+  recebe `403 ESCOPO_INSUFICIENTE`. Os demais escopos não mudam. O caminho é `POST /v1/admin/tenants/{tenant_id}/chave`.
+* `Idempotency-Key` opcional na criação de empresa e de consumidor; `GET /v1/admin/consumidores`, em página e por `slug`;
+  `slug`, `limite` e `deslocamento` em `GET /v1/consumidor/tenants`.
+* `POST /v1/nfe/{chave}/reconciliar` e o da NFC-e passam a fechar a fatura como autorizada quando a consulta traz a prova, e como cancelada
+  quando ela traz também o cancelamento.
 * `vTotDFe` de BP-e (com TA, TM e excesso de bagagem), CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás: **soma IBS e CBS só a
   partir de 01/03/2027** (NT 2027.001, rejeição 365), e não mais desde 01/01/2027. O aviso
   `TOTAL_COM_CBS_IBS_DE_TESTE` passa a existir só na NF-e, na NFC-e e na NFS-e nacional.

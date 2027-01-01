@@ -121,7 +121,9 @@ def test_marca_diagonal_em_toda_folha_por_baixo_do_conteudo(representacao, situa
             ultima = max(m.ordem for m in escritas)
             conteudo = [t for t in com.textos if t not in escritas]
             assert min(t.ordem for t in conteudo) > ultima
-            assert min(r.ordem for r in com.retangulos) > ultima
+            # Só o sombreado (preenchimento) pode ficar por baixo da marca, para não a cortar.
+            traco_ou_preto = [r for r in com.retangulos if r.cor is None or set(r.cor[1]) == {0.0}]
+            assert all(r.ordem > ultima for r in traco_ou_preto)
             assert [(t.x, t.y, t.texto) for t in conteudo] == [
                 (t.x, t.y, t.texto) for t in sem.textos
             ]
@@ -152,7 +154,8 @@ def test_qr_code_tem_fundo_branco_sobre_a_marca(representacao) -> None:
         base.gerar(documento, xml, formato=formato, situacao=SituacaoImpressa.CANCELADA)
     ):
         fundos = [r for r in pagina.retangulos if r.cor == ("rg", (1.0, 1.0, 1.0))]
-        modulos_e_imagens = pagina.imagens + [
+        # Só a imagem quadrada é código: a logomarca da NFS-e é larga e fica sobre o sombreado, transparente.
+        modulos_e_imagens = [i for i in pagina.imagens if abs(i.largura - i.altura) < 0.01] + [
             r for r in pagina.retangulos if r.cor == ("rg", (0.0, 0.0, 0.0)) and r.altura <= 5 * MM
         ]
         for r in modulos_e_imagens:

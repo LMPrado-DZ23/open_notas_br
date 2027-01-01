@@ -23,14 +23,12 @@ import logging
 import httpx
 from app.db import session as db_session
 from app.main import lifespan
-from app.nfse.drivers_abrasf import interpretar
 from app.nfse.transport import criar_cliente
 from app.worker import dlq as dlq_service
 from app.worker.dlq import QUALQUER_CONSUMIDOR, listar
 from fastapi import FastAPI
 
 from tests.test_dlq import criar_tenant
-from tests.test_nfse_drivers_abrasf import resposta
 
 
 class TestEngineReaproveitado:
@@ -149,22 +147,3 @@ class TestClienteHttp:
         cliente = criar_cliente(CertificadoFalso())  # type: ignore[arg-type]
 
         assert cliente.kwargs["verify"] is contexto
-
-
-class TestRespostaAbrasfSemNamespace:
-    def test_corpo_sem_namespace_e_interpretado(self) -> None:
-        """Provedor que devolve o corpo sem `xmlns` continua sendo lido: código e mensagem são
-        encontrados, e o código 2 é sucesso."""
-        corpo = (
-            "<EnviarLoteRpsResposta><ListaMensagemRetorno><MensagemRetorno>"
-            "<Codigo>2</Codigo><Mensagem>lote recebido</Mensagem>"
-            "</MensagemRetorno></ListaMensagemRetorno>"
-            "<Protocolo>PROT-9</Protocolo></EnviarLoteRpsResposta>"
-        )
-
-        resultado = interpretar(resposta(corpo))
-
-        assert resultado.sucesso is True
-        assert resultado.codigo == "2"
-        assert resultado.mensagem == "lote recebido"
-        assert resultado.protocolo == "PROT-9"

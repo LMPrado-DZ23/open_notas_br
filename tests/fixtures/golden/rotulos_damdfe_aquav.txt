@@ -1,0 +1,95 @@
+título = DAMDFE 35250111222333000181580010000000771876543212
+--- folha 1, imagens: 117x117:6ef7c34e9d17
+barras = 35250111222333000181580010000000771876543212
+Transportadora Exemplo LTDA 18
+Transportadora Exemplo LTDA 18 = Rua Exemplo 19, 20, Centro 21
+Rua Exemplo 19, 20, Centro 21 = Sao Paulo 23 / SP CEP 00241000
+Sao Paulo 23 / SP CEP 00241000 = CNPJ/CPF: 00.162.333/0001-81 IE: 001711111111
+CNPJ/CPF: 00.162.333/0001-81 IE: 001711111111 = DAMDFE - Documento Auxiliar de Manifesto Eletrônico de Documentos Fiscais
+Modelo
+Série
+Número
+FL
+Data e hora de Emissão
+UF Carreg.
+UF Descarreg.
+Modelo = 58
+Série = 1
+Número = 12
+FL = 1/1
+Data e hora de Emissão = 21/01/2025 08:00
+UF Carreg. = SP
+UF Descarreg. = RJ
+58 = Embarcação
+Embarcação = EMB0001 28 - NAVIO EXEMPLO DO SUL 29
+CONTROLE DO FISCO
+Modelo Aquaviário de Carga
+Qtd. CT-e
+Qtd. NF-e
+Peso total (Kg)
+Qtd. CT-e = 48
+Qtd. NF-e = 49
+Peso total (Kg) = 51,0051
+Protocolo de autorização
+Chave de Acesso
+Protocolo de autorização = 005450000000003 21/01/2025 08:05:00
+Chave de Acesso = 3525 0111 2223 3300 0181 5800 1000 0000 7718 7654 3212
+3525 0111 2223 3300 0181 5800 1000 0000 7718 7654 3212 = Consulte em https://www.exemplo.fazenda.gov.br/mdfe/qrcode
+Dados do Terminal
+ 
+Dados do Terminal = CARREGAMENTO
+  = DESCARREGAMENTO
+CARREGAMENTO = TC000001 35
+Terminal de Santos 36
+DESCARREGAMENTO = TD000001 37
+Terminal do Rio 38
+Dados da Embarcação
+Dados da Embarcação = IRIN
+Tipo
+Viagem
+Porto embarque
+Porto destino
+Porto transbordo
+Navegação
+MMSI
+IRIN = PPAB123456 26
+Tipo = 27
+Viagem = 30
+Porto embarque = BRSSZ 31
+Porto destino = BRRIO 32
+Porto transbordo = Porto de Passagem 33
+Navegação = 1-Cabotagem
+MMSI = 003400001
+Embarcações do comboio
+Embarcações do comboio = Código
+Balsa
+Código = BAL0001 39
+Balsa = Balsa Um 40
+Unidades de carga vazias
+Unidades de transporte vazias
+Unidades de carga vazias = Identificação
+Tipo
+Unidades de transporte vazias = Identificação
+Tipo
+Identificação = CONT0000009 41
+Tipo = 42
+Identificação = CARR0000001 43
+Tipo = 44
+Informações da Composição da Carga
+Informações da Composição da Carga = Documentos fiscais vinculados ao manifesto
+Unidade de transporte
+Unidade de carga
+Documentos fiscais vinculados ao manifesto = CT-e - 0047 0111 2223 3300 0181 5700 1000 0004 5611 2345 6787
+Observações
+PERCURSO
+PERCURSO = Carregamento
+Descarga
+UFs
+Carregamento = Sao Paulo 15
+Descarga = Rio de Janeiro 46
+UFs = MG
+MODAL AQUAVIÁRIO
+MODAL AQUAVIÁRIO = Modal
+Valor da carga (R$)
+Modal = 3-Aquaviário
+Valor da carga (R$) = 50,50

@@ -33,6 +33,9 @@ class DbFalsa:
     async def commit(self) -> None:
         self.commits += 1
 
+    async def get_one(self, *_a: object, **_k: object) -> SimpleNamespace:
+        return SimpleNamespace(acesso_revogado_em=None)
+
     async def execute(self, consulta: object) -> ResultadoFalso:
         return ResultadoFalso()
 

@@ -7,9 +7,9 @@ Seção 2.1 item 2 do v10.0. Dois pontos delicados concentrados aqui:
 vinculado a `tenant_id` + `codigo_ibge` — assim um blob copiado de um tenant para outro
 não abre, porque o AAD não confere. Coluna em claro não é opção (R4/P3).
 
-**Numeração.** `ultimo_numero_rps` é incrementado sob `SELECT ... FOR UPDATE`. Sem o
-lock, duas emissões simultâneas leem o mesmo número e o município recusa a segunda por
-duplicidade — falha intermitente, difícil de reproduzir e que só aparece com carga.
+**Numeração.** A emissão municipal numera o RPS por `TenantFiscalConfig.proximo_numero_dps`
+(`app/nfse/servico.py`). `ultimo_numero_rps` continua no esquema e na resposta da API, mas
+nada o incrementa.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ class CredencialMunicipalTenant(Base, MixinId, MixinTimestamps):
     serie_rps_padrao: Mapped[str] = mapped_column(
         String(5), nullable=False, default="1", server_default="1"
     )
-    #: Incrementado sob `FOR UPDATE`. BigInt porque RPS não tem teto documentado.
+    #: Sem escrita hoje (ver o topo do módulo). BigInt porque RPS não tem teto documentado.
     ultimo_numero_rps: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default="0"
     )

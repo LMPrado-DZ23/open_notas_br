@@ -43,6 +43,7 @@ from tests.contrato_v2_transportes_comum import MODELOS as TRANSPORTES
 from tests.contrato_v2_transportes_comum import pedido as pedido_transporte
 from tests.contrato_v2_transportes_comum import preparar
 from tests.golden_pdf import faixa_em_toda_folha
+from tests.impressos_comum import ler_paginas, marcas
 from tests.nf3e_comum import endpoints as endpoints_nf3e
 from tests.test_contrato_v2_transportes import _offline
 
@@ -69,10 +70,7 @@ AVULSAS = (
     "/v1/emissoes/{invoice_id}/representacao",
     "/v2/recebidos/{chave}/pdf",
     "/v1/contingencia/{chave}/representacao",
-)
-#: PENDÊNCIA do lote dos impressos da NFS-e (worktree `onb-impressos-modelo`): o DANFSe ainda não lê o registro por
-#: estas rotas. Quem entregar aquele lote as tira daqui e as cobre.
-PENDENTES_DA_NFSE = (
+    # As duas do DANFSe: cobertas em tests/test_danfse_modelo.py.
     "/v1/emissoes/{invoice_id}/danfse",
     "/v2/nfse-nacional/documentos/{referencia}/pdf",
 )
@@ -127,7 +125,7 @@ def _rotas_de_impresso(aplicacao: FastAPI) -> set[str]:
 
 def test_toda_rota_de_impresso_esta_no_inventario() -> None:
     cobertas = {rota for v2, v1, _ in FAMILIAS.values() for rota in (v2, *v1)}
-    assert _rotas_de_impresso(app) == cobertas | set(AVULSAS) | set(PENDENTES_DA_NFSE)
+    assert _rotas_de_impresso(app) == cobertas | set(AVULSAS)
 
 
 def _resposta_montada(pdf: bytes) -> Response:
@@ -250,7 +248,8 @@ def _escreve(pagina, texto: bytes) -> bool:
 
 
 def _sem_faixa_em_folha_nenhuma(pdf: bytes) -> bool:
-    return not any(_escreve(p, b"SEM VALOR FISCAL") for p in PdfReader(BytesIO(pdf)).pages)
+    """A faixa é o texto inclinado; o aviso de homologação que a norma obriga tem a mesma frase, deitado."""
+    return not any(m.texto == "SEM VALOR FISCAL" for p in ler_paginas(pdf) for m in marcas(p))
 
 
 def _diz_cancelada(pdf: bytes) -> bool:

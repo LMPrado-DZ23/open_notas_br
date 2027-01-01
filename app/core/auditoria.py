@@ -59,6 +59,8 @@ CHAVES_PERMITIDAS = frozenset(
         "status_novo",
         "limite_anterior",
         "limite_novo",
+        # Quantos lotes a suspensão do consumidor parou.
+        "lotes_interrompidos",
         # Contingência: `tpEmis` (faz parte da chave de acesso), quem autorizou (SVC-AN, SVC-RS, normal) e se a
         # transmissão saiu depois do prazo do manual. Identificadores públicos do leiaute, não dado de cliente.
         "tp_emis",
@@ -74,6 +76,12 @@ CHAVES_PERMITIDAS = frozenset(
         # Rotação e revogação de chave: os prefixos (como em `ator`), nunca a chave nem o hash.
         "prefixo_anterior",
         "prefixo_novo",
+        # Quando a credencial caiu: o registro vem depois do corte (`app/tenants/revogacao.py`).
+        "revogada_em",
+        # O antes de uma troca de chave e até quando a anterior ainda vale.
+        "escopos_anteriores",
+        "expira_em_anterior",
+        "sobreposicao_ate",
         "documentos",
         "direcoes",
         "periodo_inicio",
@@ -138,6 +146,8 @@ async def registrar(
         resultado=resultado,
         detalhe=limpo,
     )
+    # O que a operação já mudou na sessão vai ao banco antes: gravar a linha a trava, e a cabeça da cadeia é a última.
+    await sessao.flush()
     await auditoria_cadeia.encadear(sessao, evento)
     sessao.add(evento)
     await sessao.flush()

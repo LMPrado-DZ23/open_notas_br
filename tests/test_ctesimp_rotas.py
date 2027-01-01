@@ -27,6 +27,7 @@ from app.api.v1 import transportes_consulta
 from app.core.resiliencia import registro_padrao
 from app.cte.autorizacao import validar_proc
 from app.ctesimp import validar
+from app.danfe.comum import chave_em_blocos
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -39,8 +40,11 @@ from notasbr.chave import ChaveAcesso
 from tests.cte_comum import chave_cte, chave_nfe
 from tests.ctesimp_comum import CHAVE, NOME_HOMOLOGACAO, NS, pedido
 from tests.nfe_comum import habilitar_producao, tenant_com_escopo
+from tests.ordem_das_travas_comum import gravador
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_transporte_schemas import cte as pedido_cte
+
+__all__ = ["gravador"]
 
 FONTE = "https://dfe-portal.svrs.rs.gov.br/cte/Servicos"
 URL_RECEPCAO = "https://cte-homologacao.svrs.invalido/ws/CTeRecepcaoSimpV4"
@@ -670,7 +674,7 @@ class TestContingencia:
             f"/v1/contingencia/{chave}/representacao", headers=_idem(tenant_pronto["cabecalho"])
         )
         assert impresso.status_code == 200, impresso.text
-        assert "DACTE - CT-e SIMPLIFICADO" in _texto_pdf(impresso.content)
+        assert "de Transporte Eletrônico Simplificado" in _texto_pdf(impresso.content)
         transmitida = await cliente.post(
             f"/v1/contingencia/{chave}/transmitir", headers=_idem(tenant_pronto["cabecalho"])
         )
@@ -820,12 +824,12 @@ class TestDacte:
         assert resposta.status_code == 200, resposta.text
         texto = _texto_pdf(resposta.content)
         for esperado in (
-            "DACTE - CT-e SIMPLIFICADO",
+            "de Transporte Eletrônico Simplificado",
             "5-Simplificado",
             "ENTREGA 1",
             "ENTREGA 2",
-            chave_nfe(1),
-            chave_nfe(2),
+            chave_em_blocos(chave_nfe(1)),
+            chave_em_blocos(chave_nfe(2)),
             NOME_HOMOLOGACAO,
             "5300108 - BRASILIA",
             PROTOCOLO,
@@ -1103,3 +1107,11 @@ async def test_offline_com_idempotency_key_prende_o_documento_a_chave(
     )
     await conferir_idempotencia_offline(cliente, tenant_pronto, sessao_db, EMITIR, corpo)
     assert roteador.enviados == []
+
+
+async def test_a_emissao_trava_o_contador_na_ordem(cliente, tenant_pronto, gravador) -> None:
+    resposta = await cliente.post(
+        ROTA, json=_sem_identidade(), headers=_idem(tenant_pronto["cabecalho"])
+    )
+    assert resposta.status_code == 200, resposta.text
+    gravador.conferir_o_contador()

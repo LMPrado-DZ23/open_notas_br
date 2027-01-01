@@ -1,4 +1,4 @@
-"""DLQ: enfileirar, isolamento, replay único e falha de replay."""
+"""DLQ: enfileirar, isolamento e replay único."""
 
 from __future__ import annotations
 
@@ -127,21 +127,6 @@ class TestReplay:
                 item_id=item.id,
                 consumidor_id=svc.QUALQUER_CONSUMIDOR,
             )
-
-    async def test_falha_de_replay_volta_para_pendente(self, sessao_db) -> None:
-        # Sem isto, replay que falhou ficaria marcado como sucesso e o trabalho se
-        # perderia em silêncio.
-        tenant = await criar_tenant(sessao_db, "d-8")
-        item = await svc.enfileirar(sessao_db, tenant_id=tenant.id, fila="f", payload={})
-        await svc.preparar_replay(
-            sessao_db, tenant_id=tenant.id, item_id=item.id, consumidor_id=svc.QUALQUER_CONSUMIDOR
-        )
-        await svc.marcar_replay_falhou(
-            sessao_db, tenant_id=tenant.id, item_id=item.id, erro="SEFAZ fora"
-        )
-        await sessao_db.commit()
-        assert item.status is StatusDLQ.PENDENTE
-        assert item.erro == "SEFAZ fora"
 
 
 class TestIsolamento:

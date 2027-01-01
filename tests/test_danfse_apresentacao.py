@@ -19,6 +19,8 @@ from app.danfse.render import gerar_danfse
 from lxml import etree
 from pypdf import PdfReader
 
+from tests.impressos_comum import descricao_impressa
+
 FIXTURES = Path(__file__).with_name("fixtures")
 XML = (FIXTURES / "danfse_oracle.xml").read_text(encoding="utf-8")
 PRE = (FIXTURES / "danfse_oracle_pre_nt009.xml").read_text(encoding="utf-8")
@@ -31,6 +33,10 @@ ANEXO_I = (
 def _texto(xml: str) -> str:
     paginas = PdfReader(BytesIO(gerar_danfse(parse_danfse(xml)))).pages
     return " ".join(" ".join((p.extract_text() or "") for p in paginas).split())
+
+
+def _com_moeda(valor: str) -> str:
+    return valor if valor == "-" else f"R$ {valor}"
 
 
 def _trocar(xml: str, tag: str, valor: str) -> str:
@@ -146,7 +152,7 @@ CAMPO_NO_XML = {
 )
 def test_todo_codigo_do_leiaute_sai_com_a_descricao(campo, codigo) -> None:
     texto = _texto(_trocar(CAMPO_NO_XML[campo], campo, codigo))
-    assert TABELAS[campo][codigo] in texto
+    assert descricao_impressa(texto, TABELAS[campo][codigo])
 
 
 @pytest.mark.parametrize("campo", sorted(set(TABELAS) - {"tpAmb"}))
@@ -227,11 +233,11 @@ def test_contribuicoes_retidas_e_debito_proprio_pelo_tp_ret_pis_cofins(codigo) -
         xml = xml.replace("<tpRetPisCofins></tpRetPisCofins>", "")
     retidas, pis, cofins = ("8,84", "0,00", "0,00") if codigo == "1" else ("1,90", "1,24", "5,70")
     texto = _texto(xml)
-    assert f"Contribuições sociais - retidas {retidas}" in texto
-    assert f"PIS - débito apuração própria {pis}" in texto
-    assert f"COFINS - débito apuração própria {cofins}" in texto
+    assert f"Contribuições Sociais - Retidas R$ {retidas}" in texto
+    assert f"PIS - Débito Apuração Própria R$ {pis}" in texto
+    assert f"COFINS - Débito Apuração Própria R$ {cofins}" in texto
     descricao = nt.RETENCAO_PIS_COFINS.get(codigo, "-")
-    assert f"Descrição contrib. sociais - retidas {descricao}" in texto
+    assert f"Descrição Contrib. Sociais - Retidas {descricao}" in texto
 
 
 @pytest.mark.parametrize(
@@ -244,7 +250,7 @@ def test_retidos_somam_so_o_que_o_xml_informa(presentes, soma) -> None:
     for i, campo in enumerate(FEDERAL):
         if i not in presentes:
             xml = xml.replace(campo, "")
-    assert f"Contribuições sociais - retidas {soma}" in _texto(xml)
+    assert f"Contribuições Sociais - Retidas {_com_moeda(soma)}" in _texto(xml)
 
 
 INFORMADO = "<vAjusteBC><vAjusteBCISSQN>5.00</vAjusteBCISSQN></vAjusteBC>"
@@ -294,7 +300,9 @@ def test_total_de_ajustes_soma_so_as_parcelas_do_issqn(ajustes, total) -> None:
     """NT 008 v1.03.01, 2.4.5, página 20: `vAjusteBCISSQN` + `vCalcAjusteBCISSQN`; o ajuste do IBS/CBS não entra."""
     xml = _com_ajustes(**ajustes)
     assert ("vCalcAjusteBCIBSCBS" in xml) is ("ibs_cbs" in ajustes)
-    assert f"Deduções / reduções {total} " in _texto(xml)
+    esperado = f"Total de Ajustes (Deduções/Reduções) {_com_moeda(total)} "
+    # Sem valor nenhum na linha, a NT 008 (nota 6) a deixa suprimir.
+    assert esperado in _texto(xml) or (total == "-" and "Total de Ajustes" in _texto(xml))
 
 
 @pytest.mark.parametrize("campo", ["vAjusteBCISSQN", "vCalcAjusteBCISSQN"])
@@ -331,9 +339,9 @@ def test_operacao_nao_sujeita_ao_issqn_sai_so_com_a_frase_da_nota_4() -> None:
 # --------------------------------------------------------------------------- PIS e COFINS por competência
 
 LINHA_PIS_COFINS = (
-    "PIS - débito apuração própria",
-    "COFINS - débito apuração própria",
-    "Descrição contrib. sociais - retidas",
+    "PIS - Débito Apuração Própria",
+    "COFINS - Débito Apuração Própria",
+    "Descrição Contrib. Sociais - Retidas",
 )
 #: Os campos do XML que as três células imprimem.
 CAMPOS_PIS_COFINS = ("vPis", "vCofins", "tpRetPisCofins")
@@ -369,8 +377,8 @@ def test_linha_do_pis_e_da_cofins_segue_a_competencia(competencia, informa, sai)
     # A nota 7 não vale para as outras células da linha.
     for rotulo in (
         "IRRF",
-        "Contribuição previdenciária - retida",
-        "Contribuições sociais - retidas",
+        "Contribuição Previdenciária - Retida",
+        "Contribuições Sociais - Retidas",
     ):
         assert rotulo in texto
 

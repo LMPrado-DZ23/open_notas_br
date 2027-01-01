@@ -134,6 +134,14 @@ CAPACIDADES_EVENTOS: tuple[str, ...] = (
     "cancelamento da prorrogação do ICMS na remessa para industrialização",
 )
 
+#: Grupos do leiaute com recusa própria: uma linha por grupo.
+CAPACIDADES_GRUPOS: tuple[str, ...] = (
+    "grupo entrega",
+    "grupo autXML",
+    "grupo compra",
+    "grupo DFeReferenciado",
+)
+
 CAPACIDADES_UNIVERSAIS: tuple[str, ...] = (
     "emissão municipal por padrão",
     "consulta municipal por padrão",
@@ -1042,7 +1050,48 @@ def _celula_vinculacao_nfe(documento: str) -> Celula:
     )
 
 
+def _celulas_dos_grupos_da_nota() -> tuple[Celula, ...]:
+    """Uma célula por grupo de `entrega`, `autXML`, `compra` e `det/DFeReferenciado` no /v2."""
+    grupos = (
+        (
+            "grupo entrega",
+            "tests/test_nfe_entrega_compra.py",
+            "Local de entrega (grupo G) nos modelos 55 e 65: 278, 279 e 515; UF da entrega nas exceções da 693, 694, 695, "
+            "698, 772 e 773; 514, 541 e 670 como aviso. Sem o país (970) e a IE (971) de quem recebe",
+        ),
+        (
+            "grupo autXML",
+            "tests/test_nfe_entrega_compra.py",
+            "Até 10 autorizados (grupo GA) nos modelos 55 e 65: 323 a 326. Sem o contador exigido pela UF (486 e 487)",
+        ),
+        (
+            "grupo compra",
+            "tests/test_nfe_entrega_compra.py",
+            "Nota de empenho, pedido e contrato (grupo ZB), só no modelo 55: 762; 359 como aviso. Sem 360 e 361",
+        ),
+        (
+            "grupo DFeReferenciado",
+            "tests/test_nfe_dfe_referenciado.py",
+            "det/DFeReferenciado (grupo VC), só no modelo 55: 321, 679, 708, 1010, 1038, 1130, 1193, 1194, 1326, 1329 a "
+            "1331, pelas datas da NT 2025.002-RTC v1.62; 1048 e 1072 como aviso. Sem 1343 e 1344, que dependem da SEFAZ",
+        ),
+    )
+    return tuple(
+        _c(
+            "NF-e (55)",
+            capacidade,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            evidencia=evidencia,
+            nota=f"{nota}. Autorizador falso, sem homologação",
+        )
+        for capacidade, evidencia, nota in grupos
+    )
+
+
 _CELULAS_NFE = (
+    *_celulas_dos_grupos_da_nota(),
     _c(
         "NF-e (55)",
         "geração",
@@ -1404,8 +1453,8 @@ _CELULAS_NFE = (
             "mesma chave em até 168 h (§3.3.8); fluxo indisponível → SVC → retorno → pendente inutilizada sem "
             "lacuna nem número repetido; XML no XSD 4.00; transporte falso. FS-DA (tpEmis 5, Anexo III §2.1.2): emissão "
             "sem transmitir, DANFE com a expressão e os 'Dados da NF-e' de 36 posições com o segundo código de barras "
-            "(Anexo II §3.9.2), simplificado recusado (§3.11) e transmissão posterior com a mesma chave; a fonte não dá "
-            "o prazo, e nenhum é suposto (tests/test_contingencia_fsda.py). As três modalidades também pelo /v2, com "
+            "(Anexo II §3.9.2), simplificado recusado (§3.11) e transmissão posterior com a mesma chave em até "
+            "168 h (Ajuste SINIEF 07/05, cl. 11ª, § 7º; tests/test_contingencia_fsda.py). As três modalidades também pelo /v2, com "
             "estado em_contingencia, avisos de entrada e saída, regularização pela rota e pelo worker "
             "(tests/test_v2_contingencia_nfe.py, tests/test_v2_contingencia_worker.py). Fora: FS (tpEmis 2), só para o "
             "estoque de FS-IA do Convênio ICMS 58/95"
@@ -1697,7 +1746,7 @@ _CELULAS_NFCE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9), com a 2ª via 'Via do Estabelecimento' em tests/test_contingencia_nfce.py; fora: conferência de fonte (o manual não fixa)"
+        nota="golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9), com a 2ª via 'Via do Estabelecimento' em tests/test_contingencia_nfce.py; bobina de 80 mm (padrão) ou 58 mm (manual 6.0, itens 3.3 e 3.4; tests/test_cupom_modelo.py); fora: conferência de fonte (o manual não fixa)"
         + _NOTA_SITUACAO_IMPRESSA,
     ),
     _c(
@@ -2178,7 +2227,9 @@ _CELULAS_CTE = (
         nota=(
             "evento 110111 sempre com nSeqEvento=1 (MOC 4.00 §6.2.1 O01); registro 135/134/136 com "
             "procEventoCTe no XSD, duplicidade 631 (§5 N16); intenção gravada antes do envio e pedido "
-            "repetido sem retransmitir; falta credenciamento para homologar (D2)"
+            "repetido sem retransmitir; antes da rede, recusa o CT-e em MDF-e autorizado do tenant (Q15, 528) e "
+            "com comprovante de entrega (Q16, 862), e avisa o prazo de 168 h (Ajuste SINIEF 09/2007, cl. 14ª; "
+            "tests/test_cte_cancelamento_avisos.py); falta credenciamento para homologar (D2)"
         ),
     ),
     _c(
@@ -3354,7 +3405,8 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "POST /v1/transportes/cte-os/{chave}/cancelar: evento 110111 (MOC 4.00 §3.7.1, modelos 57 e 67) "
         "validado em eventoCTe e evCancCTe 4.00, nSeqEvento 1 (§6.2.1 O01), 135/134/136 gravam o "
         "procEventoCTe validado no XSD, 631 aceita sem prova (§5 N16); repetido não retransmite; vedado com "
-        "CC-e registrada (O14) sem chamar o autorizador; queda é 504 retentável com tentativa pendente; "
+        "CC-e registrada (O14) sem chamar o autorizador; prazo de 168 h só avisa (tests/test_cte_cancelamento_avisos.py); "
+        "queda é 504 retentável com tentativa pendente; "
         "outro tenant 404; retEventoCTe sintético validado no XSD; sem SEFAZ real",
     ),
     "carta de correção": (
@@ -3647,7 +3699,7 @@ _CELULAS_BPE = (
         "representação (PDF)",
         evidencia="tests/test_bpe_dabpe.py",
         nota=(
-            "DABPE pelo MOC BP-e 1.00b Anexo II (A4, posições não reguladas): divisões I a VII, X a XII, trechos com "
+            "DABPE pelo MOC BP-e 1.00b Anexo II (bobina de 80 mm, modelos 2.4.1 e 2.4.2): divisões I a VII, X a XII, trechos com "
             "CONEXÃO, valores com vírgula, passageiro, protocolo suprimido na contingência, marcas de homologação e "
             "contingência; com IBS e CBS por fora (vTotDFe diferente do valor total, de 2027) imprime também IBS, CBS e o total do "
             "DF-e com rótulo próprio (docs/DECISOES.md); GET /v1/bpe/{chave}/dabpe e /v2 pdf (ONB-051)"
@@ -4709,7 +4761,10 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "tests/test_consumidores.py",
             "credencial nbc_ guardada só como SHA-256, várias por consumidor (rotação sem janela), escopo por rota "
             "(leitura, tenants, vinculos, credenciais; lista vazia nega tudo), revogação, expiração, suspensão; "
-            "chave de tenant e de consumidor não se substituem (401)",
+            "chave de tenant e de consumidor não se substituem (401). Empresa com várias chaves (nome, escopos, prazo e "
+            "revogação próprios) e troca da principal pelo dono, com sobreposição de até 15 min "
+            "(tests/test_chaves_empresa.py); criação de empresa e de consumidor com Idempotency-Key "
+            "(tests/test_criacao_idempotente.py)",
         ),
         CAPACIDADES_UNIVERSAIS[14]: (
             Implementacao.IMPLEMENTED,
@@ -6601,6 +6656,7 @@ def validar() -> list[str]:
         *CAPACIDADES_UNIVERSAIS,
         *CAPACIDADES_INTEGRA_CONTADOR,
         *CAPACIDADES_EVENTOS,
+        *CAPACIDADES_GRUPOS,
         *CAPACIDADES_OPERACAO,
         *(f"regra do Simples: {regra}" for regra in _REGRAS_DO_SIMPLES),
         f"regra do Simples: {_DIVERGENCIA_ANEXO_I}",

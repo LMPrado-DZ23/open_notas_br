@@ -16,7 +16,8 @@ from pydantic import AfterValidator, AwareDatetime, Field
 from app.contrato_v2.tipos import SO_INTEIRO, Centavos, Estrito, Ppm
 from app.core.identificadores import Cnpj
 from app.nfe.pedido import EmitenteIn
-from notasbr.cadastros import PADRAO_CPF
+from notasbr.cadastros import PADRAO_CNPJ, PADRAO_CPF
+from notasbr.chave import PADRAO_CHAVE
 
 Cpf = Annotated[str, Field(pattern=f"^{PADRAO_CPF}$")]
 Fone = Annotated[str, Field(pattern=r"^[0-9]{6,14}$", description="só dígitos, com DDD")]
@@ -228,7 +229,70 @@ class AgropecuarioIn(Estrito):
     guiaTransito: GuiaTransitoIn | None = None
 
 
+class LocalEntregaIn(Estrito):
+    """`entrega` (grupo G): local de entrega diferente do endereço do destinatário. Exatamente um de `CNPJ` e `CPF` (XSD); o
+    dígito inválido sai com aviso (514 e 541, facultativas)."""
+
+    CNPJ: str | None = Field(
+        default=None,
+        pattern=f"^(?:{PADRAO_CNPJ})?$",
+        description="CNPJ de quem recebe; vazio no exterior",
+    )
+    CPF: Cpf | None = None
+    xNome: str | None = Field(default=None, min_length=2, max_length=60)
+    xLgr: str = Field(min_length=2, max_length=60)
+    nro: Complemento
+    xCpl: Complemento | None = None
+    xBairro: str = Field(min_length=2, max_length=60)
+    cMun: str = Field(pattern=r"^[0-9]{7}$", description="IBGE (278 e 279); 9999999 no exterior")
+    xMun: str = Field(min_length=2, max_length=60, description="EXTERIOR no exterior")
+    UF: str = Field(pattern=r"^[A-Z]{2}$", description="EX no exterior")
+    CEP: str | None = Field(default=None, pattern=r"^[0-9]{8}$")
+    cPais: str | None = Field(default=None, pattern=r"^[0-9]{1,4}$")
+    xPais: str | None = Field(default=None, min_length=2, max_length=60)
+    fone: Fone | None = None
+    email: str | None = Field(default=None, min_length=1, max_length=60)
+    IE: str | None = Field(default=None, pattern=r"^(?:[0-9]{2,14}|ISENTO)$")
+
+
+class AutXmlNfeIn(Estrito):
+    """`autXML` (grupo GA): quem também pode baixar o XML. Exatamente um de `CNPJ` e `CPF` (XSD)."""
+
+    CNPJ: str | None = Field(default=None, pattern=f"^{PADRAO_CNPJ}$")
+    CPF: Cpf | None = None
+
+
+class CompraIn(Estrito):
+    """`compra` (grupo ZB): nota de empenho, pedido e contrato. Só NF-e (762)."""
+
+    xNEmp: str | None = Field(
+        default=None, min_length=1, max_length=22, description="nota de empenho"
+    )
+    xPed: str | None = Field(
+        default=None, min_length=1, max_length=60, description="pedido de compra"
+    )
+    xCont: str | None = Field(default=None, min_length=1, max_length=60, description="contrato")
+
+
+class DFeReferenciadoIn(Estrito):
+    """`det/DFeReferenciado` (grupo VC): o documento, e o item dele, a que este item se refere. Só NF-e (708), e nunca
+    junto de `NFref` (1010)."""
+
+    chaveAcesso: str = Field(pattern=f"^{PADRAO_CHAVE}$")
+    nItem: str | None = Field(
+        default=None,
+        pattern=r"^(?:[1-9][0-9]?|[1-8][0-9]{2}|9[0-8][0-9]|990)$",
+        description="item do documento referenciado (1 a 990)",
+    )
+    indRefPerda: str | None = Field(
+        default=None,
+        pattern=r"^[1-3]$",
+        description="só na nota de débito de perda em estoque, ainda não montada (1331)",
+    )
+
+
 class ComplementosDoItem(Estrito):
+    DFeReferenciado: list[DFeReferenciadoIn] | None = Field(default=None, max_length=99)
     cEAN: str | None = Field(
         default=None,
         pattern=r"^(?:SEM GTIN|[0-9]{8}|[0-9]{12,14})$",
@@ -302,6 +366,9 @@ class ComplementosDoDestinatario(Estrito):
 
 
 class ComplementosDoDocumento(Estrito):
+    entrega: LocalEntregaIn | None = None
+    autXML: list[AutXmlNfeIn] | None = Field(default=None, max_length=10)
+    compra: CompraIn | None = None
     dhSaiEnt: Annotated[AwareDatetime, AfterValidator(_no_leiaute)] | None = Field(
         default=None, description="saída ou entrada da mercadoria, com fuso: só NF-e (705)"
     )
@@ -335,11 +402,15 @@ class ComplementosDoDocumento(Estrito):
 
 
 __all__ = [
+    "AutXmlNfeIn",
     "CombIn",
     "ComplementosDoDestinatario",
     "ComplementosDoDocumento",
     "ComplementosDoItem",
+    "CompraIn",
+    "DFeReferenciadoIn",
     "EmitenteV2In",
+    "LocalEntregaIn",
     "ObservacaoNfeIn",
     "RetTribNfeIn",
 ]

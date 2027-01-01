@@ -96,6 +96,7 @@ class TestLista:
                     "CONTINGENCIA_NAO_SUPORTADA",
                     "LIMITADOR_INDISPONIVEL",
                     "GERADOR_DE_PDF_OCUPADO",
+                    "LOGO_OCUPADO",
                     "TRILHA_INDISPONIVEL",
                     "MODELO_SEM_MOTOR",
                     "CAPACIDADE_INDISPONIVEL",

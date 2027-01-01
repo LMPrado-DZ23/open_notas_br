@@ -32,6 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.nfe_emissao import MODO_DE_EMISSAO
+from app.cadastro.logos import logo_do_emitente
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.grupos import Estrito
@@ -653,6 +654,7 @@ async def representacao(motor: Motor, chave: str, *, tenant: Tenant, db: AsyncSe
             formato=motor.perfil.formato_pdf,
             simulacao=await e_de_simulacao(db, gravado),
             situacao=await situacao_do_documento(db, gravado),
+            logo=await logo_do_emitente(db, tenant.id, conteudo),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

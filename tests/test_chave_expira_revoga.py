@@ -72,7 +72,7 @@ class TestRevogacao:
         resposta = await cliente.post(
             f"/v1/admin/tenants/{tenant['id']}/revogar-chave", headers=admin
         )
-        assert resposta.status_code == 204, resposta.text
+        assert resposta.status_code == 200, resposta.text
 
         negado = await cliente.get("/v1/me", headers=cabecalho(tenant))
         assert negado.status_code == 401

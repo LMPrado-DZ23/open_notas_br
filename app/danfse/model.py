@@ -39,6 +39,8 @@ class Pessoa:
     #: Campos tributários só usados no prestador: `opSimpNac` e `regApTribSN`.
     opcao_simples: str = ""
     regime_simples: str = ""
+    #: `regApIBSCBSSN`: regime de apuração pelo Simples para IBS/CBS (NT 008 v1.03.01, 2.4.5, p. 18).
+    regime_simples_ibscbs: str = ""
 
 
 @dataclass(slots=True)
@@ -103,11 +105,25 @@ class TributacaoIbsCbs:
     aliquota_cbs: str = ""
     aliquota_efetiva_cbs: str = ""
     valor_cbs: str = ""
+    #: As duas somas que a NT 008 v1.03.01 (2.4.5, p. 21) manda o impresso fazer.
+    ajustes_base: str = ""
+    total_ibs_cbs: str = ""
 
     @property
     def vazio(self) -> bool:
         """True quando não há nada a renderizar (nota sem IBS/CBS)."""
         return not any((self.cst_class, self.base_calculo, self.total_ibs, self.valor_cbs))
+
+
+@dataclass(slots=True)
+class SimplesNacional:
+    """Bloco "Simples Nacional" (NT 008 v1.03.01, 2.4.5, p. 21)."""
+
+    receita_bruta: str = ""
+    aliquota_ibs: str = ""
+    valor_ibs: str = ""
+    aliquota_cbs: str = ""
+    valor_cbs: str = ""
 
 
 @dataclass(slots=True)
@@ -189,12 +205,15 @@ class DanfseData:
     local_prestacao_uf: str = ""
     local_prestacao_pais: str = ""
     descricao_servico: str = ""
+    #: `cAtvSN`: código da atividade do Simples Nacional.
+    codigo_atividade_sn: str = ""
 
     # Tributação
     issqn: TributacaoIssqn = field(default_factory=TributacaoIssqn)
     federal: TributacaoFederal = field(default_factory=TributacaoFederal)
     ibscbs: TributacaoIbsCbs = field(default_factory=TributacaoIbsCbs)
     totais: Totais = field(default_factory=Totais)
+    simples: SimplesNacional = field(default_factory=SimplesNacional)
 
     #: Itens rotulados da NT 008 ("Inf. Cont.: ...", "NFS-e Subst.: ..."), na ordem da NT.
     informacoes_complementares: list[str] = field(default_factory=list)

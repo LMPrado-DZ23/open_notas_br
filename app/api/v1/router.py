@@ -11,6 +11,7 @@ from app.api.v1 import (
     auditoria,
     cadastro,
     certificados,
+    chaves_da_empresa,
     cnpj,
     consulta,
     consumidores,
@@ -26,6 +27,7 @@ from app.api.v1 import (
     identidade,
     integra_contador,
     integracoes,
+    logos,
     lotes,
     municipios,
     nfag,
@@ -83,6 +85,7 @@ router.include_router(fretes.router)
 router.include_router(tenants.router)
 router.include_router(consumidores.router)
 router.include_router(consumidores.router_admin)
+router.include_router(chaves_da_empresa.router)
 router.include_router(vinculos.router)
 router.include_router(exportacoes.router)
 router.include_router(certificados.router)
@@ -94,6 +97,7 @@ router.include_router(cnpj.router)
 router.include_router(tax.router)
 router.include_router(aliquotas_ibscbs.router)
 router.include_router(produtores_rurais.router)
+router.include_router(logos.router)
 router.include_router(responsavel_tecnico.router)
 router.include_router(integra_contador.router)
 router.include_router(regras_documento.router)

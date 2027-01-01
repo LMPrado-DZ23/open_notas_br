@@ -65,18 +65,22 @@ class CodigoErro(StrEnum):
     TRILHA_INDISPONIVEL = "TRILHA_INDISPONIVEL"
     #: As vagas de geração de PDF estão tomadas (`app.danfe.fora_do_laco`). O documento não muda.
     GERADOR_DE_PDF_OCUPADO = "GERADOR_DE_PDF_OCUPADO"
+    #: As vagas de decodificação de logotipo estão tomadas (`app.api.v1.logos`). Nada muda.
+    LOGO_OCUPADO = "LOGO_OCUPADO"
     #: NF-e com grupo IBS/CBS pedida sem PL oficial de vigência em `sources/`.
     NFE_REFORMA_SEM_FONTE = "NFE_REFORMA_SEM_FONTE"
     #: Pedido de transmissão de NF-e/CT-e/MDF-e: estes documentos geram e assinam, não transmitem.
     TRANSMISSAO_NAO_DISPONIVEL = "TRANSMISSAO_NAO_DISPONIVEL"
     #: Retorno fiscal sintético bloqueado fora do ambiente de teste/homologação controlado.
     SIMULACAO_FISCAL_DESABILITADA = "SIMULACAO_FISCAL_DESABILITADA"
+    #: O documento foi emitido em simulação: a operação pedida só existe num autorizador, que não o conhece.
+    DOCUMENTO_DE_SIMULACAO = "DOCUMENTO_DE_SIMULACAO"
     #: Procuração / certificado de terceiro — bloqueado pelo ADR 0005 (o modelo não guarda CNPJ do
     #: emitente separado do certificado).
     REPRESENTACAO_BLOQUEADA = "REPRESENTACAO_BLOQUEADA"
     #: Contingência (SVC/EPEC/offline) pedida sem fonte oficial vigente por documento.
     CONTINGENCIA_NAO_SUPORTADA = "CONTINGENCIA_NAO_SUPORTADA"
-    #: Pedido de NF-e com dado inválido (item sem NCM, desconto negativo, endereço incompleto).
+    #: Pedido com dado inválido, de qualquer documento (item sem NCM, desconto negativo, endereço incompleto).
     PEDIDO_INVALIDO = "PEDIDO_INVALIDO"
     #: Outra requisição com a mesma chave de idempotência está em andamento (trava ocupada).
     IDEMPOTENCIA_EM_ANDAMENTO = "IDEMPOTENCIA_EM_ANDAMENTO"
@@ -184,6 +188,11 @@ class CodigoErro(StrEnum):
     VENDA_NAO_ENCONTRADA = "VENDA_NAO_ENCONTRADA"
     #: CSRT (NT 2018.005 §2.2): a UF já tem 5 CSRT gravados; o sexto exige revogar um antes.
     CSRT_LIMITE_DA_UF = "CSRT_LIMITE_DA_UF"
+    #: Logotipo do emitente (`PUT /v1/me/logos/{documento}`): o motivo da recusa. A logo anterior continua valendo.
+    LOGO_FORMATO_NAO_ACEITO = "LOGO_FORMATO_NAO_ACEITO"
+    LOGO_GRANDE_DEMAIS = "LOGO_GRANDE_DEMAIS"
+    LOGO_PIXELS_DEMAIS = "LOGO_PIXELS_DEMAIS"
+    LOGO_ILEGIVEL = "LOGO_ILEGIVEL"
     #: Integra Contador (ADR 0042): o tenant não configurou a credencial do contrato com o Serpro.
     INTEGRA_CONTADOR_CREDENCIAL_AUSENTE = "INTEGRA_CONTADOR_CREDENCIAL_AUSENTE"
     #: Autenticação ou token recusado pelo Serpro (consumer key/secret, ou 401 depois da renovação).
@@ -250,6 +259,9 @@ class CodigoErro(StrEnum):
     IMPORTACAO_HASH_DIVERGENTE = "IMPORTACAO_HASH_DIVERGENTE"
     IMPORTACAO_SEM_LINHA_VALIDA = "IMPORTACAO_SEM_LINHA_VALIDA"
     IMPORTACAO_LINHA_NAO_EMITIDA = "IMPORTACAO_LINHA_NAO_EMITIDA"
+    #: A empresa já tem o máximo de chaves adicionais em vigor (ou de principais anteriores em sobreposição).
+    CHAVES_LIMITE = "CHAVES_LIMITE"
+    REVOGACAO_SIMULTANEA = "REVOGACAO_SIMULTANEA"
 
 
 @dataclass(frozen=True, slots=True)
@@ -406,6 +418,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "que não está em sources/manifest.yaml"
         ),
     ),
+    CodigoErro.DOCUMENTO_DE_SIMULACAO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Documento de simulação",
+        mensagem="o documento foi emitido em simulação e nenhum autorizador o conhece; nada foi enviado",
+        proxima_acao="use as rotas do /v2 que emitiram o documento, com a referência dele",
+    ),
     CodigoErro.TRANSMISSAO_NAO_DISPONIVEL: Definicao(
         origem=OrigemErro.INTERNO,
         status=501,
@@ -486,8 +505,8 @@ CATALOGO: dict[CodigoErro, Definicao] = {
     CodigoErro.PEDIDO_INVALIDO: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=422,
-        titulo="Pedido de NF-e inválido",
-        mensagem="o pedido tem dado inválido para montar a NF-e",
+        titulo="Pedido inválido",
+        mensagem="o pedido tem dado inválido para montar o documento",
         proxima_acao="corrija o campo citado em `detail` e envie de novo",
     ),
     CodigoErro.CONTINGENCIA_NAO_SUPORTADA: Definicao(
@@ -525,6 +544,14 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         retryable=True,
         titulo="Gerador de PDF ocupado",
         mensagem="há PDFs demais sendo gerados agora; o documento não foi alterado",
+        proxima_acao="repita depois do tempo de `Retry-After`",
+    ),
+    CodigoErro.LOGO_OCUPADO: Definicao(
+        origem=OrigemErro.INTERNO,
+        status=503,
+        retryable=True,
+        titulo="Logotipos demais sendo processados",
+        mensagem="há logotipos demais sendo processados agora; nada foi alterado",
         proxima_acao="repita depois do tempo de `Retry-After`",
     ),
     CodigoErro.LIMITADOR_INDISPONIVEL: Definicao(
@@ -893,6 +920,20 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao="aguarde uma exportação terminar (GET /v1/exportacoes) ou cancele uma em DELETE /v1/exportacoes/{id}",
         retryable=True,
     ),
+    CodigoErro.REVOGACAO_SIMULTANEA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Acesso revogado durante o pedido",
+        mensagem="a plataforma revogou o acesso da empresa enquanto este pedido de chave esperava; nada foi criado nem trocado",
+        proxima_acao="confira o motivo com a plataforma e, se a empresa ainda deve ter chave, repita o pedido",
+    ),
+    CodigoErro.CHAVES_LIMITE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Limite de chaves da empresa",
+        mensagem="a empresa já tem o máximo de chaves em vigor; nada foi criado nem trocado",
+        proxima_acao="revogue uma chave em DELETE /v1/consumidor/tenants/{tenant_id}/chaves/{chave_id} e repita o pedido",
+    ),
     CodigoErro.EXPORTACAO_NAO_CONCLUIDA: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=409,
@@ -999,6 +1040,34 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "importação foi cancelada ou o prazo de espera acabou"
         ),
         proxima_acao="veja o motivo na linha e reenvie-a com a mesma referência depois de resolver a causa",
+    ),
+    CodigoErro.LOGO_FORMATO_NAO_ACEITO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Formato de logotipo não aceito",
+        mensagem="o logotipo precisa ser um arquivo PNG ou JPEG; nada foi alterado",
+        proxima_acao="converta a imagem para PNG ou JPEG e envie de novo",
+    ),
+    CodigoErro.LOGO_GRANDE_DEMAIS: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Logotipo grande demais",
+        mensagem="o arquivo do logotipo passa de 1 MiB (1.048.576 bytes); nada foi alterado",
+        proxima_acao="reduza o arquivo e envie de novo",
+    ),
+    CodigoErro.LOGO_PIXELS_DEMAIS: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Logotipo com pixels demais",
+        mensagem="a imagem passa de 4.000.000 de pixels; nada foi alterado",
+        proxima_acao="reduza as medidas da imagem e envie de novo",
+    ),
+    CodigoErro.LOGO_ILEGIVEL: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Logotipo ilegível",
+        mensagem="o arquivo do logotipo não pôde ser lido (base64 inválido, imagem incompleta ou JPEG com varreduras demais); nada foi alterado",
+        proxima_acao="confira o base64 e o arquivo e envie de novo",
     ),
     CodigoErro.CSRT_LIMITE_DA_UF: Definicao(
         origem=OrigemErro.VALIDACAO,
@@ -1468,6 +1537,16 @@ def consulta_sem_resposta(
         pode_ter_sido_processada=True,
         proxima_acao=proxima_da_consulta(rota),
         **extras,
+    )
+
+
+def recusa_de_simulacao(detalhe: str, proxima_acao: str) -> ErroDeCliente:
+    """O que só um autorizador faria com um documento de simulação: recusado antes da rede, com a ação que cabe."""
+    return ErroDeCliente(
+        CodigoErro.DOCUMENTO_DE_SIMULACAO,
+        detalhe=detalhe,
+        proxima_acao=proxima_acao,
+        pode_ter_sido_processada=False,
     )
 
 

@@ -2145,8 +2145,9 @@ não libera nada.
 **O que entrou.** NF-e (SVC-AN, SVC-RS, EPEC e FS-DA), NFC-e (off-line), NFCom, NFAg, NFGás e DC-e (off-line), pelos serviços
 da v1. O transporte já emitia em contingência pelo `/v2`. O EPEC 110113 do CT-e continua fora (NT CT-e 2026.004 v1.02 §6).
 
-- **FS-DA (`tpEmis` 5) não existia na v1** e entrou nela também (MOC 7.0 Anexo III §2.1.2). A fonte manda observar "o prazo
-  limite de transmissão na legislação" e não dá número: `prazo_transmissao` sai nulo. O papel (formulário de segurança) é do
+- **FS-DA (`tpEmis` 5) não existia na v1** e entrou nela também (MOC 7.0 Anexo III §2.1.2). O MOC manda observar "o prazo
+  limite de transmissão na legislação": 168 horas da emissão (Ajuste SINIEF 07/05, cláusula décima primeira, § 7º), gravadas em
+  `prazo_transmissao` desde a decisão de 29/12/2026, no fim deste arquivo. O papel (formulário de segurança) é do
   emitente. O DANFE Simplificado é recusado para EPEC e FS-DA sem autorização (Anexo II §3.11).
 - **Nomes no pedido:** `tpEmis`, `dhCont` e `xJust`, as tags do leiaute (ONB-011). Na emissão normal eles não entram no hash:
   as referências já gravadas repetem como antes.
@@ -2413,7 +2414,7 @@ opcional), a própria nota autorizada decide: `tribISSQN` diferente de 1 é ISS 
 
 - **Corpo (ONB-074).** 1 MiB, com o texto literal do requisito. Os bytes recebidos são sempre contados; `Content-Length`
   repetido ou que não é inteiro sem sinal é 400. Emissão do MDF-e (`/v1` e `/v2`): 2 MiB, porque o MOC MDF-e 3.00b
-  (Visão Geral, p. 33, `sources/oficiais/insumos-2026-12-03/mdfe/manuais/MOC-MDFe-VisaoGeral-v3.00b.pdf`) aceita mensagem
+  (Visão Geral, p. 33, `sources/oficiais/insumos-2026-12-03/mdfe/manuais/MDFe-MOC-MDF-e-Viso-Geral-Verso-3.0b-Agosto-2022.pdf`) aceita mensagem
   de até 2048 KB, e 20.000 chaves no corpo em tags têm 1.143.884 bytes. Rotas de arquivo: A1 (2 MiB), CSV e XML (6 MiB),
   termo do procurador (3 MiB), XML assinado do Integra Contador (o teto do `docZip` mais 1 MiB) e a imagem de entrega do
   CT-e, também pelo evento do `/v2` (15 MiB).
@@ -2674,7 +2675,8 @@ Desenho, para esse lote:
   complementar, o ajuste e o estorno são documentos novos (finalidade no XML), sem `substitui_referencia`: não entram
   na cadeia e não são barrados. Teste por família: documento novo com a anterior autorizada sai.
 - **Ordem das travas** (cabeçalho de `venda.py`, `ORDEM_DAS_TRAVAS`): referência nova, venda, referências existentes
-  (anterior, dona da assinatura), pedido de evento, evento e as linhas: contingência, documento, registro, pedido, fatura e trilha. O
+  (anterior, dona da assinatura), pedido de evento, evento, chave em contingência, contador da numeração e as linhas:
+  contingência, documento, registro, pedido, fatura e trilha. O
   pedido só é gravado com o documento e o registro travados, e nenhuma trava consultiva é pedida com linha na mão. Diferente da ordem pedida (anterior antes da venda) de propósito:
   a devolução da chave da NF-e já segura a venda quando descobre e trava a dona da assinatura, que pode ser a anterior de
   outra substituta; a anterior antes da venda inverteria a ordem com esse caminho (o impasse que a revisão def7 já
@@ -2688,6 +2690,7 @@ Desenho, para esse lote:
 - **Prova por modelo**: o documento fiscal, não o registro. Transporte: só o XML (`tem_autorizacao`). O 101 da consulta
   sem o `procEvento*` (núcleo de serviços, BP-e, DC-e) barra como "cancelamento informado pela consulta, sem a prova
   gravada", mas não é a outra nota. Cancelada com prova e outro ambiente não barram.
+  Entre `simulacao` e `homologacao`, desde 31/12/2026, a substituta nem é aceita (ver "Simulação e homologação não se substituem").
 - **MDF-e e BP-e TM**: a regra cabe. A cadeia não agrupa por origem (viagem, veículo, equipamento contador ou período da
   tabela do TM): só liga a tentativa que terminou sem nota à seguinte, e a substituta só nasce de uma anterior
   `rejeitado` ou `erro_envio` (`SUBSTITUIVEIS`). Viagens e tabelas diferentes da mesma origem são referências sem
@@ -2914,7 +2917,7 @@ Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lo
   cai. Só é alcançável por quem chama `ImageMath` com imagem de modo `I` vinda de fora.
 - **Por que não atinge o motor.** O Pillow entra só como dependência do `reportlab`. O motor não importa `ImageMath`, o
   `reportlab` instalado também não, e a única imagem que o motor desenha é o QR Code que ele mesmo gera. Nenhuma rota
-  recebe imagem de cliente.
+  recebe imagem de cliente. **Revisto em 2026-12-28:** o cadastro da logo recebe; ver a decisão daquele dia.
 - **Decisão.** Esse aviso, e só ele, é ignorado no passo do `pip-audit`, pelos dois códigos, porque a ferramenta ora
   o apresenta por um, ora por outro (ADR 0006: registrar o risco com prazo, nunca desligar a checagem).
   `tests/test_auditoria_de_dependencias.py` reprova aviso ignorado que não esteja aqui e qualquer uso de `ImageMath` no
@@ -3949,8 +3952,7 @@ v1.00). A tabela não traz o fim; a resolução diz "para o exercício de 2027".
 - **Rotação de chave não amplia.** Pela própria chave, a nova tem escopos contidos nos atuais e prazo não maior; o que não é
   pedido é herdado. Vale para a credencial que uma credencial cria para a mesma conta (`limitar_a_credencial`): a chave trocada, o
   vínculo que o tenant autoriza e a credencial que o consumidor emite, que antes limitava os escopos e não o prazo.
-  **Exceção declarada:** a empresa que o consumidor cria (`POST /v1/consumidor/tenants`) nasce com chave própria, sem prazo nem
-  restrição de escopo. É conta nova, e é assim que o cadastro de clientes funciona.
+  A empresa que o consumidor cria era exceção; deixou de ser em 2026-12-28 (várias chaves por empresa).
 - **`exportacao` no vínculo** é conferido como `emissao`: a chave de tenant não tem o escopo `exportacao`, e é com `emissao` que
   ela já exporta. Vínculo gravado não é revisto quando a chave muda: revogar é ato à parte.
 - **Ampliar é da plataforma:** `POST /v1/admin/tenants/{tenant_id}/chave`. `escopos` e `dias_validade` são obrigatórios, para
@@ -4007,8 +4009,7 @@ v1.00). A tabela não traz o fim; a resolução diz "para o exercício de 2027".
   valor. Variável que já existia e ganhou faixa (`WEBHOOK_TIMEOUT_SECONDS`) não impede. Em texto, vazio continua sendo valor.
 - **`/metrics` fechado por padrão** fora de `development` e `test` (404 sem `METRICAS_TOKEN`). `/health` segue aberto, porque é contrato
   e sonda; a restrição dele é do proxy.
-- **Vínculo com consumidor inexistente** responde 404 com texto neutro. O status ainda separa quem existe (201) de quem não existe:
-  unificar exigiria mudar o contrato da rota.
+- **Vínculo com consumidor inexistente** respondia 404 com texto neutro. Desde 2026-12-28 a resposta é a mesma nos dois casos.
 
 - **`ISS_NAO_APURADO` que reconsultar não resolve** (revisão trem2n): no optante do Simples sem retenção, nos regimes
   especiais (microempresa municipal, estimativa, sociedade de profissionais) e na tributação fora do município, o manual
@@ -4693,10 +4694,17 @@ Prefixo GS1, NCM com uTrib do comércio exterior e Padrões de Regime Especial. 
   fala da tag `refNFe`.
 - **Repetição e `REFERENCIA_NAO_CONFERIDA`.** O aviso depende do que a conta sabe da nota referenciada na hora da resposta: some se
   ela é autorizada depois e aparece se o XML dela é apagado. O documento e o status não mudam, e nada é guardado para repeti-lo.
+- **Nota própria cancelada referenciada.** Recusa 422 antes de numerar, só com nota da própria conta, do ambiente do pedido, cancelada com prova e com a chave
+  da UF do emitente (NT 2025.002-RTC v1.62, p. 41, 91 e 94): 3BA02-30 (686), NF-e complementar e `refNFe` de modelo 55, desde 29/03/2027
+  em homologação e 26/04/2027 em produção; 3VC02-10 (1343), item de NF-e com chave de modelo 55, nas mesmas datas; BB05-170 (1214),
+  `gCompraGov/refDFeAnt`, desde 01/07/2026 e 03/08/2026. As exceções de contingência e EPEC dispensam a nota inexistente, e a cancelada
+  existe; a de UF diversa vale como "o autorizador pode não a ter". Nos demais casos e com o cancelamento sem confirmação sai o aviso
+  `REFERENCIA_CANCELADA`, que não recusa. A 3BA02-70 (1095) é de `finNFe` 5, que o pedido não monta: entra com o `tpNFCredito`. A nota de
+  outra conta não é lida. Antes das datas, o MOC 7.0 tem a 686 como facultativa.
 - **Contranota de produtor.** Com `refNFP` vedado, o caminho é `refNFe` com a NF-e do produtor. BA10-20 a BA10-50 são facultativas da
   UF e não são conferidas.
-- **Riscado na nota e não aplicado:** BA05-10, BA06-10, BA12-10 a BA15-10, BA20-10, BA20-20, I08-184, I08-186 e VC02-50. VC02-04 e VC02-40 valem
-  para o `DFeReferenciado` do item, que o `/v2` ainda não monta (409).
+- **Riscado na nota e não aplicado:** BA05-10, BA06-10, BA12-10 a BA15-10, BA20-10, BA20-20, I08-184, I08-186 e VC02-50. VC02-40 vale
+  para o `DFeReferenciado` do item (ver a entrada de 2026-12-28 sobre os grupos `entrega` e `compra`).
 - **Unidade do comércio exterior (I14-10, 817; MOC 7.0, Anexo I, p. 94).** Exportação (`tpNF` 1 e `idDest` 3) e CFOP 1501, 2501,
   5501, 5502, 5504, 5505, 6501, 6502, 6504 e 6505, só no modelo 55, sem diferenciar maiúsculas. Sem `uTrib` no pedido, a unidade
   tributável é a comercial, e a exportação com outra unidade passa a ser recusada. A vigência é a da linha do NCM na data da
@@ -4776,7 +4784,8 @@ calculado. A nota da p. 42 fala em R$ 0,01; aplicá-la à quantidade segue a mar
 
 **CST no Simples (590).** Facultativa da UF (N12-20): vira o aviso `CST_NO_SIMPLES_NACIONAL`. Antes, o combustível do ICMS monofásico com CST
 40, 41 ou 90 não tinha saída no Simples: a 960 recusa o CSOSN e a 590 recusava o CST. No MEI, o CST comum continua recusado, agora pela 782,
-que é obrigatória. A 591 (CSOSN fora do Simples) também é facultativa e continua recusada: não há operação legítima que dependa dela.
+que é obrigatória. A 591 (CSOSN fora do Simples) também é facultativa: desde o lote dos grupos `entrega` e `compra` ela vira o aviso
+`CSOSN_FORA_DO_SIMPLES` (ver a entrada seguinte).
 
 **Avisos do IBS e da CBS.** `ALIQUOTA_IBS_CBS_SEM_TABELA` sai em todo item com `gIBSCBSMono` desde 2027. `TOTAL_MONOFASICO_DIVERGENTE` confere
 `vTotIBSMonoItem` e `vTotCBSMonoItem` (1070 e 1071, de implementação futura), que somam no `vItem`.
@@ -5031,7 +5040,7 @@ fundo de toda folha, em todos os impressos do motor. O campo do protocolo sai va
 **Logotipo (3.1.3).** Opcional, PNG ou JPEG, até 1 MB e 4 milhões de pixels, conferidos antes de decodificar. A imagem é regravada, sem
 metadado, e o arquivo recebido nunca entra no PDF. Roda no processo filho dos impressos. O aviso do Pillow de 2026-12-23 continua sem
 alcançar o motor: abrir PNG e JPEG não carrega o `ImageMath`, e `tests/test_danfe_logo.py` prova. O gerador aceita o logotipo; o cadastro
-por estabelecimento e a rota ainda não existem, então nenhuma rota recebe imagem de cliente.
+por estabelecimento e a rota ainda não existiam (entraram em 2026-12-28, abaixo).
 
 ## 2026-12-28 — Obra, importação de serviço e os grupos da DPS que faltavam na NFS-e nacional
 
@@ -5156,14 +5165,14 @@ está riscado.
    Até o cancelamento, as duas notas valem. Na NF-e, que não tem esse evento, uma das duas sai pelo cancelamento comum, no prazo dele. A
    exceção é só para a nota que B substituiu: a emitida depois de B ser rejeitada continua a barrá-la.
 
-9. **No fim do prazo dela, a substituta que pode ter sido entregue sai sem a resposta da primeira.** Vale para a off-line e a EPEC com o
+9. **No fim do prazo dela, a substituta que pode ter sido entregue sai sem a resposta da primeira.** Vale para a off-line, a FS-DA e a EPEC com o
    evento registrado: B já pode estar com o comprador, e a consulta de A pode nunca trazer desfecho. Quando faltam 6 horas ou menos para o
    prazo de transmissão de B, ou ele já venceu, A ainda é consultada antes, e B sai na chamada e no worker, mesmo sem a resposta
    (`FOLGA_DA_ANTERIOR`, em `app/contrato_v2/venda.py`; a conferência da venda antes do envio usa a mesma regra). A EPEC sem o evento registrado (sem resposta ou recusado) não tem
    impresso (MOC 7.0 §3.3.1), então ninguém a recebeu: nem o evento nem a nota saem enquanto A está sem desfecho, também depois do prazo.
    Com 573 ou 485 sem o protocolo, a janela vale: o EPEC existe, e segurar B além das 168 horas bloquearia o emitente para novos EPEC
    (§3.3.8, p. 38). Antes das 6 horas finais, B espera A.
-   A FS-DA também pode ter sido entregue, mas não tem prazo gravado e não entra na janela: B espera enquanto A não se resolver. Autorizada, B traz A em
+   Autorizada, B traz A em
    `outra_nota_da_venda` e o aviso `OUTRA_NOTA_SEM_RESPOSTA`: A pode estar autorizada e precisar de cancelamento. A segue incerta e em
    `/v2/pendentes`, e a reconsulta a resolve. Com a mesma chave não há segunda nota: o autorizador recusa a duplicidade (204). As 6 horas são
    escolha do motor, não da norma: cobrem várias tentativas do worker, que espera no máximo 1 hora entre elas.
@@ -5172,9 +5181,7 @@ está riscado.
    com A em `outra_nota_da_venda`: EPEC registrado sem a nota fica pendente e bloqueia novos EPEC do emitente após 168 horas (MOC 7.0
    §3.3.8, p. 38). Sem o EPEC na resposta, ou sem resposta, nem o evento nem a nota saem: 504 com a referência de A, e o worker adia. Com
    573 ou 485 a nota sai, porque o autorizador diz que já tem o evento (se for de outra chave, a recusa é 691). A cancelada não segura B.
-   **Limite.** B fica pendente, com o número reservado, enquanto a consulta não trouxer o EPEC. Um 217 não a encerra: ele diz que a SEFAZ não
-   tem a nota nem o EPEC (p. 84, J03), mas o EPEC registrado no Ambiente Nacional leva alguns minutos para chegar lá (§3.3.17.2, p. 41), e
-   inutilizar o número de um EPEC registrado o deixa sem conciliação (pp. 41-42). Dar fim a B é de outro lote. O worker consulta a
+   Um 217 sozinho não encerra B: o segundo, uma hora depois, encerra (decisão de 29/12/2026, no fim deste arquivo). O worker consulta a
    `pendente_transmissao` no máximo uma vez por hora depois de 6 horas da emissão (24 por dia); a de EPEC recusado não está na fila dele.
 10. **A nota EPEC só é transmitida depois do evento.** `POST /v1/contingencia/{chave}/transmitir` enviava a nota sem o EPEC registrado, e o
    autorizador a recusa (468, MOC 7.0 Anexo I, 2AB08-40). Agora é 409 `EVENTO_NAO_PERMITIDO_NO_ESTADO`, com o caminho do EPEC. A já enviada e
@@ -5206,6 +5213,463 @@ está riscado.
 
 Testes: `tests/test_nfe_autorizada_com_alerta.py`, `tests/test_nfe_autorizada_com_alerta_v1.py`, `tests/test_v2_chave_cedida_contingencia.py` e
 `tests/test_nfe_veredito.py` (com a varredura que recusa outra cópia do conjunto).
+
+## 2026-12-28 — Cupom da NFC-e no modelo do manual 6.0, em 80 mm e 58 mm
+
+Fonte: Manual de Padrões do DANFE NFC-e e QR Code, versão 6.0, itens 3.1.1 a 3.1.8, 3.3 e 3.4.
+
+- A largura é opção do pedido do impresso (`largura=80|58`, padrão 80) nas quatro rotas que geram o cupom e na ferramenta MCP
+  `gerar_representacao`. Fora do cupom ela é recusada, em vez de ignorada. O manual exige papel de 56 mm ou mais e margens laterais
+  de 2 mm ou mais (3.3): 58 mm cabe, com 5 mm de margem (48 mm impressos); em 80 mm, 4 mm (72 mm).
+- O manual não fixa a letra nem a posição das colunas dos itens (3.1.2): código e descrição numa linha, quantidade, unitário e total
+  em colunas na de baixo, para o mesmo desenho servir às duas larguras. QR Code centralizado (figura 5), de 28 mm.
+- Valor unitário e quantidade saem com as casas do XML, sem arredondar: só caem os zeros à direita.
+- Saíram o título "DANFE NFC-e", o rodapé do produto e a frase sobre tributos sem valor: não estão no modelo. O total aproximado
+  dos tributos sai quando o XML traz `vTotTrib`.
+- Limite: o logotipo (3.1.1, opcional) não é impresso no cupom; nenhuma rota recebe logotipo ainda.
+- J24 (58 mm): a biblioteca também recusa largura fora de 80 e 58, e os métodos `pdf_v2` (Python), `pdfV2` e
+  `representacaoContingencia` (TypeScript) aceitam `largura`. Nenhum item do manual impede o cupom em 58 mm. O QR Code
+  mantém os 28 mm nas duas larguras: com o conteúdo no máximo do XSD (1.000 caracteres) o módulo fica com 1,8 ponto a
+  203 dpi e não foi lido na imagem renderizada; até 600 caracteres foi. Falta conferir em impressora térmica.
+
+## 2026-12-28 — DANFSe no modelo do Anexo I da NT 008
+
+Fonte: NT 008 SE/CGNFS-e v1.03.01, itens 2.2 a 2.5 e Anexo I.
+
+- Uma página A4, grade de quatro colunas; texto livre que não cabe termina em reticências (2.4.5) e a linha dos tributos
+  aproximados nunca é cortada. Saíram as folhas de continuação, o código de barras, o rodapé e o endereço da consulta impresso: não
+  estão no modelo. O endereço continua dentro do QR code.
+- Na simulação sai só a faixa "SEM VALOR FISCAL". "NFS-e SEM VALIDADE JURÍDICA" é da nota de teste em produção restrita
+  (homologação). O sinal é o ambiente gravado no registro, nunca o XML: no envio de XML avulso decide o `tpAmb`.
+- A emissão `/v1` de um documento do contrato v2 é reconhecida pela `idempotency_key` (`v2:{modelo}:{referencia}`); em simulação o
+  ADN nem é consultado.
+- Logomarca: a assinatura horizontal oficial (manifesto, F-NFSE-LOGOMARCA-20261228), no quadro de 4,00 x 0,85 cm da NT (p. 17),
+  sem deformar: a imagem é um pouco mais larga que o quadro e sai com 4,00 x 0,79 cm. Sem o arquivo, sai o nome por extenso.
+- Limites: sai Helvetica no lugar de Arial e Microsoft
+  Sans Serif; os campos do Simples Nacional (`regApIBSCBSSN`, `cAtvSN`, `gTribSN`, `vReceitaBrutaSN`) não estão nos XSD versionados e
+  são lidos pelos caminhos da NT, saindo com traço quando ausentes; a atividade do Simples sai só com o código; o canhoto, opcional
+  (nota 13), não sai.
+
+## 2026-12-28 — DAMDFE no modelo do Anexo II do MOC MDF-e 3.00b
+
+Fonte: MOC MDF-e 3.00b, Anexo II, itens 2.1, 2.3, 2.4, 2.5, 2.6.1 e figuras 2.7.1 e 2.7.2.
+
+- A4 em retrato, como nas figuras (o item 2.6.1 admite retrato ou paisagem). O cabeçalho se repete em toda folha, com FL n/N.
+- Modal, tipo do transportador, percurso, tara, capacidades e valor da carga não estão na figura: saem abaixo dela (item 2.1).
+- Nenhum fundo é preenchido. A marca d'água fica centrada e menor, para não passar sob o código de barras e o QR Code, cujos
+  fundos brancos a cortariam.
+- Limites: o logotipo do emitente não é impresso.
+
+Modais (revisão impm2). O aéreo, o aquaviário e o ferroviário saíam com o título e os quadros do rodoviário. Cada um segue
+agora o seu modelo do Anexo II (2.7.3 a 2.7.8), em `app/danfe/mdfe_modais.py`:
+
+- aéreo: "Aeronave", "Voo" e "Aeródromo";
+- aquaviário: a embarcação no cabeçalho, "Dados do Terminal", e quadros para o que o XSD do modal traz além da figura
+  (IRIN, tipo, viagem, portos, navegação, MMSI, comboio e unidades vazias), além de "Qtd. MDF-e Ref." quando há `qMDFe`;
+- ferroviário: "Informações da composição do trem" e "Informações dos vagões" (série, número, sequência, tonelada útil,
+  peso de base de cálculo, peso real e tipo).
+
+O XML de outro emissor nesses modais continua imprimível (a emissão deste motor é só rodoviária). A unidade de transporte
+e a de carga saem com o tipo (`tpUnidTransp`, `tpUnidCarga`), e o papel traz o `xCpl` do emitente e o `infAdFisco`.
+
+## 2026-12-28 — Cupom e DANFSe: achados da revisão impm1
+
+- Cupom: "Valor a Pagar" é o `vNFTot` e, sem ele, o `vNF`. Entre a soma dos itens e ele sai uma linha por componente diferente
+  de zero (ICMS-ST, FCP-ST, monofásico retido, IPI, IPI devolvido, II, serviços, PIS-ST e COFINS-ST, desonerado deduzido e
+  IBS/CBS/IS). O manual 6.0 é anterior a esses componentes: as linhas e os rótulos são acréscimo do projeto, e eles não vão
+  para "Acréscimos", que o manual define como frete, seguro e outras. Item com `indTot` 0 sai com "(não soma no total)".
+- Cupom: nomes das formas de pagamento do Anexo I do leiaute e do IT 2024.002 v1.11; a 99 sai com o `xPag`. O IT 2024.002 v1.11
+  altera a descrição do código 18 sem transcrevê-la: fica "Transferência Bancária".
+- DANFSe: só o `xInfComp` é abreviado (NT 008, 2.1.13 e 2.4.5). A descrição do serviço cede linhas aos demais campos. Quando
+  nem assim tudo cabe na página única (por exemplo, dezenas de itens de pedido), a última linha avisa que há informações
+  fora da folha e manda consultar a nota pela chave.
+- DANFSe: conteúdo com no mínimo 7 pt. Com isso um nome todo em caixa alta termina em reticências perto de 60 letras, antes
+  das 77 da NT, que não cabem na célula de 10,19 cm nesse corpo. O símbolo do QR Code mede 1,52 cm, sem a borda dentro dele.
+
+
+
+## 2026-12-28 — O impresso não leva recado do sistema
+
+- O documento auxiliar mostra a operação, como o real: sem "Impresso gerado do XML", sem "Campos não encontrados" e sem "QR CODE
+  não presente". O que falta no XML volta no cabeçalho `X-Representacao-Avisos` da resposta da rota (nomes de campo do motor,
+  nunca texto do XML). Vale para o DAMDFE e para cada impresso que passar ao modelo; os demais ainda têm as frases antigas.
+\n
+## 2026-12-28 — DACTE no modelo do Anexo II (figuras 5.1 e 5.2)
+
+O DACTE era um relatório em A4 paisagem, com rodapé de recados do projeto. Passa a seguir o modelo do MOC CT-e 4.00,
+Anexo II: A4 retrato, canhoto na primeira folha, cabeçalho repetido, quadros na ordem da figura e um quadro de
+informações específicas para cada modal (`app/danfe/dacte_desenho.py`).
+
+- Campo do modelo sem valor sai em branco; o que falta no XML vai no cabeçalho `X-Representacao-Avisos` da rota.
+- A figura rotula os quatro quadros de pessoa como "REMETENTE": saem como remetente, destinatário, expedidor e
+  recebedor.
+- O que o XML traz e a figura não tem sai em quadro próprio ou no quadro vizinho: indicador de IE do tomador, partilha
+  do ICMS, IBS e CBS, ICMS desonerado, outras quantidades e valor para averbação.
+- O QR Code (22 mm e margem de 3 mm) fica no alto à direita, acima do caminho da marca d'água.
+- Peso em tonelada (`cUnid` 02) sai convertido para quilograma nos quadros em KG; litros, MMBTU e o `tpMed` que não
+  é peso bruto, base ou aferido vão às outras quantidades.
+- `ObsCont` e `ObsFisco` (`xTexto`) saem nos quadros "Uso exclusivo do emissor" e "Reservado ao Fisco".
+- Fora do lugar da figura, por não terem quadro próprio aqui: o texto do CT-e globalizado e o `infAdFisco` saem nas
+  observações gerais. `xCaracAd` não está em figura nenhuma e não é impresso. O canhoto do aéreo é o mesmo dos demais.
+- Limites: sem o logotipo do emitente; o DACTE em FS-DA (`tpEmis` 5) não leva o segundo código de barras.
+
+## 2026-12-28 — DACTE do CT-e Simplificado sobre o mesmo modelo
+
+A NT CT-e 2024.002 não traz figura própria: o simplificado passa de A4 paisagem com rodapé de recados a A4 retrato,
+com o canhoto, o cabeçalho e os quadros do DACTE e um quadro por entrega (`app/danfe/dacte_simp_desenho.py`). O campo
+ausente vai no `X-Representacao-Avisos`.
+
+## 2026-12-28 — DACTE OS no modelo do Anexo II (figuras 6.1 e 6.2)
+
+O DACTE OS era um relatório em A4 paisagem. Passa a A4 retrato, na ordem da figura 6.1, com o canhoto, o cabeçalho e os
+quadros de componentes e de imposto do DACTE (`app/danfe/dacte_os_desenho.py` sobre `dacte_desenho.py`).
+
+- O que o XML traz e a figura não tem sai quando vem informado: desoneração, total dos tributos, partilha, IBS e CBS,
+  TAF e registro estadual do proprietário (este último par também sai quando só um deles vem).
+- O campo ausente vai no aviso da resposta da rota, nunca no papel; sem `qrCodCTe` o espaço fica vazio.
+- O QR Code sai sem moldura, como nas figuras; o fundo branco dele apagava a borda de cima.
+
+## 2026-12-28 — Logo do emitente nos impressos (J22)
+
+- **De quem é.** Uma por tenant e documento do emitente (CNPJ, inclusive alfanumérico, ou CPF), em `logos_emitente`
+  (migration 0105). Todo caminho que gera PDF carrega a do tenant do documento para o documento do grupo `emit` do XML
+  (`app/cadastro/logos.py`); `tests/test_logos_emitente.py` reprova função que entrega `application/pdf` sem ela. Hoje só
+  o DANFE A4 desenha; os demais geradores recebem e ignoram.
+- **Teto de varreduras do JPEG: 32.** No JPEG progressivo cada varredura percorre a imagem inteira e uma vazia ocupa 14
+  bytes: 1 MiB com 73.148 delas ocupava um decodificador por 6 minutos. Os marcadores `SOS` são contados segmento a
+  segmento antes de abrir a imagem. O progressivo do libjpeg usa 6 (cinza), 10 (cor) e 18 (CMYK). Pior arquivo que passa,
+  medido (Windows, máquina em uso): 0,93 s (2.000 x 2.000, 32 varreduras aritméticas e 1 MiB de segmentos EXIF miúdos);
+  sem os segmentos, 0,36 s; o PNG mais lento (1 x 4.000.000, RGBA de 16 bits), 0,41 s.
+- **Admissão.** `EmThread` (as vagas, filas e cotas do gerador de PDF, com thread no lugar do processo): 2 decodificações,
+  8 em espera no processo; por empresa, 1 e 3 em espera; por consumidor, 1 e 5. Acima disso, `503 LOGO_OCUPADO` com
+  `Retry-After`. A vaga volta quando a thread termina, mesmo que quem pediu tenha desistido. Não há prazo que interrompa a
+  thread: o que limita o trabalho são os tetos de bytes, pixels e varreduras.
+- **Leitura no impresso** com `statement_timeout` próprio de 2 s (lock incluído), devolvido ao valor da rota em seguida.
+- **Log.** O `PIL` entra nas bibliotecas presas em `WARNING`: em `DEBUG` imprimia os metadados do arquivo enviado.
+- **Reenvio** da mesma imagem não muda nada, salvo `referencia` diferente enviada, que é gravada (e entra na trilha).
+- **O que se guarda.** A cópia regravada por `app/danfe/logo.py` (PNG; JPEG quando o PNG passaria de 1 MiB e não
+  reabriria), nunca o arquivo recebido. `sha256`, `formato`, `largura`, `altura` e `bytes` descrevem o **arquivo
+  enviado**, para o cliente comparar com o dele. A `referencia` é guardada e não volta.
+- **Escopo.** Não existe escopo `cadastro_fiscal`: vale o do restante do cadastro em `/v1/me` (gravar e remover pedem
+  `emissao`, consultar pede `leitura`, e credencial de vínculo recebe 403).
+- **Falha nunca impede o impresso.** Erro ao ler o cadastro (num savepoint), XML sem emitente ou imagem que não abre:
+  o PDF sai sem logo e o log leva só o tipo do erro. O PDF oficial baixado do ADN não passa pelos geradores do motor e
+  não leva a logo.
+- **Reimpressão.** Nenhum PDF é guardado; o `ETag` é o hash do PDF gerado, então trocar a logo troca o `ETag`.
+- **Descer a migration** apaga as logos: são só visuais, fora do XML e da chave, e o cliente reenvia.
+- **Pillow (`GHSA-rr9w-vmjp-9cg9`), revisão da decisão de 2026-12-23.** Uma rota passou a receber imagem de cliente. O
+  risco continua aceito porque o defeito só é alcançado por quem chama `ImageMath` com imagem de modo `I`, e o motor não
+  o usa (teste de inventário). Só PNG e JPEG são aceitos, pela assinatura do arquivo e pela lista de formatos do
+  `Image.open`: TIFF, GIF, WebP, SVG, BMP e arquivo com extensão trocada são recusados. Um PNG cinza de 16 bits abre em
+  modo `I`; a redução dele para 8 bits usa `Image.point`, não `ImageMath`. O prazo de revisão (2027-01-31) continua.
+## 2026-12-28: local de entrega, `autXML`, compra e documento referenciado no item (NF-e e NFC-e)
+
+Fontes: MOC 7.0, Anexo I (p. 84 a 127); NT 2025.002-RTC v1.62 (p. 6, 7 e 84 a 86); NT 2026.002 v1.11 (p. 11 e 19); NT 2022.005 e
+NT 2026.007 (exceções do grupo da UF de destino); NT 2024.001 v1.20 (p. 12 e 13).
+
+**O pedido.** `entrega` (grupo G) e `autXML` (até 10) valem nos modelos 55 e 65; `compra` (ZB) e `itens[].DFeReferenciado` (VC), só no
+55. Pedido sem esses grupos tem o mesmo hash de antes.
+
+**Recusa o que é obrigatório.** Município da entrega (278 e 279) e exterior com `cMun` diferente de 9999999 (515); `autXML` inválido ou
+igual ao destinatário (323 a 326); compra na NFC-e (762); no item, documento na NFC-e (708), junto do `NFref` (1010), mais de um documento
+fora da devolução (1130), modelo 59 ou 65 na saída desde 14/12/2026 e NF-e com `tpImp` 6 (679). Desde 22/03/2027: um documento por item
+(1326), `indRefPerda` (1331) e mesmo emitente na devolução (1193). Desde 26/04/2027: chave inválida (1329), nota devolvida de terceiro
+(1194 e 1330) e documento exigido no bem móvel usado e no estorno de crédito (1038).
+
+**Só avisa.** 670 e 1072 e 1048 (implementação futura); 514, 541 e 359 (facultativas).
+
+**1194 e 1330 sem o `tpNF` da nota devolvida.** A chave não diz se a nota foi de saída ou de entrada. O motor só recusa quando o emitente
+dela não é nem o destinatário nem o próprio emitente, e desde 26/04/2027, quando as duas regras valem. De 22/03 a 25/04 só a de saída vale:
+aviso.
+
+**UF da entrega nas regras de UF.** Com `entrega/UF` diferente da do emitente, a 772 não recusa (e, igual a ela, a 773), e o grupo da UF de
+destino segue as exceções da NA01-20, NA01-30, NA09-30 e N16-20.
+
+**321.** A devolução sem `NFref` é aceita quando os itens levam `DFeReferenciado`; o item sem ele e sem CFOP dispensado é recusado.
+
+**Não conferido, por falta de fonte versionada ou de base da SEFAZ.** País da entrega na tabela do BACEN (970), IE de quem recebe (971),
+contador exigido pela UF (486 e 487), motivo de desoneração vedado pela UF (360 e 361), documento referenciado inexistente ou de outra
+finalidade (1343 e 1344).
+
+**591 e 337.** A 591 (CSOSN fora do Simples) é facultativa: deixou de recusar e virou o aviso `CSOSN_FORA_DO_SIMPLES`. A 337 (NFC-e do
+MEI só com o CFOP 5102) continua recusada com CSOSN; no CST monofásico, que a nota técnica não cita, vira o aviso `MEI_CFOP_NA_NFCE`.
+
+**Conta do IBS e da CBS cobrados antes.** As regras 1223, 1240, 1255 e 1268 (UB88a-10, UB93a-10, UB98a-10 e UB103a-10; NT 2025.002-RTC
+v1.62, p. 67, 70, 73 e 77) definem a conta (`qTrib` x alíquota e, na gasolina C, com a mistura). São de implementação futura e dependem de
+tabela ainda não publicada: entram quando ela sair.
+
+**Chave do CF-e SAT no item (VC02-03, observação 1).** Todos os modelos de DF-e são aceitos. A chave do 59 é cUF, AAMM, CNPJ, 59, série
+do equipamento (9), número do cupom (6), código (6) e DV (ER SAT 2.29.04, 4.7, p. 122; `sources/oficiais/sat-2026-12-28/`). Sem `tpEmis`.
+O número começa em 000001 e reinicia depois de 999999 (p. 68 e 110); 000000 é o cupom do teste fim a fim (p. 24). A 1329 recusa o número
+zerado; a série e o código não são conferidos.
+## 2026-12-28 — Várias chaves por empresa, criação idempotente e troca pelo dono
+
+- **Quem manda nas chaves da empresa é o consumidor dono ou a plataforma.** O escopo de consumidor `chaves` é novo e fica fora do padrão:
+  a credencial que já existia (`tenants`, `credenciais`) não ganha o poder de obter chave de empresa que já opera. Chave de empresa nunca
+  cria chave. Vinculado, alheio e inexistente recebem o mesmo 404.
+- **A chave adicional administra só o que o escopo diz.** `webhook` e `cadastro_fiscal` abrem as rotas deles, inclusive a leitura; o resto
+  da administração fica fora de toda chave adicional. `producao` não entra em chave adicional nem pela plataforma: produção é da principal.
+- **`cadastro_fiscal` não abre produção.** Em produção, só atualiza o cadastro que já existe no município e já diz o mesmo
+  prestador: completar o prestador de um cadastro que não o diz é da chave principal. Em homologação, onde nada tem valor fiscal, cria e
+  também completa o prestador em branco, salvo se a empresa está só em produção. Prestador já dito não é trocado nem apagado: outro CNPJ vira
+  outro cadastro, e o pedido que omite `cnpj_prestador` responde `403`.
+- **`producao` só a plataforma concede, também à chave sem escopos declarados.** Em `POST /v1/me/rotacionar-chave`, essa chave podia pedir
+  qualquer escopo; agora `producao` responde `403 ESCOPO_INSUFICIENTE` e o caminho é `POST /v1/admin/tenants/{tenant_id}/chave`. Os demais
+  escopos e a herança sem pedido não mudam. A chave que já tem `producao` continua podendo mantê-la na rotação, sem prazo maior. Vínculo,
+  chave adicional, criação de empresa e credencial de consumidor nunca aceitaram `producao`.
+- **Ordem única das travas: empresa, depois a credencial `nbc_` de quem pede, depois chaves e vínculos, depois a trilha** (`app/db/empresa_travada.py`). Com ordem inversa, a revogação do
+  acesso podia ser desfeita pelo banco ao cruzar com outra operação. Travam a empresa primeiro: criar e revogar chave adicional, rotação pela
+  própria chave, troca pelo dono, emissão e revogação pela plataforma, reposição da criação, autorizar e revogar vínculo e emitir a
+  credencial dele. O registro na trilha grava antes o que a sessão tem pendente, como a mudança da própria empresa, e só então pega a cabeça da
+  cadeia; isso vale para toda operação que audita. A criação de empresa grava uma linha nova, que ninguém mais disputa.
+- **Revogar não espera por quem grava.** A trava da empresa é `FOR NO KEY UPDATE`: põe em fila quem muda chave e convive com quem só insere.
+  Para a troca do hash caber nela, a unicidade de `tenants.api_key_hash` e do hash do vínculo virou índice único parcial (0097), com a
+  mesma garantia. Vale para a revogação do acesso, de uma adicional e de um vínculo.
+- **A revogação do acesso corta primeiro e registra depois** (`app/tenants/revogacao.py`). O corte de todas as credenciais é uma transação
+  só, sem passar pela fila da trilha, e deixa anotado na empresa o que falta registrar, com o autor. O registro vem em seguida e apaga a
+  anotação na mesma transação: cada revogação entra na trilha uma vez, mesmo com queda no meio, repetição ou chave nova emitida ao mesmo
+  tempo. Se a trilha não responde em 5 s, ou falha por qualquer motivo, a resposta traz `registro_pendente`, que também aparece na lista de
+  chaves da empresa e na métrica `opennotas_revogacoes_por_registrar`; repetir, ou criar, trocar ou emitir chave, completa. Adicional e vínculo
+  continuam numa transação só com a trilha: sem a trava que esperava, a fila da trilha é curta e anda na ordem de chegada.
+- **A revogação do acesso para o lote na fila.** O lote é emissão nova feita depois pelo worker. As linhas ainda não emitidas ficam como
+  ignoradas e o lote como falho, também se uma chave nova sair antes de o worker chegar nele. O lote de um vínculo só para se o vínculo for
+  encerrado. Revogar uma adicional sozinha não para lote: ele não guarda qual chave o pediu.
+- **Suspender o consumidor para os lotes que ele pediu.** O dono do lote é o consumidor gravado nele (`batch_jobs.consumidor_id`); sem ele, o dono da
+  empresa. Só os dele param, em qualquer empresa: na empresa de um dono suspenso, o lote do vinculado segue, como a credencial dele. A linha em
+  curso termina, as outras ficam como não emitidas, e a contagem sai na resposta e, se houver, na trilha. O worker confere a situação do consumidor
+  antes de cada linha, e a reativação para o lote que tenha entrado junto com a suspensão: reativar religa chaves, nunca lote parado.
+- **Quem trabalha antes de gravar confere a credencial de novo** (`reconferir_credencial`, `app/api/deps.py`). Vale para rota que lê arquivo ou
+  consulta a rede entre conferir a chave e gravar, ou que deixa serviço para depois: envio de lote, exportação, certificado A1, webhook e
+  reentrega, termo do procurador, vínculo e rotação. A conferência trava a empresa só depois do trabalho demorado: a revogação vem inteira
+  antes, e o pedido recebe `401` sem gravar nada, ou inteira depois, e alcança o que foi gravado. O retorno do OAuth de frete chega sem chave:
+  vale o `state`, que não atravessa um corte de acesso. A segunda conferência aplica as mesmas regras da entrada, pela mesma função: autenticar
+  não basta, porque a principal trocada com sobreposição ainda autentica e já não administra a empresa (`403`). A cota fica de fora: a
+  requisição já foi contada. Ficam de fora a emissão unitária e os eventos, em que o pedido já aceito termina, e o
+  cadastro curto, em que gravar um instante antes do corte daria no mesmo.
+- **Na importação de arquivo e na logo do emitente, a mesma conferência.** A prévia confere de novo depois de ler o arquivo, e a confirmação,
+  antes de pôr as linhas na fila; a logo, depois de decodificar a imagem e antes de ser apagada. No worker, antes de cada linha, responde a chave que **confirmou**
+  a importação, gravada em `solicitante`: revogada, vencida ou sem `emissao`, ou com o acesso da empresa cortado depois da confirmação, as
+  linhas que faltam saem `nao_emitida` com o motivo, e uma chave nova não as retoma. A linha em curso termina. Trocar a principal por rotina não
+  para a importação, nem o fim da sobreposição, no prazo ou por outra troca: vale a principal em vigor. Mandar revogar a anterior para, mesmo
+  vencida ou já encerrada por outra troca (nesse caso a revogação só acrescenta o evento). A linha da chave fica igual nos
+  dois casos; só a revogação pedida está na trilha (`tenant.chave.revogar`, gravada na mesma transação), e é por ela que o worker decide (`chaves.revogada_a_pedido`). A importação de um vínculo segue o vínculo.
+- **A credencial `nbc_` também é conferida de novo antes de deixar acesso** (`reconferencia_do_consumidor`, `app/consumidores/deps.py`): criar empresa
+  (e repor a chave dela), criar adicional, trocar a principal, emitir credencial de vínculo ou outra `nbc_` e configurar o webhook do consumidor.
+  Ela fica travada até o fim da transação, depois da empresa: a revogação vem antes, e o pedido recebe `401` sem deixar nada, ou espera e, quando
+  responde, o que foi criado já aparece na lista de chaves. A trava não alcança a suspensão do consumidor, que não espera por ninguém: a chave
+  gravada no mesmo instante existe, mas não vale enquanto durar a suspensão.
+- **Quem pediu chave antes de o corte ser confirmado cai com ele:** criar adicional ou trocar a principal que esperava a revogação responde
+  `409 REVOGACAO_SIMULTANEA`. Repetir depois vale: aí a decisão é posterior ao corte. `tenants.acesso_revogado_em` guarda o último corte e não
+  se apaga com a chave nova.
+- **Lote interrompido diz o que cada linha virou.** Ao rodar de novo depois de uma queda, a linha com nota encerrada fica `ja_existia`, e a que
+  tem nota sem desfecho fica `ignorada` com `invoice_id` e `situacao`; só a que não tem nota diz que não foi emitida. Lote finalizado não se refaz.
+- **Teto de chaves em vigor por empresa:** `CHAVES_ATIVAS_POR_EMPRESA` (20). No teto, `409 CHAVES_LIMITE`. As principais anteriores em
+  sobreposição contam à parte, com o mesmo teto, e a troca sem sobreposição nunca é barrada.
+- **A empresa nova nasce com `leitura`, `emissao`, `eventos` e `recebidos`** e com o prazo da credencial que a cria. Antes a chave saía sem
+  restrição e sem prazo. O que ela podia de fato continua igual, menos trocar-se por uma com `producao`, que passa pela plataforma.
+  `POST /v1/tenants` (plataforma) não mudou.
+- **A troca pelo dono amplia, menos `producao`: nunca a cria, devolve nem prolonga.** Só passa adiante a que está em vigor, até o mesmo
+  vencimento. Vencida ou revogada a chave, a nova sai sem `producao` e a resposta diz (`producao_retirada`): conceder de novo é ato da
+  plataforma. Chave sem escopos declarados vira lista explícita, a mesma da empresa nova. O prazo nunca passa do da credencial que pede.
+- **A plataforma revoga o acesso inteiro da empresa:** `POST /v1/admin/tenants/{tenant_id}/revogar-chave` encerra a principal, as anteriores e
+  as adicionais na mesma transação. Pedido já aceito termina. O vínculo é credencial de outro consumidor: a resposta (`200`, antes `204`) lista os ativos, e
+  `encerrar_vinculos=true` os encerra junto. O consumidor dono ainda pode emitir outra chave; para impedir também isso, suspende-se o consumidor.
+- **Sobreposição: zero por padrão, até 900 s.** A principal anterior vira chave adicional com prazo: opera documentos e não administra, nem
+  se renova. Repetir a troca com sobreposição não derruba quem ainda usa a antiga; trocar sem sobreposição encerra
+  todas as anteriores, e não mexe nas adicionais nem nos vínculos.
+- **A `Idempotency-Key` da criação não vence.** O que vence é a reposição da credencial perdida: 15 minutos, só para a mesma
+  credencial (ou operador) que criou, e só se a entregue nunca foi usada. Requisição da empresa recusada por escopo ou cota também conta como uso
+  (`em_uso_desde`), embora fique fora do contador. Fora disso a repetição devolve o recurso sem credencial.
+- **Autorização para identificador que ninguém tem fica gravada e nunca passa a valer**, nem se o identificador for criado depois: quem
+  autorizou não sabia de quem se tratava. O `consumidor_id` só aparece para a empresa depois que o autorizado emite a credencial.
+- **O worker de contingência olha a empresa, não só a principal:** transmite se a principal tem `emissao` ou se alguma
+  adicional em vigor tem. Da principal só se olham os escopos, como antes. Com a principal só de
+  leitura, a nota emitida em contingência por outra chave perderia o prazo legal. Pela mesma razão, a revogação não para
+  a transmissão da nota que já foi emitida em contingência.
+- **Escopo de consumidor `modulos` não foi criado:** nenhuma rota o usa ainda. A lista padrão é fechada e tem teste, então ele nascerá fora.
+
+## 2026-12-29 — Fim da NF-e em EPEC cujo evento nunca foi registrado, e prazo da FS-DA
+
+**O problema.** A venda tem a nota A autorizada e a substituta B em EPEC, com o evento sem registro. B não saía (504) e também não terminava:
+ficava pendente para sempre, com o número reservado.
+
+1. **A prova são dois 217 com uma hora entre eles** (`FOLGA_DO_EPEC`, em `app/api/v2/contingencia.py`). O 217 diz que a SEFAZ não tem a nota
+   nem o EPEC (MOC 7.0 Visão Geral, p. 84, J03), mas o EPEC registrado no Ambiente Nacional leva "poucos minutos" para chegar a ela
+   (§3.3.17.2, p. 41). A hora é escolha do motor, não da norma. O primeiro 217 é gravado na hora em que a resposta chega
+   (`documentos_contingencia.epec_ausente_desde`, migration 0106), e a folga conta até a segunda pergunta sair.
+2. **O que conta, o que zera e o que não muda nada:**
+
+   | Resposta da consulta da chave de B | Efeito |
+   |---|---|
+   | 217, sem protocolo nem evento | conta |
+   | 124 ou qualquer evento listado | zera: a SEFAZ conhece a chave |
+   | a própria nota, com o protocolo conferido | grava o desfecho dela: autorizada, cancelada ou denegada (item 11) |
+   | novo envio do evento | zera: o 217 de antes não fala dele |
+   | sem resposta, ilegível, de outra chave | nada: não é resposta sobre esta chave |
+   | 108, 109, 656 e as demais | nada: falam do serviço, não da nota |
+   | 573 ou 485 ao evento | B não passa por aqui: o EPEC existe, e a nota vai |
+
+   O que não fala da chave não zera porque não desmente a ausência já provada. Se zerasse, uma SEFAZ instável manteria B aberta sem fim.
+3. **B só é encerrada com A autorizada**, lida outra vez com a venda travada, depois da resposta. Com A cancelada no meio, B segue o caminho
+   normal: o evento e a nota saem. O EPEC com recusa literal (`epec_recusado`) já tem desfecho e fica com ele.
+4. **Uma vez só, numa transação:** linha, documento e registro `rejeitado` com o 217 e o `xMotivo` literais, `rejeicao.motivo` com a referência
+   de A, fatura rejeitada, trilha (`contingencia.encerrar`, com a chave de A e os dois instantes) e um webhook de mudança de estado.
+   `outra_nota_da_venda` traz A enquanto ela valer. Worker, `/regularizar`, `/reconsultar` e as duas rotas da `/v1` passam pelo mesmo ponto,
+   com a venda travada. Repetir devolve o mesmo desfecho.
+5. **O evento que aparece depois reabre B.** O worker consulta a encerrada uma vez por dia até o fim das 168 horas, quando o EPEC sem a nota
+   passaria a bloquear o emitente (§3.3.8, p. 38), e no mínimo por um dia; sem resposta, de novo em uma hora. Se a resposta traz o
+   evento com o protocolo, B volta a `em_contingencia`, com webhook e trilha (`contingencia.reabrir`), e a fatura volta a processamento. A
+   nota então sai, com A em `outra_nota_da_venda`: as duas valem, e o emitente cancela uma. Deixar B de fora bloquearia os EPEC dele. Sinal
+   sem prova (124 sem o protocolo, outro evento listado, 101 sem o evento do cancelamento) não reabre nem avisa: só recomeça a contagem e a
+   vigia, porque a SEFAZ conhece a chave.
+6. **A encerrada não volta a ser enviada**, mesmo que A seja cancelada depois: a venda segue com uma nota nova.
+7. **O número só fica livre no fim.** Enquanto B não termina, a série o mostra em aberto, e inutilizar a faixa recebe 409 `NUMERO_EM_USO`, na
+   `/v1` e na `/v2`, sem ir ao autorizador. A trava vale para toda contingência sem desfecho e para a nota com EPEC registrado e não
+   autorizada: inutilizado o número, o EPEC fica sem a nota que o concilia (pp. 41-42).
+8. **485 com EPEC de outra chave.** A nota vai, e a SEFAZ a recusa com 691 (Anexo I, 2AB08-20, p. 170): `rejeitado`, com o texto literal. O
+   número é do outro EPEC e não aparece como lacuna, nem com 692 (2AB08-10).
+9. **`POST /v1/contingencia/{chave}/epec` com o EPEC já registrado** devolve a linha sem reenviar. Antes o evento saía de novo, e uma recusa
+   diferente de 573 e 485 tirava da fila uma nota com EPEC válido.
+10. **A FS-DA tem prazo:** 168 horas da emissão (Ajuste SINIEF 07/05, cláusula décima primeira, § 7º). As já gravadas o recebem na migration,
+    e ela passa a ter o aviso de prazo e a janela das 6 horas da substituta.
+11. **A SEFAZ pode ter a própria nota.** Quando a consulta de B, encerrada ou incerta, traz o `protNFe`, a consulta comum confere o protocolo
+    com o XML assinado e grava o desfecho: autorizada, cancelada (com o evento) ou denegada. Fatura, webhook e trilha acompanham, e nada é
+    enviado. Antes B ficava incerta para sempre. Protocolo de outro XML é 409 `AUTORIZACAO_DE_OUTRO_XML`, sem gravar nada. A fatura da nota que
+    a consulta acha cancelada passa a `cancelled`; saía como autorizada.
+12. **124 sem o protocolo do evento diz a quem recorrer.** A SEFAZ tem o EPEC e a consulta não devolve o registro: o motor não pode avançar
+    sozinho. O 124 fica em `contingencia.epec.cStat`, e `contingencia.proxima_acao`, na consulta e no 504, manda pedir à SEFAZ da UF a
+    liberação do EPEC, com a chave dele (MOC 7.0 Visão Geral, §3.3.17.2, pp. 41-42). A mesma orientação sai quando a nota do EPEC é recusada
+    com 206 (número inutilizado) e no 409 da nota já substituída. Um 217 posterior a retira. Enquanto ela vale, o número não se inutiliza.
+
+### O que fica fora
+
+- EPEC que aparece com o número de B já inutilizado: B reabre e o emitente é avisado, mas a SEFAZ recusa a nota (206), e o desbloqueio do EPEC
+  é com ela (item 12).
+- EPEC que aparece depois de B já ter sido substituída por outra nota: B reabre, avisa e fica em `/v2/pendentes`, sem sair sozinha (item 12).
+- O motor não pede a liberação do EPEC: o MOC não tem serviço para isso, e o contato é do emitente com a SEFAZ.
+- EPEC com 573 ou 485 cuja nota não sai continua sujeito ao bloqueio das 168 horas.
+- `POST /v1/nfe/{chave}/reconciliar` não conta como um dos dois 217.
+- Nenhuma transmissão real: tudo com autorizador dublê.
+
+Testes: `tests/test_v2_epec_fim.py` e `tests/test_migration_0106.py`.
+
+## 2026-12-29 — Um número nunca está em envio de emissão e de inutilização ao mesmo tempo
+
+**O problema.** A inutilização conferia as notas da faixa e ia à rede sem deixar marca: enquanto ela esperava a SEFAZ, uma NF-e, um EPEC ou uma
+FS-DA com o mesmo número entrava. No inverso, a NF-e normal na rede não impedia a inutilização. Os dois podiam ser aceitos (MOC 7.0,
+§3.3.17.2 B, p. 41). A trava da faixa (ADR 0011) também ficava segura durante a rede.
+
+1. **A linha de `nfe_inutilizacoes` é a reserva.** Ela é gravada antes do envio, sem `cstat`, sob a trava do contador da série, que é a mesma da
+   emissão, e confirmada antes da rede. Nada fica travado durante o envio.
+2. **A emissão não usa número de faixa inutilizada ou em inutilização.** O número automático pula a faixa; o explícito recebe 409
+   `NUMERO_EM_USO`; o da tentativa rejeitada não é reaproveitado, e a venda sai com o próximo. A nota já numerada que volta à rede (recusada na
+   regularização ou no EPEC) recebe 409 enquanto a inutilização não tem desfecho. Vale para NF-e e NFC-e, na `/v1` e na `/v2`, em emissão normal,
+   EPEC, FS-DA, off-line e NFC-e só gerada. Os outros modelos não têm inutilização.
+3. **A inutilização não sai com nota sem desfecho na faixa:** 409 `NUMERO_EM_USO`, com a chave e a consulta a fazer. Entra aqui a nota na rede, a
+   que ficou sem resposta e a gerada e não transmitida. Se a consulta responde 217, o número fica livre. A autorizada segue para a SEFAZ,
+   que a recusa (241).
+4. **Sem resposta, a faixa continua ocupada.** Não há consulta de inutilização na SEFAZ: a prova é repetir o mesmo pedido. A SEFAZ
+   procura, nesta ordem, pedido igual (563, com o protocolo do primeiro, §5.3.5, p. 81), faixa que se cruza (256) e número já usado (241)
+   (Tabela 5-12, pp. 80-81). Por isso:
+
+   | Resposta à repetição | Efeito |
+   |---|---|
+   | 102 ou 563 | faixa inutilizada |
+   | 241 ou 256 | prova que o primeiro envio não ficou registrado: a faixa é devolvida |
+   | outra recusa, queda, retorno ilegível ou de outra faixa | 504, faixa ainda ocupada |
+
+   No primeiro envio, qualquer recusa devolve a faixa. Circuito aberto e certificado que não abre também: nada saiu.
+5. **O envio em andamento vale por três minutos** (`reservada_ate`, o mesmo prazo do evento). Nesse tempo o mesmo pedido recebe 409
+   `IDEMPOTENCIA_EM_ANDAMENTO`. Se o processo caiu, depois do prazo o pedido pode ser repetido. A resposta que chega atrasada não apaga a prova
+   que a repetição gravou.
+6. **O ambiente entra na unicidade da faixa.** A faixa inutilizada em homologação respondia "já inutilizada" ao pedido de produção, sem
+   ir à SEFAZ. A coluna `ambiente` é lida pelo banco do `tpAmb` do pedido gravado.
+7. **`GET /v2/{modelo}/series/{serie}` ganha `em_inutilizacao`:** as faixas na rede ou sem resposta, que não são lacuna.
+
+### O que fica fora
+
+- A SEFAZ não diz, no 256, qual número da faixa já estava inutilizado. O motor lista os que faltam só quando conhece a outra faixa.
+- A nota numerada fora do motor (outro sistema na mesma série) só é vista pela SEFAZ.
+- Nenhuma transmissão real: tudo com autorizador dublê.
+
+Testes: `tests/test_inutilizacao_emissao_corrida.py`, `tests/test_inutilizacao_corrida.py` e `tests/test_migration_0106.py`.
+
+## 2026-12-29 — Só o 102 e o 563 provam a faixa inutilizada; o 256 é recusa
+
+**O problema.** O motor tratava 256 como a faixa já inutilizada. Pelo MOC 7.0, Visão Geral, §5.3.5, p. 81, só o 563 (I07) é o pedido
+igual; o 256 (I07a) diz que algum número pertence a uma faixa anterior, e nenhum é inutilizado agora. Com 2 a 10 inutilizada e um pedido
+de 5 a 15, os números 11 a 15 sumiam das lacunas, a emissão os pulava e a SEFAZ nunca os teve como inutilizados.
+
+1. **Cruzamento conhecido não sai:** 409 `NUMERO_EM_USO`, com os números que faltam em `faltam`. Se a outra faixa está na rede ou sem
+   resposta, 409 `IDEMPOTENCIA_EM_ANDAMENTO`: o pedido dela se repete primeiro. O ano não separa: o número é único na série. A faixa que já
+   saiu pode sempre ser repetida, mesmo cruzando outra, porque só a SEFAZ dá o desfecho dela.
+2. **256 da SEFAZ é recusa,** no primeiro envio e na repetição (I07 é conferida antes, então não há pedido igual registrado). A reserva é
+   solta, nenhum número conta, e `proxima_acao` manda pedir só os que faltam. O pedido repetido volta à rede.
+3. **A linha antiga com 256 não prova nada** e não é reescrita na leitura: série, lacunas, aviso e numeração automática deixam de contá-la. Um
+   pedido novo da mesma faixa toma o lugar dela.
+4. **206 na emissão** (número inutilizado por outro sistema, ou de linha antiga com 256): a nota é recusada, o número não volta à fila nem
+   vira lacuna, e a emissão seguinte usa o próximo.
+5. **A nota autorizada não é "sem desfecho":** a faixa com o número dela segue para a SEFAZ, que responde 241. O motor a barrava com
+   uma mensagem errada.
+6. **O próximo número livre sai numa consulta só** (o primeiro buraco entre as faixas), e não faixa a faixa com o contador travado.
+7. **A faixa simulada é outra.** A simulação grava o `tpAmb` 2, e a faixa dela respondia `homologada` ao pedido real de homologação, com o
+   protocolo do simulador. A coluna `simulada` entra na unicidade, e nenhuma responde pela outra. A referência real que tinha ficado ligada à
+   linha simulada volta à rede quando repetida. A numeração continua dividida entre simulação e homologação: a emissão em homologação
+   pula também os números de faixa simulada.
+8. **A faixa sem resposta aparece com o que fazer.** Em `GET /v2/{modelo}/series/{serie}`, cada item de `em_inutilizacao` traz `estado`
+   (`na_rede` ou `sem_resposta`) e `proxima_acao`. Passadas 24 horas sem resposta, sai um `numeracao.lacuna` da faixa, uma vez, com a
+   `orientacao` de repetir o pedido. O contrato do aviso não muda, e a métrica de lacunas continua sem contar essas faixas. O motor não
+   repete o pedido sozinho.
+
+Testes: `tests/test_inutilizacao_faixa_cruzada.py`, `tests/test_numeracao_fora_das_faixas.py` e `tests/test_migration_0106.py`.
+
+## 2026-12-31 — Simulação e homologação não se substituem
+
+`substitui_referencia` entre uma nota de `simulacao` e uma de `homologacao` recebe 422 `PEDIDO_INVALIDO`, nos dois sentidos e em todo modelo que
+aceita o campo. As duas usam o `tpAmb` 2, então a comparação por ele as via como a mesma sequência: a simulada levava o número, a chave e a linha
+de contingência da nota de homologação, e o número dela podia ser inutilizado com o EPEC registrado e sem a nota.
+
+- A conferência fica em `travar_anterior` (`app/contrato_v2/venda.py`), por onde toda emissão passa antes de herdar qualquer coisa, e que agora
+  também lê a tentativa anterior: eram sete cópias da mesma leitura.
+- `producao` não muda: o `tpAmb` já é outro, e número, chave e linha não passam.
+- Cadeia gravada antes disto continua como está; a tentativa de outro ambiente nela não barra a venda.
+
+Testes: `tests/test_v2_substituicao_entre_ambientes.py`.
+
+## 2026-12-30 — ação sobre documento de simulação
+
+O documento da simulação do `/v2` é gravado com `tpAmb` 2, como o de homologação. As rotas `/v1` e o worker recebem a chave, ou a fatura, e não
+viam a diferença: o evento seguia ao autorizador.
+
+### Decisões
+
+1. **Um ponto só, no envio.** `TransporteDoTenant.enviar` é por onde todo envelope SOAP sai. Antes de abrir o certificado, ele lê de que
+   documento a mensagem trata (`app/contrato_v2/documento_simulado.py`). Nenhuma rota confere por conta própria.
+2. **O registro decide.** Vale `DocumentoV2.ambiente`; sem registro, o protocolo gravado. O ambiente do pedido não muda a resposta.
+3. **O simulador do modelo responde** a evento e transmissão, como no `/v2`, e à consulta de documento ainda sem autorização. A consulta do já
+   autorizado é recusada com 409 `DOCUMENTO_DE_SIMULACAO`: o simulador não guarda estado, e o 217 dele negaria a autorização gravada.
+4. **Substituto e substituído são do mesmo ambiente.** A troca de um simulado por um real, nos dois sentidos, é recusada; e, no impresso,
+   a substituta simulada não marca a original real como substituída.
+5. **A NFS-e decide pela fatura** (`app/nfse/simulada.py`): a nacional não usa SOAP e a mensagem do município identifica o RPS, não a chave.
+6. **O circuito do autorizador não conta a resposta do simulador.**
+7. **A resposta e o aviso dizem que é simulação.** A autenticação lê o registro do documento que o pedido nomeia
+   (`app/contrato_v2/marca_simulada.py`), e o modelo de resposta com `SobreDocumento` ou `Marcada` (`app/core/marca_simulada.py`) põe
+   `simulada: true` ao ser serializado; o corpo de erro também. Os webhooks passam por `webhooks.enfileirar`, que faz a mesma leitura.
+   Alternativa recusada: marcar em cada rota, que foi o que deixou um `false` fixo no cancelamento da NFC-e.
+8. **A chave que liga a NFS-e ao registro não é escolhida pelo cliente.** Chave nova com o começo `v2:` é recusada na `/v1`; e o `/v2` recusa
+   com `IDEMPOTENCIA_CONFLITO` a referência cuja chave já tem fatura sem registro. A repetição de chave gravada antes continua valendo.
+9. **A nota simulada recebe sempre o dublê**, mesmo quando quem chama entrega um adaptador.
+
+### O que fica fora
+
+- A chave simulada por outra empresa é desconhecida para quem pergunta: segue ao autorizador, sem revelar a simulação.
+- Com o circuito do autorizador aberto, ou sem endereço cadastrado para a UF, o evento pela `/v1` é recusado antes de chegar ao simulador.
+- A consulta de NFS-e municipal por número, período ou RPS não cita documento do motor: vai ao município.
+- A separação da faixa inutilizada em simulação é tratada junto da inutilização.
+- XML e PDF não têm corpo JSON: o XML traz o `verAplic` do simulador, e o PDF, a faixa "SEM VALOR FISCAL".
+
+Testes: `tests/test_documento_simulado.py` (com os inventários de rotas e de serviços), `tests/test_documento_simulado_nfse.py` e
+`tests/test_marca_simulada.py` (com o inventário dos modelos de resposta).
 
 ## 2026-12-31 — NFS-e: a homologação trabalha no leiaute 1.02
 
