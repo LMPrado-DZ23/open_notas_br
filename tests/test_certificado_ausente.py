@@ -122,3 +122,18 @@ def test_certificado_ausente_continua_sendo_erro_de_emissao() -> None:
     from app.nfse.servico import ErroDeEmissao
 
     assert issubclass(CertificadoAusente, ErroDeEmissao)
+
+
+async def test_reconciliacao_sem_cadastro_continua_422(cliente, tenant, sefin, monkeypatch) -> None:
+    invoice_id = await _original(cliente, tenant)
+
+    async def sem_cadastro(*_a: Any, **_k: Any) -> Any:
+        raise servico.ConfiguracaoFiscalAusente("cadastre a configuração")
+
+    monkeypatch.setattr(servico, "reconciliar_emissao", sem_cadastro)
+
+    resposta = await cliente.post(
+        f"/v1/emissoes/{invoice_id}/reconciliar", headers=cabecalho(tenant)
+    )
+
+    assert resposta.status_code == 422 and "configuração" in resposta.json()["detail"]

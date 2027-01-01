@@ -17,9 +17,9 @@ Respostas:
 - ``504`` desfecho desconhecido: o pedido saiu e a nota pode existir (``AUTORIZADOR_TIMEOUT``, ``invoice_id``,
   ``pode_ter_sido_processada``). O mesmo ``evento_id`` concilia e nunca emite outra.
 
-Quando a fatura do evento já existe e pode haver nota, **toda** falha sai marcada (`_falha_com_nota`): ``invoice_id``,
-``pode_ter_sido_processada`` e a ação de repetir o mesmo evento. O que seria ``422`` ou ``500`` vira ``504`` (desfecho
-desconhecido) ou ``409`` (a nota já existe); código e motivo da falha são conservados.
+Com a nota do evento em dúvida, **toda** falha sai marcada (`_falha_com_nota`): ``invoice_id``,
+``pode_ter_sido_processada`` e a ação de repetir o mesmo evento; o que seria ``422`` ou ``500`` vira ``504``. Com a nota
+já gravada, o que seria ``422`` ou ``500`` vira ``409``, marcado; o resto sai como sempre. Código e motivo são os da falha.
 """
 
 from __future__ import annotations
@@ -407,6 +407,8 @@ async def _falha_com_nota(request: Request, exc: Exception, nota: dict[str, str]
     corpo = json.loads(resposta.body)
     existe = nota["status"] in FATURA_ENCERRADA
     status = resposta.status_code
+    if existe and status not in (HTTP_422, HTTP_500):
+        return resposta  # a nota está gravada e a resposta não a nega (o conflito de conteúdo, como sempre)
     if status in (HTTP_422, HTTP_500):
         status = HTTP_409 if existe else HTTP_504
         logger.warning("atalho_falha_com_nota", extra={"erro": descrever_erro(exc, limite=200)})
@@ -419,7 +421,7 @@ async def _falha_com_nota(request: Request, exc: Exception, nota: dict[str, str]
     # Só o remédio de pré-requisito local acompanha: os outros mandam gerar referência nova ou trocar de ambiente.
     if codigo.startswith(("CERTIFICADO_", "NFSE_MUNICIPIO_")):
         acao = f"{acao}. Para a repetição passar: {corpo['proxima_acao']}"
-    elif codigo == CodigoErro.IDEMPOTENCIA_CONFLITO and not existe:
+    elif codigo == CodigoErro.IDEMPOTENCIA_CONFLITO:
         acao = f"{acao}. Envie o mesmo conteúdo do primeiro envio"
     elif "não emita outra" in corpo.get("proxima_acao", ""):
         acao = corpo["proxima_acao"]  # a do próprio atalho, que cita a reconciliação

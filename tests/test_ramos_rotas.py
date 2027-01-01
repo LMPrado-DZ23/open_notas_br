@@ -177,6 +177,7 @@ class TestIntegracaoReaproveita:
             tenant,
             db,  # type: ignore[arg-type]
             settings_mock(),
+            {},
         )
 
         assert db.adicionados == [] and db.flushes == 0
