@@ -1,0 +1,18 @@
+{
+  "descricao": "O que foi de fato provado na emissão de NFS-e, por cidade e por padrão. Lido por app/nfse/cidade.py e por scripts/gerar_prefeituras.py.",
+  "regra": "Cidade só entra com autorização obtida de verdade e a fonte versionada que a registra: homologacao_real (ambiente de teste oficial) ou producao_real. Padrão só entra em simulador com o teste que o exercita. Na dúvida, não entra.",
+  "simulador": {
+    "nacional": "tests/test_documento_simulado_nfse.py",
+    "abrasf_2_04": "tests/test_nfse_emissao_municipal.py"
+  },
+  "cidades": [
+    {
+      "codigo_ibge": "5200258",
+      "rota": "nacional",
+      "nivel": "homologacao_real",
+      "detalhe": "Uma NFS-e autorizada e cancelada na Produção Restrita do Emissor Nacional, no leiaute 1.01. Não prova a produção nem o leiaute 1.02.",
+      "fonte": "docs/REFERENCIAS.md §15",
+      "data": "2026-11-25"
+    }
+  ]
+}

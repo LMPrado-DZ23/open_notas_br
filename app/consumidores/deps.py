@@ -50,6 +50,12 @@ async def consumidor_autenticado(
             headers={"WWW-Authenticate": "ApiKey"},
         )
     acesso = await _autenticar(request, db, x_api_key)
+    if acesso.credencial.primeiro_uso_em is None:
+        # Antes da cota e do escopo: a recusada depois daqui também mostra que alguém a tem.
+        marcada = await service.marcar_primeiro_uso(db, acesso.credencial)
+        await db.commit()
+        if not marcada:
+            acesso = await _autenticar(request, db, x_api_key)
     await marcar_consumidor(request, db, acesso.consumidor, None, settings)
     return acesso
 
@@ -100,7 +106,7 @@ def reconferencia_do_consumidor(
 ) -> Reconferir:
     """Para a rota que deixa chave, credencial ou webhook: o que ela chama logo antes de gravar.
 
-    A credencial é travada até o fim da transação e conferida de novo com as regras da entrada; senão, 401 ou 403. Quem a revoga
+    O consumidor e a credencial são travados até o fim da transação, e ela é conferida de novo com as regras da entrada; senão, 401 ou 403. Quem a revoga
     espera: ou a revogação vem antes, e nada fica, ou vem depois, e o que ficou já aparece nas listas quando ela responde.
     A trava vem depois da trava da empresa e antes das chaves, dos vínculos e da trilha (`app/db/empresa_travada.py`).
     """

@@ -2,7 +2,7 @@
 
 ## `quickstart.ipynb`
 
-Tutorial executável: cria tenant, configura o fiscal, sobe um certificado autoassinado, emite uma NFS-e
+Tutorial executável: cria tenant, configura o fiscal, sobe o A1 de teste, emite uma NFS-e
 no **adaptador mock** (sem rede), reenvia para ver a idempotência, consulta, baixa o DANFSe e cancela.
 
 **Nada aqui emite nota fiscal real.** O adaptador `mock` responde em memória e `ambiente` é
@@ -25,6 +25,10 @@ tutorial sairia para a SEFIN.
 ### Como rodar
 
 ```bash
+python -m scripts.gerar_a1_de_teste --cnpj 11222333000181   # o A1 é exigido também na simulação
+export CERTIFICADO_RAIZES_SINTETICAS_PEM="$(cat a1-de-teste/raiz.pem)"
+export NFSE_ADAPTER=mock
+export ADMIN_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"   # cria a empresa
 docker compose up -d postgres redis migrate api
 python -m pip install jupyter httpx     # ou use a venv do bootstrap_dev.sh
 jupyter notebook examples/quickstart.ipynb

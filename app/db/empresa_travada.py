@@ -1,6 +1,7 @@
 """Trava da empresa (`tenants`): a primeira de toda operação que mexe em chave, vínculo ou trilha dela.
 
-**A ordem é uma só: empresa, depois a credencial `nbc_` de quem pede, depois chaves e vínculos, depois a cabeça da trilha.** Quem muda a linha da empresa também a trava, e
+**A ordem é uma só: empresa; consumidor; a credencial de quem pede (`nbc_` ou chave de serviço); credenciais, chaves e vínculos, cada
+tabela por id; lotes; e a cabeça da trilha por último.** Pula-se o que não se usa, nunca se volta. Quem muda a linha da empresa também a trava, e
 por isso `encadear` manda ao banco o que falta gravar antes de pegar a cabeça. Na ordem inversa, uma operação fica à espera da
 outra, e o PostgreSQL desfaz uma das duas.
 

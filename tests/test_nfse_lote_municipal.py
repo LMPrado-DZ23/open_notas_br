@@ -22,6 +22,7 @@ from app.nfse.abrasf204.driver import DriverAbrasf204, ErroTransporteAbrasf
 from app.nfse.abrasf204.esquema import NS_NFSE, ErroLeiauteAbrasf, validar
 from app.nfse.abrasf204.soap import Operacao
 from app.nfse.servico import ConfiguracaoFiscalAmbigua
+from app.webhooks import service as webhooks
 from sqlalchemy import select
 
 from tests.apoio_abrasf204 import CNPJ_PRESTADOR, IBGE_FICTICIO
@@ -56,6 +57,18 @@ N = f"{{{NS_NFSE}}}"
 ROTA = "/v1/nfse/lotes-rps"
 
 pytest_plugins = ["tests.apoio_fixtures_municipal"]
+
+
+@pytest.fixture
+def avisos(monkeypatch) -> list[tuple[str, str]]:
+    """Cada webhook pedido: o tipo e a fatura."""
+    pedidos: list[tuple[str, str]] = []
+
+    async def enfileirar(_db, _tenant, *, tipo_evento, payload, **_extra):
+        pedidos.append((tipo_evento, payload["invoice_id"]))
+
+    monkeypatch.setattr(webhooks, "enfileirar", enfileirar)
+    return pedidos
 
 
 async def _lote(sessao, lote_id: str) -> NfseLoteMunicipal:
@@ -436,7 +449,7 @@ class TestConsulta:
         assert transporte.operacoes().count("ConsultarLoteRps") == 3
 
     async def test_situacao_3_rejeita_o_lote_inteiro_com_o_erro_de_cada_rps(
-        self, cliente, sessao_db, prestador, transporte
+        self, cliente, sessao_db, prestador, transporte, avisos
     ) -> None:
         lote_id = (await enviar_lote(cliente, prestador, "lote-erro-aaaa")).json()["id"]
         transporte.respostas["ConsultarLoteRps"] = [lote_com_erro((2, "E50"))]
@@ -455,6 +468,9 @@ class TestConsulta:
         assert "[E50] Erro E50 no RPS 2" in segundo["erro"]
         assert "RPS 2:" not in segundo["erro"], "o erro do próprio RPS não leva prefixo"
         assert await _documentos(sessao_db) == []
+        # Um aviso por nota recusada, mesmo consultando o lote de novo.
+        await cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador))
+        assert sorted(avisos) == sorted(("nfse.rejeitada", i["invoice_id"]) for i in corpo["itens"])
 
     async def test_resposta_ilegivel_ou_divergente_nao_conclui_nada(
         self, cliente, sessao_db, prestador, transporte
@@ -1076,7 +1092,7 @@ class TestNotaCancelada:
     """Nota que o município devolve já cancelada não é autorização: a fatura fica `cancelled`."""
 
     async def test_consulta_por_rps_que_acha_a_nota_cancelada(
-        self, cliente, sessao_db, prestador, transporte
+        self, cliente, sessao_db, prestador, transporte, avisos
     ) -> None:
         transporte.respostas["RecepcionarLoteRps"] = [ErroTransporteAbrasf("caiu")]
         transporte.respostas["ConsultarNfsePorRps"] = [
@@ -1096,6 +1112,7 @@ class TestNotaCancelada:
         assert tipos[-1] == "cancelada_no_municipio"
         documento = next(d for d in await _documentos(sessao_db) if d.invoice_id == primeira)
         assert documento.cancelado_em is not None
+        assert [t for t, fatura in avisos if fatura == str(primeira)] == ["nfse.cancelada"]
 
     async def test_reconciliacao_do_item_que_acha_a_nota_cancelada(
         self, cliente, sessao_db, prestador, transporte

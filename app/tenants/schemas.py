@@ -125,10 +125,19 @@ class EmitirChaveIn(Estrito):
 
     Os dois campos são obrigatórios, para ninguém dar acesso amplo por esquecimento: `null` em `escopos` é chave sem
     restrição, e em `dias_validade`, sem prazo. Lista vazia é "nenhum escopo".
+
+    Com a chave de serviço, `escopos` é lista, sem `producao`.
     """
 
     dias_validade: int | None = Field(ge=1, le=3650)
     escopos: list[EscopoDeChave] | None
+    confirmar_perda_de_producao: bool = Field(
+        default=False,
+        description=(
+            "Só a chave de serviço precisa: sem ele, a troca que tiraria `producao` de chave em vigor é "
+            "`409 PRODUCAO_SERIA_PERDIDA`"
+        ),
+    )
 
 
 class TenantKeyRotacionadaOut(BaseModel):
@@ -139,6 +148,12 @@ class TenantKeyRotacionadaOut(BaseModel):
     api_key_prefix: str
     api_key_expira_em: datetime | None = None
     api_key_escopos: list[str] | None = None
+
+
+class ChaveEmitidaOut(TenantKeyRotacionadaOut):
+    producao_retirada: bool = Field(
+        description="A chave que deixou de valer tinha `producao`, e a nova não tem"
+    )
 
 
 class RegimeAnterior(Estrito):

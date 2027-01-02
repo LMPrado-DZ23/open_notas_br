@@ -40,6 +40,7 @@ from tests.consumidor_comum import (
     ligar_admin,
     vincular,
 )
+from tests.servico_comum import fixture_contagem, novo_servico  # noqa: F401
 
 PREFIXO_REDIS = "notasbr:rl:"
 #: Chaves sem identificador de consumidor/tenant, e por quê. Qualquer outra chave precisa de um id no nome.
@@ -337,6 +338,20 @@ class TestPrefixoNaoEsgotaCota:
         )
 
         assert barrada.status_code == 429
+
+    async def test_chave_de_servico_valida_nao_gasta_a_cota_do_ip_e_a_falsa_gasta(
+        self, app_limitado, contagem
+    ) -> None:
+        servico = await novo_servico()
+        boas = [
+            await app_limitado.get("/v1/admin/consumidores", headers=servico.cab) for _ in range(5)
+        ]
+        assert [r.status_code for r in boas] == [404] * 5
+        assert (await app_limitado.get("/version")).status_code == 200
+        falsa = {"X-Admin-Key": f"nbs_{uuid.uuid4().hex}"}
+        ruins = [await app_limitado.get("/v1/admin/consumidores", headers=falsa) for _ in range(2)]
+        assert [r.status_code for r in ruins] == [401, 401]
+        assert (await app_limitado.get("/version")).status_code == 429
 
     async def test_sem_chave_continua_contado_pelo_ip(self, app_limitado) -> None:
         respostas = [await app_limitado.get("/version") for _ in range(4)]

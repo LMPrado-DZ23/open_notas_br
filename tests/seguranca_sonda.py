@@ -1,7 +1,7 @@
 """O que cada pedido leva ao banco: a conferência, pelo comportamento, do que `tests/seguranca_inventario.py` declara.
 
 `ouvindo` guarda as consultas às tabelas de empresa que filtram por valor do pedido. A que não filtra também por
-`tenant_id` é defeito, tenha o campo a declaração que tiver. `corpo_de` monta um pedido válido a partir do modelo da rota, com
+`tenant_id` é defeito, tenha o campo a declaração que tiver. Para a chave de serviço, a mesma conferência vale com o `servico_id`. `corpo_de` monta um pedido válido a partir do modelo da rota, com
 todo campo opcional que o modelo aceitar.
 """
 
@@ -26,6 +26,8 @@ from sqlalchemy.engine import Engine
 
 _TABELA: Final = re.compile(r'\b(?:FROM|JOIN|UPDATE)\s+"?(\w+)"?', re.IGNORECASE)
 _DA_EMPRESA: Final = re.compile(r"\btenant_id\s*(?:=|IS NOT DISTINCT FROM)\s*\$", re.IGNORECASE)
+#: As do alcance da chave de serviço: o consumidor e a empresa dele.
+DO_SERVICO: Final = re.compile(r"\bservico_id\s*=\s*\$", re.IGNORECASE)
 _UUID: Final = re.compile(r"[0-9a-f]{32}")
 #: Valor mais curto que isto (série, UF, modelo) se repete por acaso entre os parâmetros.
 TAMANHO_MINIMO: Final = 6
@@ -55,6 +57,8 @@ def valores(pedido: Any, nome: str = "") -> Iterator[tuple[str, str]]:
 @dataclass(slots=True)
 class Escuta:
     tabelas: frozenset[str]
+    #: O filtro que prova de quem é a linha.
+    dono: re.Pattern[str] = _DA_EMPRESA
     consultas: list[tuple[str, tuple[str, ...]]] = field(default_factory=list)
     #: Toda tabela de empresa consultada, com ou sem valor do pedido.
     lidas: set[str] = field(default_factory=set)
@@ -86,7 +90,7 @@ class Escuta:
                     for usado in usados
                 )
             }
-            if da_empresa := bool(_DA_EMPRESA.search(sql)):
+            if da_empresa := bool(self.dono.search(sql)):
                 conferidos |= {valor for _, valor in achados}
             de_antes = any(
                 _UUID.fullmatch(usado) and all(valor not in usado for _, valor in do_pedido)
@@ -112,8 +116,9 @@ class Escuta:
 
 
 @contextmanager
-def ouvindo() -> Iterator[Escuta]:
-    escuta = Escuta(frozenset(t.name for t in Base.metadata.sorted_tables if "tenant_id" in t.c))
+def ouvindo(*tambem: str, dono: re.Pattern[str] = _DA_EMPRESA) -> Iterator[Escuta]:
+    da_empresa = {t.name for t in Base.metadata.sorted_tables if "tenant_id" in t.c}
+    escuta = Escuta(frozenset(da_empresa | set(tambem)), dono)
     event.listen(Engine, "before_cursor_execute", escuta.ouvir)
     try:
         yield escuta

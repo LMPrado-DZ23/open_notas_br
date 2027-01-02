@@ -7,15 +7,26 @@ devolver erro 500, porque o parceiro vai continuar tentando.
 
 from __future__ import annotations
 
+import asyncio
+import time
+import uuid
+from datetime import timedelta
 from typing import Any
 
 import pytest
+from app.certificates.service import ErroDeCertificadoDeTenant
 from app.core.config import Settings, get_settings
-from app.db.models.invoice import Invoice
+from app.db.models.enums import AmbienteFiscal, StatusFatura
+from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.db.models.tenant import Tenant
 from app.integrations.base import ErroDeIntegracao, para_decimal
 from app.integrations.brizu.conector import ConectorBrizu
 from app.integrations.dz23.conector import ConectorDz23
-from sqlalchemy import select
+from app.nfse import servico
+from app.nfse.adapter import SefinMockAdapter
+from app.nfse.emissao_municipal import ROTA_ABRASF
+from app.nfse.errors import ErroSefin, TipoErroFiscal
+from sqlalchemy import select, update
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
@@ -209,6 +220,27 @@ class TestEndpointDz23:
         assert "evento_id" in str(resposta.json()["detail"])
 
 
+@pytest.mark.parametrize("rota", ["brizu/atendimentos", "dz23/vendas"])
+class TestValorEmCentavos:
+    @pytest.mark.parametrize("valor", [0.001, "0,0049", -0.001])
+    async def test_que_arredonda_para_zero_e_recusado_sem_gravar(
+        self, cliente, pronto, sessao_db, rota, valor
+    ) -> None:
+        resposta = await _atender(cliente, pronto, "meio-centavo", rota, valor=valor)
+        assert resposta.status_code == 422, resposta.text
+        assert "maior que zero" in resposta.text
+        assert (await sessao_db.scalars(select(Invoice.id))).all() == []
+
+    async def test_com_mais_casas_sai_arredondado_e_repete_sem_conflito(
+        self, cliente, pronto, sessao_db, rota
+    ) -> None:
+        primeira = await _atender(cliente, pronto, "tres-casas", rota, valor=10.005)
+        segunda = await _atender(cliente, pronto, "tres-casas", rota, valor=10.005)
+        assert (primeira.status_code, segunda.status_code) == (201, 200), primeira.text
+        nota = await sessao_db.get(Invoice, uuid.UUID(primeira.json()["invoice_id"]))
+        assert str(nota.valor_servico) == "10.01"
+
+
 class TestEndpointBrizu:
     async def test_emite_com_servico(self, cliente, pronto) -> None:
         resposta = await cliente.post(
@@ -234,6 +266,299 @@ class TestEndpointBrizu:
         )
         assert segunda.status_code == 200
         assert segunda.json()["ja_existia"] is True
+
+
+def _duble(monkeypatch, **opcoes) -> SefinMockAdapter:
+    duble = SefinMockAdapter(**opcoes)
+    monkeypatch.setattr("app.nfse.factory.SefinMockAdapter", lambda *_a, **_k: duble)
+    return duble
+
+
+def _envios(duble: SefinMockAdapter) -> int:
+    return [nome for nome, _ in duble.chamadas].count("emitir")
+
+
+async def _atender(cliente, pronto, evento: str, rota: str = "brizu/atendimentos", **campos):
+    corpo = {"evento_id": evento, "valor": 40.0, "servico": "Corte", "descricao": "Corte", **campos}
+    return await cliente.post(f"/v1/integracoes/{rota}", json=corpo, headers=cabecalho(pronto))
+
+
+async def _fatura(sessao_db, evento: str, parceiro: str = "brizu") -> Invoice:
+    consulta = select(Invoice).where(Invoice.idempotency_key == f"{parceiro}:{evento}")
+    return (await sessao_db.scalars(consulta.execution_options(populate_existing=True))).one()
+
+
+async def _vencer_a_reserva(sessao_db) -> None:
+    await sessao_db.execute(
+        update(InvoiceEvent).values(created_at=InvoiceEvent.created_at - timedelta(minutes=11))
+    )
+    await sessao_db.commit()
+
+
+class TestDesfechoDesconhecido:
+    """Queda depois do envio: 504 com o `invoice_id`, e o mesmo evento nunca emite outra nota."""
+
+    @pytest.mark.parametrize(
+        ("rota", "parceiro"), [("brizu/atendimentos", "brizu"), ("dz23/vendas", "dz23")]
+    )
+    async def test_504_com_o_invoice_id(
+        self, cliente, pronto, monkeypatch, sessao_db, rota, parceiro
+    ) -> None:
+        _duble(monkeypatch, falhar_timeout=True)
+        resposta = await _atender(cliente, pronto, "queda-1", rota)
+
+        assert resposta.status_code == 504, resposta.text
+        corpo = resposta.json()
+        fatura = await _fatura(sessao_db, "queda-1", parceiro)
+        assert corpo["codigo"] == "AUTORIZADOR_TIMEOUT" and corpo["motivo"] == "ambiguo"
+        assert corpo["invoice_id"] == str(fatura.id) and corpo["pode_ter_sido_processada"] is True
+        assert f"/v1/emissoes/{fatura.id}/reconciliar" in corpo["proxima_acao"]
+        assert fatura.status is StatusFatura.PROCESSANDO
+
+    async def test_reenvio_concilia_sem_transmitir_de_novo(
+        self, cliente, pronto, monkeypatch, sessao_db
+    ) -> None:
+        duble = _duble(monkeypatch)
+        emitir, consultar = duble.emitir, duble.consultar_dps
+
+        def emitir_e_cair(dps: bytes):
+            emitir(dps)
+            raise ErroSefin(TipoErroFiscal.AMBIGUO, "caiu")
+
+        def sem_consulta(_id: str):
+            raise ErroSefin(TipoErroFiscal.INDISPONIVEL, "fora")
+
+        monkeypatch.setattr(duble, "emitir", emitir_e_cair)
+        monkeypatch.setattr(duble, "consultar_dps", sem_consulta)
+        assert (await _atender(cliente, pronto, "queda-2")).status_code == 504
+
+        # Ainda sem consulta: continua desconhecido, sem novo envio.
+        repetida = await _atender(cliente, pronto, "queda-2")
+        assert repetida.status_code == 504, repetida.text
+        assert "nada foi reenviado" in repetida.json()["detail"]
+
+        monkeypatch.setattr(duble, "consultar_dps", consultar)
+        conciliada = await _atender(cliente, pronto, "queda-2")
+        assert conciliada.status_code == 200, conciliada.text
+        assert conciliada.json()["ja_existia"] is True and conciliada.json()["chave"]
+        assert conciliada.json()["status"] == "authorized"
+        assert _envios(duble) == 1
+
+    async def test_reserva_vencida_reenvia_o_mesmo_documento(
+        self, cliente, pronto, monkeypatch, sessao_db
+    ) -> None:
+        duble = _duble(monkeypatch, falhar_timeout=True)
+        assert (await _atender(cliente, pronto, "queda-3")).status_code == 504
+        await _vencer_a_reserva(sessao_db)
+        duble.falhar_timeout = False
+
+        resposta = await _atender(cliente, pronto, "queda-3")
+
+        assert resposta.status_code == 200, resposta.text
+        enviados = [dps for nome, dps in duble.chamadas if nome == "emitir"]
+        assert len(enviados) == 2 and enviados[0] == enviados[1]
+
+    async def test_concluida_por_outra_durante_a_conciliacao(
+        self, cliente, pronto, monkeypatch, sessao_db
+    ) -> None:
+        _duble(monkeypatch, falhar_timeout=True)
+        assert (await _atender(cliente, pronto, "queda-4")).status_code == 504
+        real = servico.reconciliar_emissao
+
+        async def outra_concluiu(db, **kwargs):
+            await db.execute(update(Invoice).values(status=StatusFatura.ERRO, erro="sem nota"))
+            await db.commit()
+            return await real(db, **kwargs)
+
+        monkeypatch.setattr(servico, "reconciliar_emissao", outra_concluiu)
+        resposta = await _atender(cliente, pronto, "queda-4")
+
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["mensagem"] == "sem nota" and resposta.json()["invoice_id"]
+
+    async def test_recusa_certa_e_422_com_invoice_id(
+        self, cliente, pronto, monkeypatch, sessao_db
+    ) -> None:
+        _duble(monkeypatch, falhar_emissao=ErroSefin(TipoErroFiscal.REJEICAO, "recusada"))
+        resposta = await _atender(cliente, pronto, "recusa-1")
+
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["mensagem"] == "recusada"
+        assert resposta.json()["invoice_id"] == str((await _fatura(sessao_db, "recusa-1")).id)
+
+    async def test_eventos_simultaneos_transmitem_uma_vez(
+        self, cliente, pronto, monkeypatch, sessao_db
+    ) -> None:
+        duble = _duble(monkeypatch)
+        emitir = duble.emitir
+
+        def devagar(dps: bytes):
+            time.sleep(0.5)  # roda em thread: dá tempo de os outros chegarem com o envio em voo
+            return emitir(dps)
+
+        monkeypatch.setattr(duble, "emitir", devagar)
+        respostas = await asyncio.gather(*[_atender(cliente, pronto, "junto-1") for _ in range(4)])
+
+        codigos = sorted(r.status_code for r in respostas)
+        assert codigos.count(201) == 1 and set(codigos) <= {200, 201, 409}, codigos
+        assert _envios(duble) == 1
+        assert (await _fatura(sessao_db, "junto-1")).status is StatusFatura.AUTORIZADA
+
+
+class TestRecusaLocal:
+    """O que falta no cadastro volta como recusa certa: nada gravado, e sem `invoice_id`."""
+
+    @pytest.mark.parametrize(
+        ("erro", "motivo"),
+        [
+            (servico.ConfiguracaoFiscalAusente, "tenant_sem_pre_requisito"),
+            (ErroDeCertificadoDeTenant, "certificado_invalido"),
+            (servico.ErroDeEmissao, "pedido_recusado"),
+        ],
+    )
+    async def test_motivo_e_nada_gravado(
+        self, cliente, pronto, monkeypatch, sessao_db, erro, motivo
+    ) -> None:
+        async def recusar(*_a: Any, **_k: Any) -> Any:
+            raise erro("falta no cadastro")
+
+        monkeypatch.setattr(servico, "emitir", recusar)
+
+        resposta = await _atender(cliente, pronto, "falta-1")
+
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["motivo"] == motivo and "invoice_id" not in resposta.json()
+        assert (await sessao_db.scalars(select(Invoice))).all() == []
+
+
+class TestProducao:
+    """As mesmas travas de `/v1/emissoes`: sem as duas nada sai, e o evento sem `ambiente` nunca vai à produção."""
+
+    async def _preparar(self, cliente, pronto, sessao_db, *, modelos, escopos) -> None:
+        resposta = await cliente.put(
+            "/v1/me/config-fiscal",
+            json={
+                "simples_nacional": True,
+                "regime_tributario": 1,
+                "municipio_ibge": "3550308",
+                "regime_inicio": "2020-01-01",
+                "uf": "SP",
+                "ambiente": "producao",
+                "codigo_tributacao_nacional": "010701",
+                "serie_dps": "1",
+            },
+            headers=cabecalho(pronto),
+        )
+        assert resposta.status_code == 200, resposta.text
+        await sessao_db.execute(
+            update(Tenant).values(producao_modelos=modelos, api_key_escopos=escopos)
+        )
+        await sessao_db.commit()
+
+    @pytest.mark.parametrize(
+        ("modelos", "escopos", "codigo"),
+        [
+            ([], ["emissao", "producao"], "AMBIENTE_PRODUCAO_NAO_HABILITADO"),
+            (["nfse-municipal"], ["emissao", "producao"], "AMBIENTE_PRODUCAO_NAO_HABILITADO"),
+            (["nfse-nacional"], ["emissao"], "ESCOPO_INSUFICIENTE"),
+            (["nfse-nacional"], None, "ESCOPO_INSUFICIENTE"),
+        ],
+    )
+    @pytest.mark.parametrize("rota", ["brizu/atendimentos", "dz23/vendas"])
+    async def test_sem_as_travas_nada_sai(
+        self, cliente, pronto, monkeypatch, sessao_db, modelos, escopos, codigo, rota
+    ) -> None:
+        duble = _duble(monkeypatch)
+        await self._preparar(cliente, pronto, sessao_db, modelos=modelos, escopos=escopos)
+
+        resposta = await _atender(cliente, pronto, "prod-1", rota, ambiente="producao")
+
+        assert resposta.status_code == 403, resposta.text
+        assert resposta.json()["codigo"] == codigo
+        assert duble.chamadas == []
+        assert (await sessao_db.scalars(select(Invoice))).all() == []
+
+    @pytest.mark.parametrize("pedido", [{}, {"ambiente": ""}, {"ambiente": "homologacao"}])
+    async def test_evento_de_teste_nunca_sai_em_producao(
+        self, cliente, pronto, monkeypatch, sessao_db, pedido
+    ) -> None:
+        """Mesmo com tudo habilitado e cadastro de produção."""
+        ambientes = []
+        monkeypatch.setattr(
+            "app.nfse.factory.SefinMockAdapter",
+            lambda ambiente, **_k: ambientes.append(ambiente) or SefinMockAdapter(ambiente),
+        )
+        await self._preparar(
+            cliente, pronto, sessao_db, modelos=["nfse-nacional"], escopos=["emissao", "producao"]
+        )
+
+        resposta = await _atender(cliente, pronto, "teste-1", **pedido)
+
+        assert resposta.status_code == 201, resposta.text
+        fatura = await _fatura(sessao_db, "teste-1")
+        assert fatura.ambiente is AmbienteFiscal.HOMOLOGACAO
+        assert ambientes == [AmbienteFiscal.HOMOLOGACAO]
+        documento = (await sessao_db.scalars(select(FiscalDocument))).one()
+        assert documento.ambiente is AmbienteFiscal.HOMOLOGACAO
+
+    async def test_habilitada_emite_em_producao_e_nao_muda_de_ambiente(
+        self, cliente, pronto, monkeypatch, sessao_db
+    ) -> None:
+        await self._preparar(
+            cliente, pronto, sessao_db, modelos=["nfse-nacional"], escopos=["emissao", "producao"]
+        )
+
+        resposta = await _atender(cliente, pronto, "prod-2", ambiente="producao")
+
+        assert resposta.status_code == 201, resposta.text
+        assert (await _fatura(sessao_db, "prod-2")).ambiente is AmbienteFiscal.PRODUCAO
+        outro = await _atender(cliente, pronto, "prod-2", ambiente="homologacao")
+        assert outro.status_code == 409 and outro.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
+
+    async def test_conciliar_em_producao_exige_a_trava(
+        self, cliente, pronto, monkeypatch, sessao_db
+    ) -> None:
+        duble = _duble(monkeypatch, falhar_timeout=True)
+        await self._preparar(
+            cliente, pronto, sessao_db, modelos=["nfse-nacional"], escopos=["emissao", "producao"]
+        )
+        assert (await _atender(cliente, pronto, "prod-3", ambiente="producao")).status_code == 504
+        await sessao_db.execute(update(Tenant).values(api_key_escopos=["emissao"]))
+        await sessao_db.commit()
+        antes = len(duble.chamadas)
+
+        resposta = await _atender(cliente, pronto, "prod-3", ambiente="producao")
+
+        assert resposta.status_code == 403, resposta.text
+        assert len(duble.chamadas) == antes
+
+    async def test_conciliar_nota_municipal_exige_o_modelo_municipal(
+        self, cliente, pronto, monkeypatch, sessao_db
+    ) -> None:
+        """A trava é a do modelo por onde o envio saiu: habilitar só o nacional não libera a consulta municipal."""
+        duble = _duble(monkeypatch, falhar_timeout=True)
+        await self._preparar(
+            cliente, pronto, sessao_db, modelos=["nfse-nacional"], escopos=["emissao", "producao"]
+        )
+        assert (await _atender(cliente, pronto, "prod-5", ambiente="producao")).status_code == 504
+        # A última tentativa é o evento do desfecho, que repete a `requisicao` do envio: os dois mudam.
+        for evento in await sessao_db.scalars(select(InvoiceEvent)):
+            if evento.requisicao:
+                evento.requisicao = {**evento.requisicao, "rota": ROTA_ABRASF}
+        await sessao_db.commit()
+        antes = len(duble.chamadas)
+
+        resposta = await _atender(cliente, pronto, "prod-5", ambiente="producao")
+
+        assert resposta.status_code == 403, resposta.text
+        assert "nfse-municipal" in resposta.json()["detail"]
+        assert len(duble.chamadas) == antes
+
+    async def test_ambiente_desconhecido_e_recusado(self, cliente, pronto) -> None:
+        resposta = await _atender(cliente, pronto, "prod-4", ambiente="Producao")
+
+        assert resposta.status_code == 422, resposta.text
+        assert "ambiente" in resposta.text
 
 
 class TestIsolamento:

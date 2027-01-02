@@ -24,7 +24,7 @@ certificado.
 | [`sefaz-go.md`](sefaz-go.md) | NF-e 4.00 (credenciamento GO), tabela `webservices_sefaz`, o que está pronto e o que falta | transmissão `BLOCKED` |
 | [`melhor-envio.md`](melhor-envio.md) | OAuth2 do Melhor Envio, cotação de frete, remoção de credencial | fluxo pronto; chamada real depende do seu app |
 | [`dz23.md`](dz23.md) | venda paga do DZ23 vira NFS-e | pronto e idempotente |
-| [`brizu.md`](brizu.md) | atendimento pago do Brizu vira NFS-e | pronto e idempotente |
+| [`brizu.md`](brizu.md) | atendimento do Brizu: NFS-e do serviço, NFC-e ou NF-e do produto | guia completo, executado nos testes com dublês; envio ao governo não testado |
 | [`pdv-nfce.md`](pdv-nfce.md) | PDV com NFC-e: emitir, off-line, imprimir, regularizar, cancelar, substituir, repetir | transporte simulado; SEFAZ real `BLOCKED` (D2, D3) |
 
 ## Consultar a situação também grava

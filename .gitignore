@@ -32,6 +32,8 @@ coverage.xml
 # --- SEGREDOS: nunca versionar ---
 # Certificados digitais A1 e cadeias
 *.pfx
+# saída de `python -m scripts.gerar_a1_de_teste` (traz a senha)
+a1-de-teste/
 *.p12
 *.pem
 *.key
@@ -148,6 +150,9 @@ tmp*
 
 # Relatório do ensaio local com certificado real (scripts/ensaio_certificado_real.py)
 ensaio-certificado*.json
+
+# XML, PDF, respostas e relatórios do teste da pessoa dona (scripts/teste_restrita/): têm dados da empresa.
+/teste-restrita-local/
 
 # Papéis de processo interno não são versionados: plano de missão, diário de continuidade, log de lote,
 # handoff entre agentes e saída de ferramenta. O repositório guarda código, testes e a documentação de quem

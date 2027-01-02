@@ -240,26 +240,19 @@ class TransporteHTTP:
     aqui é o **contrato do pedido** — método, `Content-Type`, `SOAPAction` e corpo — e a
     tradução de status para erro transitório.
 
-    O certificado é injetado como caminho de arquivo PKCS#12 convertido em PEM temporário
-    pelo chamador; este módulo não lê PFX nem conhece senha (R4).
+    O certificado chega no `ssl_context` que o cofre monta (`CertificadoA1.ssl_context()`);
+    este módulo não lê PFX, não conhece senha (R4) nem recebe chave em arquivo.
     """
 
     def __init__(
         self,
         *,
-        cert_pem: str | None = None,
-        key_pem: str | None = None,
         cliente: Any = None,
         soap_action: str = "",
         soap_versao: str = "1.2",
         ssl_context: Any = None,
     ) -> None:
         # `cliente` permite injetar um `httpx.AsyncClient` já configurado (teste).
-        # `cert_pem`/`key_pem` são **caminhos** de arquivo PEM temporários: o `httpx` recebe
-        # `cert=(certfile, keyfile)`. `ssl_context` é a alternativa já montada (o cofre de
-        # certificados expõe `CertificadoA1.ssl_context()`), e evita que a camada de API
-        # escreva PEM em disco por conta própria.
-        self._cert = (cert_pem, key_pem) if cert_pem and key_pem else None
         self._ssl_context = ssl_context
         self._cliente = cliente
         # Os endpoints `.asmx` do SVRS/SEFAZ-SP exigem a `action` do serviço; sem ela respondem
@@ -314,9 +307,7 @@ class TransporteHTTP:
                 # Com `ssl_context` pronto, o próprio contexto já carrega o certificado de cliente
                 # (mTLS) e as raízes de confiança: `verify` recebe o contexto, não o default.
                 verificar = self._ssl_context if self._ssl_context is not None else True
-                async with httpx.AsyncClient(
-                    timeout=timeout_s, cert=self._cert, verify=verificar
-                ) as cliente:
+                async with httpx.AsyncClient(timeout=timeout_s, verify=verificar) as cliente:
                     resposta = await cliente.post(url, content=corpo, headers=cabecalhos)
         except httpx.TransportError as exc:
             # Timeout, conexão recusada e falha de handshake TLS do `httpx` **não** são `OSError`: sem esta

@@ -53,6 +53,8 @@ IDENTIFICADORES = {"chave", "invoice_id"}
 #: Modelos de resposta com um campo `chave` que não é a de um documento emitido aqui, e por quê.
 NAO_E_DOCUMENTO_DAQUI = {
     "CredencialConsumidorEmitidaOut": "a chave é a credencial",
+    "ChaveDeServicoEmitidaOut": "a chave é a credencial",
+    "ServicoCriadoOut": "a chave é a credencial",
     "DocumentoRecebidoOut": "documento de terceiro, vindo da distribuição",
     "DocumentoMDFeRecebidoOut": "documento de terceiro, vindo da distribuição",
     "MDFeNaoEncerradoOut": "lista da autoridade, que não conhece documento de simulação",

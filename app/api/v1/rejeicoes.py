@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from app.api.deps import tenant_atual
+from app.api.limites import Deslocamento
 from app.core import rejeicoes
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
@@ -105,7 +106,7 @@ async def listar_rejeicoes(
     tipo: Annotated[str | None, Query(description="rejeicao, resultado ou denegacao")] = None,
     retentavel: Annotated[bool | None, Query()] = None,
     limite: Annotated[int, Query(ge=1, le=500)] = 100,
-    deslocamento: Annotated[int, Query(ge=0)] = 0,
+    deslocamento: Deslocamento = 0,
     tenant: Tenant = Depends(tenant_atual),
 ) -> ListaRejeicoesOut:
     if modelo is not None:

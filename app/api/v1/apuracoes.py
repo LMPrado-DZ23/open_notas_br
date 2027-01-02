@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.api.limites import Deslocamento
 from app.assessment import service
 from app.assessment.providers import ErroDeGuia
 from app.assessment.schemas import (
@@ -125,7 +126,7 @@ async def consolidar(
 )
 async def listar(
     limite: int = Query(default=50, ge=1, le=200),
-    deslocamento: int = Query(default=0, ge=0),
+    deslocamento: Deslocamento = 0,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     *,

@@ -39,7 +39,7 @@ python -m pip install -e ".[app,dev]"
 
 # infraestrutura de teste (Postgres em 55434, Redis em 56379)
 docker compose up -d postgres redis
-cp .env.example .env        # ajuste se precisar; o mock não exige certificado
+cp .env.example .env        # ajuste se precisar
 ```
 
 As migrations rodam no Compose pelo serviço `migrate`. Fora do Compose:
@@ -53,9 +53,9 @@ do `PATH`, de `OPS_PG_BIN` (diretório do cliente PostgreSQL 16) ou de `OPS_PG_C
 banco); sem nenhum dos três, o script usa o contêiner Docker que publica a porta do banco de teste
 (o `docker compose up -d postgres` acima já serve).
 
-> **Certificado não é obrigatório para contribuir.** Com `NFSE_ADAPTER=mock` nada
-> sai para a rede. Só a emissão real em Produção Restrita (`tpAmb=2`) exige A1 — e
-> ela **não** é necessária para rodar a suíte.
+> **Nenhum certificado real é preciso para contribuir.** A suíte gera os seus. Na API com `NFSE_ADAPTER=mock` nada sai
+> para a rede, mas o A1 continua exigido (a simulação assina e valida como o autorizador): gere um de teste com
+> `python -m scripts.gerar_a1_de_teste --cnpj <CNPJ>`. Só a emissão em Produção Restrita (`tpAmb=2`) pede A1 real.
 
 ## 2. Rodar os testes e o gate
 

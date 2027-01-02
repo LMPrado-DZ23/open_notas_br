@@ -132,6 +132,10 @@ def test_metodos_do_impresso_mandam_a_largura_da_bobina() -> None:
     }
 
 
+def test_abrangencia_dos_municipios_vai_na_consulta() -> None:
+    assert _rodar_node("municipios.mts") == {"pedidos": ["/v1/municipios?abrangencia=todas&uf=GO"]}
+
+
 def _porta_livre() -> int:
     with socket.socket() as sonda:
         sonda.bind(("127.0.0.1", 0))

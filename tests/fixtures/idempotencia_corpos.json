@@ -6,6 +6,13 @@
    {"hash": "0c02cc28be47ed58b1c29cdf1d464cb8e8f11ed175cc7087d5fdab6cf795133f", "corpo": {"slug": "plataforma-teste", "nome": "Plataforma Teste", "escopos": ["leitura", "tenants", "chaves"]}}
   ]
  },
+ "/v1/admin/consumidores/{consumidor_id}/credenciais/substituir": {
+  "nulos": false,
+  "corpos": [
+   {"hash": "d028b1876dd464153e58372b3e90f7ac5ee8149415ba8ff5f09964da9120b7c4", "corpo": {"nome": "painel", "escopos": ["leitura"]}},
+   {"hash": "60f9c34f94c2067a887b905a27a988c181b11cb623d99818d7f9d7e908dec31e", "corpo": {"nome": "painel", "escopos": ["leitura", "tenants"], "dias_validade": 365, "poupar_integracao": true, "revogar_chaves_criadas": true}}
+  ]
+ },
  "/v1/bpe-ta/emitir": {
   "nulos": false,
   "corpos": [

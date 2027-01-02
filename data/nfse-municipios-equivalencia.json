@@ -1,0 +1,119 @@
+{
+ "descricao": "Municípios cujo nome na planilha de adesão (data/municipios-nfse.json) difere do nome do IBGE.",
+ "regra": "Só entra par inequívoco na mesma UF, sem outro município sobrando. O que for ambíguo não entra: vai para sem_par e a cidade segue indefinida.",
+ "pares": [
+  {
+   "codigo_ibge": "2919058",
+   "uf": "BA",
+   "nome_planilha": "LAGEDO DO TABOCAL",
+   "nome_ibge": "Lajedo do Tabocal",
+   "motivo": "Mesmo nome com grafia diferente; único candidato da UF."
+  },
+  {
+   "codigo_ibge": "2928505",
+   "uf": "BA",
+   "nome_planilha": "SANTA TERESINHA",
+   "nome_ibge": "Santa Terezinha",
+   "motivo": "Mesmo nome com grafia diferente; único candidato da UF."
+  },
+  {
+   "codigo_ibge": "5203500",
+   "uf": "GO",
+   "nome_planilha": "BOM JESUS",
+   "nome_ibge": "Bom Jesus de Goiás",
+   "motivo": "A planilha não traz o complemento do nome do IBGE; único candidato da UF."
+  },
+  {
+   "codigo_ibge": "2104552",
+   "uf": "MA",
+   "nome_planilha": "GOVERNADOR EDISON LOBAO",
+   "nome_ibge": "Ribeirãozinho do Maranhão",
+   "motivo": "Nomes sem semelhança: único município da UF sem par nos dois lados; a calculadora do IBS/CBS também chama o 2104552 de Governador Edison Lobão (docs/REFERENCIAS.md §10)."
+  },
+  {
+   "codigo_ibge": "3150539",
+   "uf": "MG",
+   "nome_planilha": "PINGO D'AGUA",
+   "nome_ibge": "Pingo-d'Água",
+   "motivo": "Mesmo nome sem o hífen ou o apóstrofo do IBGE; único candidato da UF."
+  },
+  {
+   "codigo_ibge": "3165206",
+   "uf": "MG",
+   "nome_planilha": "SAO THOME DAS LETRAS",
+   "nome_ibge": "São Tomé das Letras",
+   "motivo": "Mesmo nome com grafia diferente; único candidato da UF."
+  },
+  {
+   "codigo_ibge": "5107800",
+   "uf": "MT",
+   "nome_planilha": "SANTO ANTONIO DO LEVERGER",
+   "nome_ibge": "Santo Antônio de Leverger",
+   "motivo": "Mesmo nome com grafia diferente; único candidato da UF."
+  },
+  {
+   "codigo_ibge": "4116307",
+   "uf": "PR",
+   "nome_planilha": "MUNHOZ DE MELLO",
+   "nome_ibge": "Munhoz de Melo",
+   "motivo": "Mesmo nome com grafia diferente; único candidato da UF."
+  },
+  {
+   "codigo_ibge": "2401206",
+   "uf": "RN",
+   "nome_planilha": "ARES",
+   "nome_ibge": "Arez",
+   "motivo": "Mesmo nome com grafia diferente; único candidato da UF."
+  },
+  {
+   "codigo_ibge": "2405306",
+   "uf": "RN",
+   "nome_planilha": "BOA SAUDE",
+   "nome_ibge": "Januário Cicco",
+   "motivo": "Nomes sem semelhança: par por eliminação, depois do par Arez é o único município da UF sem par nos dois lados."
+  },
+  {
+   "codigo_ibge": "1400605",
+   "uf": "RR",
+   "nome_planilha": "SAO LUIZ",
+   "nome_ibge": "São Luiz do Anauá",
+   "motivo": "A planilha não traz o complemento do nome do IBGE; único candidato da UF."
+  },
+  {
+   "codigo_ibge": "4306932",
+   "uf": "RS",
+   "nome_planilha": "ENTRE IJUIS",
+   "nome_ibge": "Entre-Ijuís",
+   "motivo": "Mesmo nome sem o hífen ou o apóstrofo do IBGE; único candidato da UF."
+  },
+  {
+   "codigo_ibge": "4206108",
+   "uf": "SC",
+   "nome_planilha": "GRAO PARA",
+   "nome_ibge": "Grão-Pará",
+   "motivo": "Mesmo nome sem o hífen ou o apóstrofo do IBGE; único candidato da UF."
+  },
+  {
+   "codigo_ibge": "2800100",
+   "uf": "SE",
+   "nome_planilha": "AMPARO DE SAO FRANCISCO",
+   "nome_ibge": "Amparo do São Francisco",
+   "motivo": "Mesmo nome com grafia diferente; único candidato da UF."
+  },
+  {
+   "codigo_ibge": "1708254",
+   "uf": "TO",
+   "nome_planilha": "FORTALEZA DO TABOCAO",
+   "nome_ibge": "Tabocão",
+   "motivo": "A planilha traz um complemento que o nome do IBGE não tem; único candidato da UF."
+  },
+  {
+   "codigo_ibge": "1720499",
+   "uf": "TO",
+   "nome_planilha": "SAO VALERIO DA NATIVIDADE",
+   "nome_ibge": "São Valério",
+   "motivo": "A planilha traz um complemento que o nome do IBGE não tem; único candidato da UF."
+  }
+ ],
+ "sem_par": []
+}

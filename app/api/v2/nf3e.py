@@ -34,6 +34,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.api.limites import Sequencia
 from app.api.v1 import nfe_emissao
 from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v2.documentos import (
@@ -1174,7 +1175,7 @@ async def listar_eventos_nf3e(
 async def xml_evento_nf3e(
     referencia: str,
     tipo: str,
-    sequencia: int,
+    sequencia: Sequencia,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:

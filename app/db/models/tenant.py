@@ -81,6 +81,8 @@ class Tenant(Base, MixinId, MixinTimestamps):
     #: Quando a chave foi **revogada** (vazamento, desligamento). Revogar grava um hash aleatório
     #: inutilizável, então a chave antiga deixa de casar até na busca do próprio dono.
     api_key_revogada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: O que emitiu a chave (`app/consumidores/origem.py`). A rotação pela própria chave mantém a origem dela.
+    api_key_origem: Mapped[str | None] = mapped_column(String(60))
     #: Última vez que a plataforma cortou o acesso (`app/tenants/revogacao.py`). Não se apaga ao emitir chave nova: é o que diz
     #: a um pedido de chave que esperava pela trava que houve um corte no meio.
     acesso_revogado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -91,6 +93,8 @@ class Tenant(Base, MixinId, MixinTimestamps):
 
     # Endpoint e segredo de webhook de saída. O segredo é selado (AES-256-GCM).
     webhook_url: Mapped[str | None] = mapped_column(String(500))
+    #: O que emitiu a credencial que o configurou por último (`app/consumidores/origem.py`).
+    webhook_origem: Mapped[str | None] = mapped_column(String(60))
     webhook_secret_selado: Mapped[bytes | None] = mapped_column(LargeBinary)
     #: Rotação com janela (ONB-060): o segredo anterior, selado, vale junto com o atual por 72 h a partir de
     #: `webhook_secret_rotacionado_em`, ou até o tenant confirmar a troca.
@@ -140,6 +144,8 @@ class ChaveDeTenant(Base, MixinId, MixinTimestamps):
     escopos: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
     expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revogada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: O que a criou (`app/consumidores/origem.py`).
+    origem: Mapped[str | None] = mapped_column(String(60))
     principal_anterior: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )

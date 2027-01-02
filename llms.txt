@@ -127,6 +127,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/admin/consumidores`: Cria um consumidor e a primeira credencial (operação de plataforma)
 - `GET /v1/admin/consumidores`: Consumidores, em página; `slug` acha um (operação de plataforma)
 - `POST /v1/admin/consumidores/{consumidor_id}/credenciais`: Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)
+- `POST /v1/admin/consumidores/{consumidor_id}/credenciais/substituir`: Encerra todas as credenciais de um consumidor e emite a que as substitui (operação de plataforma)
 - `PATCH /v1/admin/consumidores/{consumidor_id}`: Suspende/reativa o consumidor e define a cota dele (operação de plataforma)
 - `POST /v1/me/vinculos`: Autoriza outro consumidor a operar este tenant (sem duplicar certificado nem numeração)
 - `GET /v1/me/vinculos`: Vínculos deste tenant
@@ -570,6 +571,15 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `PUT /v1/me/responsavel-tecnico/csrt`: Grava (ou troca) um CSRT da UF; o CSRT nunca volta
 - `DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}`: Apaga um CSRT (revogado na SEFAZ); idempotente
 
+## servicos
+
+- `POST /v1/admin/servicos`: Cria um serviço e a primeira chave dele (pessoa SUPER_ADMIN com MFA)
+- `GET /v1/admin/servicos`: Serviços e chaves deles, sem segredo (pessoa SUPER_ADMIN com MFA)
+- `POST /v1/admin/servicos/{servico_id}/chaves`: Emite outra chave do serviço, sem tocar na que existe (pessoa SUPER_ADMIN com MFA)
+- `DELETE /v1/admin/servicos/{servico_id}/chaves/{chave_id}`: Revoga uma chave do serviço na hora (pessoa SUPER_ADMIN com MFA)
+- `POST /v1/admin/servicos/{servico_id}/consumidores`: Passa ao serviço consumidores que já existem (pessoa SUPER_ADMIN com MFA)
+- `DELETE /v1/admin/servicos/{servico_id}/consumidores/{consumidor_id}`: Tira um consumidor do alcance do serviço (pessoa SUPER_ADMIN com MFA)
+
 ## tabelas
 
 - `GET /v1/tabelas/ncm`: Busca NCM por código ou descrição
@@ -657,6 +667,12 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/tributario/simular`: Pré-visualiza o documento: valores e tributos por item, com memória, antes de emitir
 - `GET /v1/tributario/codigos/{grupo}`: Lista os códigos fiscais oficiais de um grupo (ex.: ICMS40, PISNT, ICMSSN101)
 - `GET /v1/tributario/grupos`: Lista os grupos de código disponíveis para uma tag
+
+## uso
+
+- `GET /v1/me/uso/documentos`: Documentos da empresa por mês, modelo, direção, ambiente e estado
+- `GET /v1/consumidor/uso/documentos`: Documentos por mês das empresas do consumidor (dono ou vinculado com leitura)
+- `GET /v1/consumidor/tenants/{tenant_id}/uso/documentos`: Documentos por mês de uma empresa do consumidor (dono ou vinculado com leitura)
 
 ## vendas
 

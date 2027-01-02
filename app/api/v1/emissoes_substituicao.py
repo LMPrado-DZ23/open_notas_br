@@ -12,7 +12,6 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
-from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +20,7 @@ from app.api.v1.emissoes import (
     _buscar_por_idempotencia,
     _documento_da_fatura,
     _emissao_out,
+    _ja_existente,
     conferir_chave_do_cliente,
     obter_transporte_municipal,
 )
@@ -43,6 +43,7 @@ from app.nfse.injecao import UF_NACIONAL, emitir_com_circuito
 from app.nfse.resiliencia import registro_padrao
 from app.nfse.schemas import EmissaoOut, SubstituicaoIn
 from app.nfse.servico import (
+    CertificadoAusente,
     ErroDeEmissao,
     IndicadorOperacaoRecusado,
     RepresentacaoNaoAutorizada,
@@ -120,10 +121,8 @@ async def substituir_nfse(
                     "corpo). Reenvio idêntico devolve a original; para um pedido novo, use outra chave."
                 ),
             )
-        corpo = _emissao_out(existente, await _documento_da_fatura(db, existente), ja_existia=True)
-        return JSONResponse(  # type: ignore[return-value]
-            status_code=200, content=corpo.model_dump(mode="json")
-        )
+        documento = await _documento_da_fatura(db, existente)
+        return await _ja_existente(db, existente, documento)  # type: ignore[return-value]
 
     # Trava a substituída antes de olhar o estado: duas substituições simultâneas da mesma NFS-e passam por aqui em
     # fila, e a segunda vê a substituta da primeira (gravada antes da rede) em vez de mandar uma segunda DPS.
@@ -187,6 +186,10 @@ async def substituir_nfse(
         await db.rollback()
         detalhe = str(exc) if not exc.pendencia else f"{exc}. Pendência: {exc.pendencia}"
         raise HTTPException(status_code=HTTP_422, detail=detalhe) from exc
+    except CertificadoAusente as exc:
+        await db.rollback()
+        registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
+        raise ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE, detalhe=str(exc)) from exc
     except ErroDeEmissao as exc:
         await db.rollback()
         registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")

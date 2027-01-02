@@ -344,7 +344,14 @@ class TestBanco:
             service.obter_estabelecimento(
                 sessao_db, b, b_tenant, b_empresa, ids["estabelecimento"]
             ),
-            service.criar_empresa(sessao_db, b, ids["tenant"], cnpj_raiz="99888777", nome="X"),
+            service.criar_empresa(
+                sessao_db,
+                b,
+                ids["tenant"],
+                cnpj_raiz="99888777",
+                nome="X",
+                reconferir=ja_conferida,
+            ),
             service.revogar_credencial(sessao_db, b, ids["credencial"]),
             service.emitir_credencial_de_vinculo(
                 sessao_db, b, ids["vinculo_consumidor"], reconferir=ja_conferida

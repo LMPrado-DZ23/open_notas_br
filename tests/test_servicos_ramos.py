@@ -182,7 +182,7 @@ class TestIntegracaoBase:
 
     def test_decimal_recebido_volta_intacto(self) -> None:
         valor = Decimal("12.34")
-        assert para_decimal(valor, "valor") is valor
+        assert para_decimal(valor, "valor") == valor
 
     def test_virgula_decimal_sem_milhar(self) -> None:
         assert para_decimal("100,50", "valor") == Decimal("100.50")

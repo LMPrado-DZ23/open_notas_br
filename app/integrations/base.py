@@ -14,10 +14,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Protocol, runtime_checkable
 
 from app.core.competencia import competencia_valida
+from app.db.models.enums import AmbienteFiscal
 from app.nfse.competencia import CAMPO, ErroCompetencia, conferir_mes, ler_data
 
 
@@ -40,6 +41,8 @@ class PedidoEmissao:
     tomador_documento: str | None = None
     tomador_email: str | None = None
     referencia_externa: str | None = None
+    #: Produção só quando o evento a pede por extenso.
+    ambiente: AmbienteFiscal = AmbienteFiscal.HOMOLOGACAO
     #: Payload original, guardado para auditoria e para reprocessamento.
     origem_payload: dict[str, Any] = field(default_factory=dict)
 
@@ -53,6 +56,11 @@ class ConectorDeParceiro(Protocol):
     def interpretar(self, payload: dict[str, Any]) -> PedidoEmissao: ...
 
 
+def chave_do_evento(parceiro: str, evento_id: str) -> str:
+    """A chave de idempotência do evento no parceiro."""
+    return f"{parceiro}:{evento_id}"
+
+
 def exigir(payload: dict[str, Any], campo: str, *, tipo: type | None = None) -> Any:
     """Lê um campo obrigatório, com mensagem que diz qual parceiro e qual campo."""
     if campo not in payload or payload[campo] in (None, ""):
@@ -63,6 +71,16 @@ def exigir(payload: dict[str, Any], campo: str, *, tipo: type | None = None) -> 
             f"campo {campo} deveria ser {tipo.__name__}; recebeu {type(valor).__name__}"
         )
     return valor
+
+
+def ambiente_opcional(payload: dict[str, Any]) -> AmbienteFiscal:
+    """`ambiente` do parceiro: ausente ou vazio é homologação, o que não tem efeito fiscal. Outro texto é recusa."""
+    valor = payload.get("ambiente")
+    if valor in (None, ""):
+        return AmbienteFiscal.HOMOLOGACAO
+    if valor not in (AmbienteFiscal.HOMOLOGACAO, AmbienteFiscal.PRODUCAO):
+        raise ErroDeIntegracao("campo ambiente deve ser `homologacao` ou `producao`")
+    return AmbienteFiscal(valor)
 
 
 def competencia_opcional(payload: dict[str, Any]) -> str | None:
@@ -88,11 +106,26 @@ def data_competencia_opcional(payload: dict[str, Any]) -> date | None:
     return data
 
 
+#: A partir daqui o valor não cabe na coluna (`Numeric(15, 2)`) depois de arredondado.
+_TETO_DO_VALOR = Decimal("9999999999999.995")
+
+
 def para_decimal(valor: Any, campo: str) -> Decimal:
-    """Converte valor monetário aceitando número ou string com vírgula."""
+    """Valor monetário em centavos inteiros, de número ou texto com vírgula. `NaN`, infinito e o que não cabe são recusa.
+
+    Arredonda como a coluna (meio para cima): quem chama confere o valor com que a nota sai.
+    """
+    numero = _ler_decimal(valor, campo)
+    # `copy_abs` não usa o contexto: `abs` estouraria num expoente enorme.
+    if not numero.is_finite() or numero.copy_abs() >= _TETO_DO_VALOR:
+        raise ErroDeIntegracao(f"campo {campo} fora da faixa de um valor monetário")
+    return numero.quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
+def _ler_decimal(valor: Any, campo: str) -> Decimal:
     if isinstance(valor, Decimal):
         return valor
-    if isinstance(valor, int | float):
+    if isinstance(valor, int | float) and not isinstance(valor, bool):
         return Decimal(str(valor))
     if isinstance(valor, str):
         texto = valor.strip().replace("R$", "").replace(" ", "")

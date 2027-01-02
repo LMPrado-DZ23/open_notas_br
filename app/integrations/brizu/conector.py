@@ -6,6 +6,7 @@ Contrato de entrada::
       "evento_id": "ag-9876",             # obrigatório
       "valor": 90.00,                      # obrigatório
       "servico": "Corte feminino",         # obrigatório (descrição do serviço)
+      "ambiente": "homologacao",          # opcional; "producao" só por extenso, com as travas de /v1/emissoes
       "competencia": "2026-11",            # opcional (padrão: mês corrente)
       "data_competencia": "2026-11-28",    # data do serviço; obrigatória se `competencia` não for o mês corrente
       "cliente": {"nome": "...", "documento": "...", "email": "..."},  # opcional
@@ -24,6 +25,8 @@ from typing import Any
 from app.integrations.base import (
     ErroDeIntegracao,
     PedidoEmissao,
+    ambiente_opcional,
+    chave_do_evento,
     competencia_opcional,
     data_competencia_opcional,
     exigir,
@@ -49,7 +52,7 @@ class ConectorBrizu:
 
         return PedidoEmissao(
             parceiro=self.nome,
-            idempotency_key=f"brizu:{evento_id}",
+            idempotency_key=chave_do_evento(self.nome, evento_id),
             valor=valor,
             descricao=descricao,
             competencia=competencia_opcional(payload),
@@ -58,5 +61,6 @@ class ConectorBrizu:
             tomador_documento=cliente.get("documento"),
             tomador_email=cliente.get("email"),
             referencia_externa=payload.get("agendamento_id"),
+            ambiente=ambiente_opcional(payload),
             origem_payload=payload,
         )

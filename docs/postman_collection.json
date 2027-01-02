@@ -188,10 +188,10 @@
                 "chave"
               ]
             },
-            "description": "A saída de quem não consegue mais trocar a própria chave: vencida, revogada, ou sem o escopo de que precisa.\n\nA anterior deixa de valer na hora e a nova aparece só nesta resposta. O escopo `producao` não basta para emitir em\nprodução: o modelo ainda precisa estar habilitado (`PUT /v1/admin/tenants/{tenant_id}/producao`).",
+            "description": "A saída de quem não consegue mais trocar a própria chave: vencida, revogada, ou sem o escopo de que precisa.\n\nA anterior deixa de valer na hora e a nova aparece só nesta resposta. O escopo `producao` não basta para emitir em\nprodução: o modelo ainda precisa estar habilitado (`PUT /v1/admin/tenants/{tenant_id}/producao`).\n\nA chave de serviço só dá `leitura`, `emissao`, `eventos` e `recebidos`. Se a chave em vigor tem `producao`, ela precisa de\n`confirmar_perda_de_producao`: a empresa para de emitir em produção até a plataforma dar outra chave.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"dias_validade\": 0,\n  \"escopos\": [\n    \"\"\n  ]\n}",
+              "raw": "{\n  \"dias_validade\": 0,\n  \"escopos\": [\n    \"\"\n  ],\n  \"confirmar_perda_de_producao\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2087,7 +2087,7 @@
                 "{consumidor_id}"
               ]
             },
-            "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa, e para os lotes que ele deixou na fila (`lotes_interrompidos`): a linha em curso termina, as outras não são emitidas. Reativar religa as chaves, não os lotes. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração.",
+            "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa, e para os lotes que ele deixou na fila (`lotes_interrompidos`): a linha em curso termina, as outras não são emitidas. Reativar religa as chaves, não os lotes. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração. Com a chave de serviço, só a situação muda, e o que a plataforma suspendeu só ela reativa (`409 SUSPENSO_PELA_PLATAFORMA`).",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"status\": \"\",\n  \"limite_requisicoes_por_minuto\": 0\n}",
@@ -2137,10 +2137,65 @@
                 "credenciais"
               ]
             },
-            "description": "Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor.",
+            "description": "Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor. Com a chave de serviço, só os escopos que ela pode dar.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nome\": \"\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Encerra todas as credenciais de um consumidor e emite a que as substitui (operação de plataforma)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/consumidores/{consumidor_id}/credenciais/substituir",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "consumidores",
+                "{consumidor_id}",
+                "credenciais",
+                "substituir"
+              ]
+            },
+            "description": "Para credencial vazada. Uma transação: ou caem todas e sai a nova, ou nada muda. Quando a resposta chega, nenhum pedido com credencial encerrada é aceito, e o que ela deixou aparece em `chaves`, `vinculos_deixados` e `webhooks_deixados`. Nenhuma chave de empresa cai sem `revogar_chaves_criadas`, e a principal nunca cai aqui: troque-a em `POST /v1/admin/tenants/{tenant_id}/chave`. Repetir a mesma `Idempotency-Key` com o mesmo corpo responde `200` com outra credencial, se a emitida nunca foi usada; usada, encerrada ou vencida, é `409 CREDENCIAL_JA_EM_USO`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0,\n  \"poupar_integracao\": false,\n  \"revogar_chaves_criadas\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11977,7 +12032,7 @@
                 "municipios"
               ]
             },
-            "description": "Lista paginada com filtros. `total` é o total do filtro, não da página."
+            "description": "Cidades paginadas e com filtros. `total` é o total do filtro, não da página.\n\n`abrangencia=registradas` (padrão) traz as cidades registradas na instalação; `todas`, todas as da tabela do IBGE,\ncom os campos do registro vazios onde não há. `emissao` filtra pela situação de hoje, sem olhar a empresa: a palavra\nfinal por empresa é `GET /v2/capacidades` e `GET /v2/preflight`."
           }
         },
         {
@@ -12006,7 +12061,7 @@
                 "{codigo_ibge}"
               ]
             },
-            "description": "Requisitos de emissão do município, para o cliente se preparar."
+            "description": "Por onde a cidade emite, o que foi provado nela e o que exige, para o cliente se preparar.\n\n`emissao` é `nacional`, `municipal`, `nao_atendida` ou `indefinida`, sem olhar a empresa: a palavra final por empresa\né `GET /v2/capacidades` e `GET /v2/preflight`."
           }
         }
       ]
@@ -15065,6 +15120,282 @@
       ]
     },
     {
+      "name": "servicos",
+      "item": [
+        {
+          "name": "Cria um serviço e a primeira chave dele (pessoa SUPER_ADMIN com MFA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/servicos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "servicos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dias_validade\": 0,\n  \"nome\": \"painel\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Serviços e chaves deles, sem segredo (pessoa SUPER_ADMIN com MFA)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/servicos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "servicos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Emite outra chave do serviço, sem tocar na que existe (pessoa SUPER_ADMIN com MFA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/servicos/{servico_id}/chaves",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "servicos",
+                "{servico_id}",
+                "chaves"
+              ]
+            },
+            "description": "As duas têm o mesmo alcance. Com duas em vigor, `409 CHAVES_LIMITE`: revogue uma antes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dias_validade\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Revoga uma chave do serviço na hora (pessoa SUPER_ADMIN com MFA)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/servicos/{servico_id}/chaves/{chave_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "servicos",
+                "{servico_id}",
+                "chaves",
+                "{chave_id}"
+              ]
+            },
+            "description": "O pedido em curso com ela termina antes ou recebe `401`. Consumidores, empresas e a outra chave do serviço não mudam. Repetir não muda nada."
+          }
+        },
+        {
+          "name": "Passa ao serviço consumidores que já existem (pessoa SUPER_ADMIN com MFA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/servicos/{servico_id}/consumidores",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "servicos",
+                "{servico_id}",
+                "consumidores"
+              ]
+            },
+            "description": "Todos ou nenhum. Id inexistente é `404`. Consumidor de outro serviço, ou o padrão do motor, é `409 CONSUMIDOR_NAO_ADOTAVEL`, com os ids em `recusados`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"consumidor_ids\": [\n    \"\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Tira um consumidor do alcance do serviço (pessoa SUPER_ADMIN com MFA)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/servicos/{servico_id}/consumidores/{consumidor_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "servicos",
+                "{servico_id}",
+                "consumidores",
+                "{consumidor_id}"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
       "name": "tabelas",
       "item": [
         {
@@ -17708,6 +18039,103 @@
                 }
               }
             }
+          }
+        }
+      ]
+    },
+    {
+      "name": "uso",
+      "item": [
+        {
+          "name": "Documentos por mês de uma empresa do consumidor (dono ou vinculado com leitura)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/uso/documentos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "uso",
+                "documentos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Documentos por mês das empresas do consumidor (dono ou vinculado com leitura)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/uso/documentos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "uso",
+                "documentos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Documentos da empresa por mês, modelo, direção, ambiente e estado",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/uso/documentos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "uso",
+                "documentos"
+              ]
+            },
+            "description": ""
           }
         }
       ]

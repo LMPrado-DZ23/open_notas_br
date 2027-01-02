@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import ipaddress
 import logging
 from decimal import Decimal
 from functools import lru_cache
@@ -171,6 +172,17 @@ class Settings(BaseSettings):
     #: Janela da evidência de MFA (`amr`/`acr` + `auth_time` do token) exigida do `SUPER_ADMIN` em toda rota de
     #: plataforma (ADR-014, `docs/DECISOES.md`: MFA obrigatório para operação humana crítica). Em minutos.
     admin_mfa_janela_minutos: int = Field(default=15, ge=1, le=1440)
+
+    #: Chave de serviço (`nbs_`, `app/servicos`): endereços e redes de onde ela é aceita, separados por vírgula. Vazio = qualquer.
+    #: É o endereço de quem conecta; atrás de proxy, só vale com o encaminhamento do endereço configurado no servidor HTTP.
+    admin_servico_origens: str = ""
+    #: Pedidos por minuto de cada chave de serviço válida.
+    admin_servico_por_minuto: int = Field(default=120, ge=1)
+    #: Recusas de credencial por minuto e por endereço, antes de responder 429. Não barra a chave válida.
+    admin_servico_recusas_por_minuto: int = Field(default=10, ge=1)
+    #: Recusas de credencial por minuto que entram na trilha, somados todos os endereços: um teto para as desconhecidas, outro para cada chave
+    #: reconhecida. O que passa fica no log e na métrica.
+    admin_servico_recusas_na_trilha_por_minuto: int = Field(default=60, ge=1)
 
     #: Diretório dos XSD usados em tempo de execução para validar antes de transmitir.
     #: Vazio = resolve o pacote instalado (`notasbr/schemas`). Só preencha para apontar outro conjunto.
@@ -357,6 +369,27 @@ class Settings(BaseSettings):
                 "a base da API do DANFSe precisa ser https, só com host e caminho (sem usuário, consulta ou fragmento)"
             )
         return base
+
+    @field_validator("admin_servico_origens")
+    @classmethod
+    def _origens_do_servico(cls, valor: str) -> str:
+        for origem in valor.split(","):
+            if origem.strip():
+                ipaddress.ip_network(origem.strip(), strict=False)
+        return valor
+
+    def servico_aceito_de(self, endereco: str | None) -> bool:
+        """A chave de serviço é aceita de quem conecta deste endereço? Com a lista preenchida, endereço que não se lê é recusado."""
+        redes = [origem.strip() for origem in self.admin_servico_origens.split(",")]
+        if not any(redes):
+            return True
+        try:
+            ip = ipaddress.ip_address(endereco or "")
+        except ValueError:
+            return False
+        # Com o servidor ouvindo em IPv6, o endereço IPv4 chega como `::ffff:a.b.c.d`.
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        return any(ip in ipaddress.ip_network(rede, strict=False) for rede in redes if rede)
 
     @property
     def is_production(self) -> bool:

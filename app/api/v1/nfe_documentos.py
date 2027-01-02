@@ -10,9 +10,7 @@ Paginação por **chave** (`criado_em` + `id`), não por `OFFSET`: com emissão 
 
 from __future__ import annotations
 
-import base64
-import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
@@ -21,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.contrato_v2 import marca_simulada
+from app.core.cursor import codificar, decodificar
 from app.core.marca_simulada import SobreDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
@@ -53,24 +52,6 @@ class ListaDocumentosOut(BaseModel):
     )
 
 
-def _codificar(created_at: datetime, doc_id: uuid.UUID) -> str:
-    bruto = f"{created_at.isoformat()}|{doc_id}".encode()
-    return base64.urlsafe_b64encode(bruto).decode()
-
-
-def _decodificar(cursor: str) -> tuple[datetime, uuid.UUID]:
-    try:
-        criado, identificador = base64.urlsafe_b64decode(cursor.encode()).decode().split("|", 1)
-        momento = datetime.fromisoformat(criado)
-        # O cursor emitido aqui sempre tem fuso (`created_at` é timestamptz). Sem fuso, ou fora da faixa que o
-        # banco aceita em UTC (`0001-01-01T00:00+14:00`), ele é forjado: o asyncpg estourava e a rota dava 500.
-        if momento.tzinfo is None:
-            raise ValueError("cursor sem fuso horário")
-        return momento.astimezone(UTC), uuid.UUID(identificador)
-    except (ValueError, OverflowError) as exc:
-        raise ValueError("cursor inválido") from exc
-
-
 @router.get(
     "/documentos",
     response_model=ListaDocumentosOut,
@@ -97,7 +78,7 @@ async def listar_documentos(
 
     if cursor:
         try:
-            criado, identificador = _decodificar(cursor)
+            criado, identificador = decodificar(cursor)
         except ValueError:
             # Cursor de cliente é entrada não confiável: 422 com motivo, nunca 500.
             from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -119,9 +100,7 @@ async def listar_documentos(
     tem_mais = len(linhas) > limite
     visiveis = linhas[:limite]
     await marca_simulada.anotar(db, tenant.id, chaves=[d.chave for d in visiveis])
-    proxima = (
-        _codificar(visiveis[-1].created_at, visiveis[-1].id) if tem_mais and visiveis else None
-    )
+    proxima = codificar(visiveis[-1].created_at, visiveis[-1].id) if tem_mais and visiveis else None
 
     return ListaDocumentosOut(
         itens=[

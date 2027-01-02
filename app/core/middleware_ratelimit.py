@@ -34,6 +34,7 @@ diz que o limitador está indisponível — não que a cota estourou.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 from typing import Any
 
 from fastapi import Request, Response
@@ -49,15 +50,27 @@ from app.core.ratelimit import (
     Limitador,
     ResultadoLimite,
 )
+from app.core.security import PREFIXO_CHAVE_SERVICO
 
 #: Rotas que não entram na cota: saúde e documentação precisam responder sempre.
 ISENTAS = ("/health", "/ready", "/docs", "/openapi.json", "/redoc")
 
 
-def _chave_do_ip(request: Request) -> str:
-    """Hash do IP de quem chama: o endereço em claro não precisa ficar no armazenamento do limitador."""
-    host = request.client.host if request.client else "desconhecido"
+def chave_do_ip(request: Request) -> str:
+    """Hash do IP de quem chama: o endereço em claro não precisa ficar no armazenamento do limitador. IPv6 conta pela rede /64, que é o
+    que se entrega a um assinante."""
+    host = _rede(request.client.host) if request.client else "desconhecido"
     return f"ip:{hashlib.sha256(host.encode()).hexdigest()[:16]}"
+
+
+def _rede(host: str) -> str:
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    if isinstance(ip, ipaddress.IPv4Address):
+        return host
+    return str(ip.ipv4_mapped or f"{int(ip) >> 64:x}/64")
 
 
 def problema_de_limite(resultado: ResultadoLimite, *, alcance: str) -> dict[str, Any]:
@@ -105,12 +118,18 @@ def _recusar_pelo_ip(request: Request, resultado: ResultadoLimite) -> JSONRespon
 
 
 def _traz_credencial(request: Request) -> bool:
-    """Chave em `X-API-Key` ou token em `Authorization`: quem a traz é contado pelo consumidor, se ela valer."""
-    return bool(request.headers.get("X-API-Key") or request.headers.get("Authorization"))
+    """Chave em `X-API-Key`, token em `Authorization` ou chave de serviço: quem a traz é contado por ela, se ela valer."""
+    return bool(
+        request.headers.get("X-API-Key")
+        or request.headers.get("Authorization")
+        or request.headers.get("X-Admin-Key", "").startswith(PREFIXO_CHAVE_SERVICO)
+    )
 
 
 def _autenticou(request: Request) -> bool:
-    return getattr(request.state, "consumidor_id", None) is not None
+    return any(
+        getattr(request.state, quem, None) is not None for quem in ("consumidor_id", "servico_id")
+    )
 
 
 def _aplicar_cabecalhos(
@@ -152,7 +171,7 @@ class MiddlewareRateLimit(BaseHTTPMiddleware):
             _aplicar_cabecalhos(request, resposta, None)
             return resposta
 
-        chave = _chave_do_ip(request)
+        chave = chave_do_ip(request)
         if not _traz_credencial(request):
             resultado = await self._limitador.verificar(chave)
             if not resultado.permitido:

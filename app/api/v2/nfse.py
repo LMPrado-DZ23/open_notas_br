@@ -39,6 +39,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.api.limites import Sequencia
 from app.api.v1 import emissoes, emissoes_substituicao, nfe_emissao
 from app.api.v2.documentos import (
     A_RECONSULTAR,
@@ -112,6 +113,7 @@ from app.nfse import (
     emissao_municipal,
     evento_em_voo,
     pedido_v2,
+    recusa,
     substituicao,
     tentativa,
 )
@@ -269,6 +271,10 @@ class DocumentoNfseV2Out(DocumentoV2Out):
         ),
     )
     substituicao: VinculoNfseV2Out | None = None
+    recusada_em: datetime | None = Field(
+        default=None,
+        description="quando a autoridade recusou a nota; só no estado `rejeitado`",
+    )
 
 
 class ProvaNfseMunicipalOut(BaseModel):
@@ -502,6 +508,9 @@ async def _saida(
             "apurado_pela_autoridade": _apurado(xml),
             "substituicao": vinculo,
         }
+    if estado == "rejeitado" and fatura is not None:
+        recusadas = await recusa.datas_de_recusa(db, registro.tenant_id, [fatura.id])
+        extras["recusada_em"] = recusadas.get(fatura.id)
     saida = DocumentoNfseMunicipalV2Out if municipal else DocumentoNfseV2Out
     return saida(
         modelo=registro.modelo,
@@ -613,7 +622,9 @@ async def _acompanhar_substituida(db: AsyncSession, tenant: Tenant, fatura: Invo
     await _gravar_estado(db, tenant, registro)
 
 
-async def acompanhar_fatura(db: AsyncSession, tenant: Tenant, fatura: Invoice) -> bool:
+async def acompanhar_fatura(
+    db: AsyncSession, tenant: Tenant, fatura: Invoice, recusa: dict[str, Any] | None = None
+) -> bool:
     """A fatura que nasceu aqui foi concluída (pela emissão, pela v1 ou pelo varredor): o registro segue, com o aviso do
     contrato v2. `False` quando a fatura não é do v2."""
     chave = fatura.idempotency_key or ""
@@ -625,7 +636,7 @@ async def acompanhar_fatura(db: AsyncSession, tenant: Tenant, fatura: Invoice) -
     if registro is None:
         return False
     await db.flush()
-    await _gravar_estado(db, tenant, registro)
+    await _gravar_estado(db, tenant, registro, _recusa(recusa))
     return True
 
 
@@ -1403,6 +1414,8 @@ async def pedir_evento(
     settings: Settings,
     transporte_municipal: TransporteSoapAbrasf,
 ) -> EventoTransporteV2Out:
+    # O cancelamento que este pedido gravar é avisado aqui, depois do `evento.registrado`.
+    db.info[nfse.AVISO_PELO_V2] = True
     exigir_escopo_de_transmissao(tenant)
     evento_implementado(via.modelo, pedido.tipo)
     definicao = MODELOS[via.modelo].evento(pedido.tipo)
@@ -1646,6 +1659,8 @@ async def reconsultar_evento(
     settings: Settings,
     transporte_municipal: TransporteSoapAbrasf | None = None,
 ) -> EventoTransporteV2Out:
+    # O cancelamento que este pedido gravar é avisado aqui, depois do `evento.registrado`.
+    db.info[nfse.AVISO_PELO_V2] = True
     registro = await registro_obrigatorio(db, tenant, via.modelo, referencia)
     await travar(db, tenant.id, f"v2ev:{registro.id}:{idempotencia}")
     evento = await evento_obrigatorio(db, registro, idempotencia)
@@ -1759,7 +1774,7 @@ async def listar_eventos(db: AsyncSession, registro: DocumentoV2) -> list[Evento
 async def xml_evento_nfse_v2(
     referencia: str,
     tipo: str,
-    sequencia: int,
+    sequencia: Sequencia,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:

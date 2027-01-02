@@ -333,6 +333,9 @@ class TestDecisao:
         assert documento["modelo"] == "nfse"
         assert documento["referencia"] == f"venda:{corpo['referencia']}"
         assert documento["estado"] == StatusFatura.AUTORIZADA.value and documento["chave"]
+        # O id das rotas /v1/emissoes: sem ele, PDF e cancelamento exigiriam procurar na listagem.
+        consultada = await cliente.get(f"/v1/emissoes/{documento['invoice_id']}", headers=cab)
+        assert consultada.json()["idempotency_key"] == documento["referencia"]
         # Não optante sem os tributos aproximados: a venda avisa como a NFS-e, na emissão e na consulta.
         assert [a["codigo"] for a in documento["avisos"]] == ["TRIBUTOS_APROXIMADOS_NAO_INFORMADOS"]
         lida = await cliente.get(f"/v2/vendas/{corpo['referencia']}", headers=cab)

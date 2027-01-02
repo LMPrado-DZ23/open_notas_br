@@ -37,6 +37,7 @@ from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.api.limites import Deslocamento
 from app.api.v2 import contingencia, nfse, transportes
 from app.api.v2.documentos import ESTADOS_DOCUMENTO, cancelamentos_incertos
 from app.contingencia import desfecho
@@ -126,7 +127,7 @@ async def listar_pendentes(
         description="filtra pelo modelo; na contingência, pelo código dele na chave (CT-e e CT-e Simplificado: 57)",
     ),
     limite: int = Query(default=50, ge=1, le=200),
-    deslocamento: int = Query(default=0, ge=0),
+    deslocamento: Deslocamento = 0,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> ListaPendentesOut:

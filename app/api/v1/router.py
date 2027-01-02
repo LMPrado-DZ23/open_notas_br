@@ -54,6 +54,7 @@ from app.api.v1 import (
     regras_documento,
     representacoes,
     responsavel_tecnico,
+    servicos,
     tabelas,
     tax,
     tenants,
@@ -69,6 +70,7 @@ from app.api.v1 import (
     transportes_tomador,
     transportes_transmissao,
     tributario,
+    uso_documentos,
     vinculos,
 )
 
@@ -86,6 +88,8 @@ router.include_router(tenants.router)
 router.include_router(consumidores.router)
 router.include_router(consumidores.router_admin)
 router.include_router(chaves_da_empresa.router)
+router.include_router(uso_documentos.router)
+router.include_router(servicos.router)
 router.include_router(vinculos.router)
 router.include_router(exportacoes.router)
 router.include_router(certificados.router)

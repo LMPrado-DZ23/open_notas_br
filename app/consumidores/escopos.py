@@ -36,6 +36,15 @@ ESCOPOS_CONSUMIDOR_PADRAO: tuple[EscopoConsumidor, ...] = (
     "webhooks",
 )
 
+#: O que a chave de serviço (`nbs_`) pode dar a um consumidor, e também o padrão dela. Escopo novo de consumidor não entra sozinho.
+#: `certificados`, quando existir, entra aqui e sai do padrão.
+ESCOPOS_QUE_O_SERVICO_DA: tuple[EscopoConsumidor, ...] = (
+    "leitura",
+    "tenants",
+    "vinculos",
+    "credenciais",
+)
+
 EscopoDaEmpresa = Literal["leitura", "emissao", "eventos", "recebidos"]
 #: O que a chave da empresa criada pelo consumidor recebe sem pedido: opera documentos, sem `producao`.
 ESCOPOS_DA_EMPRESA: tuple[EscopoDaEmpresa, ...] = ("leitura", "emissao", "eventos", "recebidos")
@@ -58,6 +67,7 @@ __all__ = [
     "ESCOPOS_CONSUMIDOR_PADRAO",
     "ESCOPOS_DA_EMPRESA",
     "ESCOPOS_DELEGADOS",
+    "ESCOPOS_QUE_O_SERVICO_DA",
     "ESCOPOS_VINCULO",
     "EscopoConsumidor",
     "EscopoDaEmpresa",
