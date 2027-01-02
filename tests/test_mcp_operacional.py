@@ -354,7 +354,7 @@ class TestOperacaoPeloMcp:
             ("calcular_tributos_da_venda", "venda", _VENDA),
             ("calcular_tributos_da_devolucao", "devolucao", _DEVOLUCAO),
         ):
-            erro, previa = await _chamar(cliente, mundo["a"], nome, pedido=pedido)
+            erro, previa = await _chamar(cliente, mundo["a"], nome, pedido=enviado)
             direto = await cliente.post(
                 f"/v1/tributario/{rota}/calcular", json=enviado, headers=mundo["a"]
             )
