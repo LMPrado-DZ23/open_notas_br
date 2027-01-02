@@ -380,7 +380,7 @@ class TestTenantViolacaoDeUnicidade:
         from app.api.v1 import tenants as rota_tenants
         from app.db.models.tenant import Tenant
 
-        async def insere_e_colide(sessao, dados):
+        async def insere_e_colide(sessao, dados, *, origem):
             sessao.add(
                 Tenant(
                     slug=dados.slug,
