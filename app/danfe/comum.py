@@ -61,6 +61,11 @@ TRAVESSAO = "\u2013"
 _RESIDUO = Decimal("-0.01")
 
 
+def frase_dos_tributos(valor: str) -> str:
+    """Total aproximado dos tributos (Lei 12.741/2012) como o cupom e o DANFE o escrevem; `valor` já formatado."""
+    return f"Tributos Totais Incidentes (Lei Federal 12.741/2012): R$ {valor}"
+
+
 def sem_residuo(soma: Decimal) -> Decimal:
     """A soma impressa de uma coluna igual ao total do XML, que não leva o resíduo de arredondamento."""
     return Decimal(0) if soma == _RESIDUO else soma

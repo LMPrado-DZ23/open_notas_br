@@ -89,6 +89,7 @@ class TestEndpointMetrics:
             "opennotas_emissao_pendentes",
             "opennotas_worker_batimento",
             "opennotas_circuito_estado",
+            "opennotas_circuito_empresas_paradas",
         ):
             assert serie in resposta.text, f"série ausente no /metrics: {serie}"
 

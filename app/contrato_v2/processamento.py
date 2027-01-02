@@ -187,7 +187,8 @@ async def nunca_chegou(tenant_id: uuid.UUID, alvo: Alvo) -> bool:
                 return False
             return await _ausente(sessao, tenant_id, alvo)
     except Exception as exc:
-        logger.warning("referencia_sem_prova", extra={"tipo": type(exc).__name__})
+        # Com a pilha: o formatador do serviço (`app.core.logging`) a grava sem o texto de exceção de biblioteca.
+        logger.warning("referencia_sem_prova", extra={"tipo": type(exc).__name__}, exc_info=True)
         return False
 
 

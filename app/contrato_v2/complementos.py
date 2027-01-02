@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, AwareDatetime, Field
 
-from app.contrato_v2.tipos import SO_INTEIRO, Centavos, Estrito, Ppm
+from app.contrato_v2.tipos import SO_INTEIRO, Centavos, Estrito, Ppm, VTotTribIn
 from app.core.identificadores import Cnpj
 from app.nfe.pedido import EmitenteIn
 from notasbr.cadastros import PADRAO_CNPJ, PADRAO_CPF
@@ -366,6 +366,13 @@ class ComplementosDoDestinatario(Estrito):
 
 
 class ComplementosDoDocumento(Estrito):
+    vTotTribPorEsfera: VTotTribIn | None = Field(
+        default=None,
+        description=(
+            "federal, estadual e municipal do valor aproximado dos tributos (Lei 12.741/2012; Decreto 8.264/2014, art. 2º), "
+            "calculados por quem emite. Saem escritos no infCpl; a soma tem de ser igual a total.vTotTrib_cents"
+        ),
+    )
     entrega: LocalEntregaIn | None = None
     autXML: list[AutXmlNfeIn] | None = Field(default=None, max_length=10)
     compra: CompraIn | None = None

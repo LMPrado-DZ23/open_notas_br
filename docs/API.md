@@ -3816,7 +3816,7 @@ Callback do OAuth: troca o código e guarda o token cifrado
 | `error` | query | não | string |  |
 
 - `200`: Successful Response
-- `400`: state inválido ou expirado
+- `400`: state inválido, expirado ou já usado
 - `502`: Melhor Envio recusou
 - `422`: Validation Error
 

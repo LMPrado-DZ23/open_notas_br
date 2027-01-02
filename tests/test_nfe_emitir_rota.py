@@ -332,8 +332,9 @@ class TestStatusDoServico:
         try:
             for _ in range(5):
                 await cliente.get("/v1/nfe/status?uf=GO", headers=tenant_pronto["cabecalho"])
-            circuito = registro_padrao.obter(chave_sefaz("GO", "status", ambiente="2", modelo="55"))
-            assert circuito.estado == "aberto"
+            chave = chave_sefaz("GO", "status", ambiente="2", modelo="55")
+            empresa = uuid.UUID(tenant_pronto["tenant"]["id"])
+            assert registro_padrao.estado(chave, empresa) == "aberto"
 
             resposta = await cliente.get("/v1/nfe/status?uf=GO", headers=tenant_pronto["cabecalho"])
         finally:

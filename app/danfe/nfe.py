@@ -32,10 +32,11 @@ from app.danfe.comum import (
     avisos_sem_valor_fiscal,
     desenhar_avisos,
     desenhar_codigo_da_chave,
+    frase_dos_tributos,
     protocolo_com_data,
 )
 from app.danfe.deterministico import novo_canvas
-from app.danfe.formatos import exigir_documento, moeda, quebrar
+from app.danfe.formatos import esferas_do_inf_cpl, exigir_documento, moeda, quebrar
 from app.danfe.marca_dagua import campos_ausentes
 from notasbr.cadastros import formatar_documento
 from notasbr.chave import ChaveAcesso, chave_valida
@@ -73,6 +74,10 @@ class DadosNfe:
     destinatario_endereco: str = ""
     destinatario_uf: str = ""
     valor_total: str = ""
+    #: `ICMSTot/vTotTrib` da venda a consumidor final (Lei 12.741/2012); vazio sem ele.
+    valor_tributos: str = ""
+    #: Federal, estadual e municipal do `infCpl`, quando a venda os trouxe (Decreto 8.264/2014, art. 2º).
+    esferas: tuple[str, ...] = ()
     ausentes: list[str] | None = None
 
 
@@ -154,6 +159,10 @@ def extrair_nfe(xml: bytes | str) -> DadosNfe:
         valor_total=moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vNF") or ""),
         ausentes=[],
     )
+    tributos = _procurar(raiz, "NFe/infNFe/total/ICMSTot/vTotTrib")
+    if tributos and _procurar(raiz, "NFe/infNFe/ide/indFinal") == "1":
+        dados_nfe.valor_tributos = moeda(tributos)
+        dados_nfe.esferas = esferas_do_inf_cpl(_procurar(raiz, "NFe/infNFe/infAdic/infCpl") or "")
 
     obrigatorios = {
         "chave": dados_nfe.chave,
@@ -308,6 +317,16 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
     pdf.setFont("Times-Bold", 11)
     pdf.drawRightString(LARGURA - MARGEM - 2 * mm, y - 4.5 * mm, f"R$ {dados.valor_total}")
     y -= 12 * mm
+    if dados.valor_tributos:
+        pdf.setFont("Times-Roman", 7.5)
+        pdf.drawString(MARGEM, y, frase_dos_tributos(dados.valor_tributos))
+        if dados.esferas:
+            federal, estadual, municipal = dados.esferas
+            pdf.drawString(
+                MARGEM,
+                y - 3.5 * mm,
+                f"Federal: R$ {federal} - Estadual: R$ {estadual} - Municipal: R$ {municipal}",
+            )
 
     registrar_ausentes(dados.ausentes or [])
     pdf.showPage()

@@ -6987,6 +6987,34 @@ fontes:
       Chave de acesso do CF-e SAT (4.7, p. 122; número do cupom iniciado em 000001, p. 68 e 110), lida pela regra VC02-03
       (app/cte/comum.py::chave_possivel).
 
+  - id: F-PLANALTO-LEI-12741-2012
+    requisito: [J49]
+    orgao: "Presidência da República (Planalto)"
+    titulo: "Lei nº 12.741, de 8 de dezembro de 2012"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12741.htm"
+    arquivo: sources/oficiais/lei-12741/l12741.htm
+    bytes: 17836
+    sha256: d89a33d099376b5f876afa1c4ce2239683ac5fc371aa33ade74aaa91e87ba926
+    data_acesso: "2027-01-01"
+    tipo: "HTML (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Art. 1º: valor aproximado dos tributos no documento fiscal da venda ao consumidor.
+
+  - id: F-PLANALTO-DECRETO-8264-2014
+    requisito: [J49]
+    orgao: "Presidência da República (Planalto)"
+    titulo: "Decreto nº 8.264, de 5 de junho de 2014"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2014/decreto/d8264.htm"
+    arquivo: sources/oficiais/lei-12741/d8264.htm
+    bytes: 17858
+    sha256: c7709f627ff9d796f2e6335b60a9420fc51eca1679b31e2114bb614cb50e0de4
+    data_acesso: "2027-01-01"
+    tipo: "HTML (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Art. 2º: três resultados por ente, em campo próprio ou nas informações complementares; art. 8º: facultativo ao MEI; art. 9º: a ME/EPP pode informar só a alíquota do Simples.
+
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"

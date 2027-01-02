@@ -20,11 +20,13 @@ from app.contingencia import servico as contingencia
 from app.contrato_v2 import contingencia as contingencia_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.ratelimit import ArmazenamentoRedis
 from app.db.models.contingencia import STATUS_PENDENTE, DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument
 from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.session import obter_engine, obter_sessionmaker
+from redis.exceptions import RedisError
 from sqlalchemy import event, select, update
 from sqlalchemy.util import await_only
 
@@ -37,7 +39,7 @@ from tests.contingencia_v2_comum import (
     rodar_worker,
     rota,
 )
-from tests.contrato_v2_comum import pedido, referencia, resposta_homologacao
+from tests.contrato_v2_comum import exigir_estado, pedido, referencia, resposta_homologacao
 from tests.contrato_v2_transportes_comum import MODELOS as TRANSPORTES
 from tests.contrato_v2_transportes_comum import envelhecer
 from tests.dfe_servicos_comum import DOCUMENTOS, IDS
@@ -128,6 +130,25 @@ async def test_substituicao_e_recusa_seguem_a_ordem_em_cada_modelo(
     assert any(nome == "venda" for t in gravador.transacoes for nome, _ in t), gravador.transacoes
     assert any(nome == "documento" for t in gravador.transacoes for nome, _ in t)
     assert gravador.invertidas() == []
+
+
+async def test_gravador_nao_derruba_a_consulta_da_prova(
+    cliente, tenant_pronto, transporte_falso, monkeypatch, gravador, caplog
+) -> None:
+    """A recusa consulta a prova com travas compartilhadas, várias num parâmetro só: o gravador as deixa passar, e a
+    resposta diz `false` como sem ele."""
+
+    async def fora(self, chave, ttl_s):
+        raise RedisError("fora do ar")
+
+    monkeypatch.setattr(ArmazenamentoRedis, "incrementar", fora)
+    _, resposta = await Venda(cliente, tenant_pronto, "dce").emitir()
+    corpo = resposta.json()
+    assert (resposta.status_code, corpo["codigo"]) == (503, "LIMITADOR_INDISPONIVEL")
+    assert corpo["pode_ter_sido_processada"] is False, caplog.text
+    # A falha de quem esperava a nota diz qual foi a recusa.
+    with pytest.raises(AssertionError, match=r"HTTP 503: .*'codigo': 'LIMITADOR_INDISPONIVEL'"):
+        exigir_estado(resposta, "rejeitado")
 
 
 async def _cancelar_duas_vezes(vendas: Venda, gravador) -> None:

@@ -127,13 +127,7 @@ def desenvelopar(resposta: bytes, servico: ServicoSoap) -> etree._Element:
     serviço ou de outro documento — é `RetornoForaDoServico`, nunca sucesso. A raiz direta no `Body` é tolerância
     declarada (não muda o que se lê: a raiz fiscal continua conferida), não formato de fonte.
     """
-    raiz = _ler_resposta(resposta)
-
-    # A resposta pode vir em SOAP 1.2 ou 1.1 (os `.asmx` publicam os dois bindings).
-    corpo = raiz.find(f".//{{{NS_SOAP12}}}Body")
-    if corpo is None:
-        corpo = raiz.find(f".//{{{NS_SOAP11}}}Body")
-    filhos = [] if corpo is None else list(corpo.iterchildren(tag=etree.Element))
+    filhos = _conteudo_do_body(resposta)
     if not filhos:
         # Também acontece quando a SEFAZ devolve um HTML de erro de gateway.
         raise ErroSOAP("resposta sem Body SOAP com conteúdo")
@@ -148,6 +142,29 @@ def desenvelopar(resposta: bytes, servico: ServicoSoap) -> etree._Element:
         f"(esperado {servico.retorno_fiscal}, direto no Body ou em "
         f"{' ou '.join('/'.join(c) for c in servico.retornos_envelope)} de {servico.ns_servico})"
     )
+
+
+def _conteudo_do_body(resposta: bytes) -> list[etree._Element]:
+    """Os elementos dentro do `Body`, em SOAP 1.2 ou 1.1 (os `.asmx` publicam os dois bindings)."""
+    raiz = _ler_resposta(resposta)
+    corpo = raiz.find(f".//{{{NS_SOAP12}}}Body")
+    if corpo is None:
+        corpo = raiz.find(f".//{{{NS_SOAP11}}}Body")
+    return [] if corpo is None else list(corpo.iterchildren(tag=etree.Element))
+
+
+def e_soap(resposta: bytes) -> bool:
+    """A resposta é um envelope SOAP com conteúdo, e não a página de um intermediário?"""
+    try:
+        return bool(_conteudo_do_body(resposta))
+    except ErroSOAP:
+        return False
+
+
+def culpa_de_quem_enviou(resposta: bytes) -> bool:
+    """O `soap:Fault` diz que o erro está no pedido (`Sender` no SOAP 1.2, `Client` no 1.1)?"""
+    codigo = (extrair_falha(resposta) or {}).get("code", "")
+    return codigo.rpartition(":")[2].partition(".")[0] in ("Sender", "Client")
 
 
 def extrair_falha(resposta: bytes) -> dict[str, str] | None:
