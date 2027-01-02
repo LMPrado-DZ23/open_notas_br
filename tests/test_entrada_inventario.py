@@ -16,6 +16,7 @@ from app.api.v2.dce import _justificativa as justificativa_dce
 from app.api.v2.documentos import _texto_do_evento
 from app.api.v2.transportes import DOCUMENTOS
 from app.bpe import ErroBPe, evento
+from app.contrato_v2.calculo_fora_do_laco import ComoVeio
 from app.contrato_v2.tags_base import Indisponivel, destinos
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.rtc.grupos import TribCompraGovIn
@@ -43,6 +44,7 @@ ABERTOS = {
     "app.contrato_v2.grupos.IbsCbsIn.gIBSCBSMono": _LEIAUTE,
     "app.contrato_v2.grupos.IbsCbsIn.gCredPresIBSZFM": _LEIAUTE,
     "app.contrato_v2.pedido.TotalV2In.IBSCBSTot": _LEIAUTE,
+    "app.contrato_v2.tributos_venda_schemas.IbsCbsDaVendaIn.gIBSCBSMono": _LEIAUTE,
     "app.contrato_v2.vendas.VendaIn.mercadoria": "validado como PedidoV2NumeradoIn (fechado) antes de gravar",
     "app.contrato_v2.vendas.VendaIn.servico": "validado como EmissaoIn (fechado) antes de gravar",
     **{
@@ -119,6 +121,12 @@ def _corpos(dependant: Any) -> Iterator[Any]:
         yield from _corpos(sub)
 
 
+def anotacoes_do_corpo(corpo: Any) -> list[Any]:
+    """O tipo do corpo. A rota que o recebe como veio valida depois, pelo modelo que a marca `ComoVeio` nomeia."""
+    marcas = [m.modelo for m in corpo.field_info.metadata if isinstance(m, ComoVeio)]
+    return marcas or [corpo.field_info.annotation]
+
+
 def _entradas(rotas: Any) -> tuple[set[type[BaseModel]], set[str]]:
     modelos: set[type[BaseModel]] = set()
     livres: set[str] = set()
@@ -126,7 +134,8 @@ def _entradas(rotas: Any) -> tuple[set[type[BaseModel]], set[str]]:
         dependant = getattr(rota, "dependant", None)
         if dependant is not None:
             for corpo in _corpos(dependant):
-                _percorrer(corpo.field_info.annotation, rota.path, modelos, livres)
+                for anotacao in anotacoes_do_corpo(corpo):
+                    _percorrer(anotacao, rota.path, modelos, livres)
     return modelos, livres
 
 
@@ -143,7 +152,9 @@ def test_nenhum_corpo_de_entrada_ignora_campo_desconhecido() -> None:
 
     modelos, livres = _entradas(criar_app().routes)
     # Prova de que o percurso vê as rotas e os aninhados, e não um conjunto vazio.
-    assert {"Icms90In", "CTeV2In", "PedidoNfeIn"} <= {m.__name__ for m in modelos}
+    assert {"Icms90In", "CTeV2In", "PedidoNfeIn", "TributosDaDevolucaoIn"} <= {
+        m.__name__ for m in modelos
+    }
     assert _que_aceitam_desconhecido(modelos) == [], "herde de app.contrato_v2.tipos.Estrito"
     assert livres == set(ABERTOS), "campo livre novo (ou que deixou de existir): confira e nomeie"
 

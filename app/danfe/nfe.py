@@ -3,9 +3,7 @@
 Fontes (MOC 7.0 Anexo II, itens 3.7 e 3.11.3): Times (equivalente à Times New Roman), no mínimo
 6 pt, títulos dos campos em negrito e caixa alta.
 
-Layout pedido nas imagens de referência: título, chave em código de barras com o
-número em texto, protocolo, emitente com CNPJ/UF/IE, série/número/emissão,
-operação 0-ENTRADA ou 1-SAÍDA, destinatário e valor total.
+Campos: os dos itens 3.11.4 e 3.12.4. A chave e o código de barras ficam no alto, à direita (itens 3.11.2 e 3.12.2).
 
 Duas regras que o código respeita:
 
@@ -13,9 +11,6 @@ Duas regras que o código respeita:
    que permite conferência por qualquer leitor.
 2. **O XML autorizado prevalece sobre o PDF.** Tudo aqui é lido do XML; nada é
    recalculado.
-
-O leiaute exato (medidas, fontes) é [A VALIDAR] contra o manual vigente. Campos e
-ordem seguem as imagens fornecidas pelo solicitante.
 """
 
 from __future__ import annotations
@@ -28,6 +23,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 
+from app.danfe.avisos_do_impresso import registrar_ausentes
 from app.danfe.base import ErroRepresentacao, TipoRepresentacao
 from app.danfe.comum import (
     ALTURA_CODIGO,
@@ -41,6 +37,7 @@ from app.danfe.comum import (
 )
 from app.danfe.deterministico import novo_canvas
 from app.danfe.formatos import esferas_do_inf_cpl, exigir_documento, moeda, quebrar
+from app.danfe.marca_dagua import campos_ausentes
 from notasbr.cadastros import formatar_documento
 from notasbr.chave import ChaveAcesso, chave_valida
 from notasbr.xml_util import local, parse_seguro, texto
@@ -175,7 +172,7 @@ def extrair_nfe(xml: bytes | str) -> DadosNfe:
         "valor_total": dados_nfe.valor_total,
         "protocolo": dados_nfe.protocolo,
     }
-    dados_nfe.ausentes = [campo for campo, valor in obrigatorios.items() if not valor]
+    dados_nfe.ausentes = campos_ausentes(obrigatorios)
     return dados_nfe
 
 
@@ -203,7 +200,7 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
     buffer = BytesIO()
     pdf = novo_canvas(buffer, pagesize=A4)
     pdf.setTitle(f"DANFE Simplificado {dados.chave}")
-    pdf.setAuthor(dados.emitente_nome or "open_notas_br")
+    pdf.setAuthor(dados.emitente_nome)
     pdf.setSubject("DANFE Simplificado — modelo etiqueta")
 
     largura_util = LARGURA - 2 * MARGEM
@@ -213,13 +210,6 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
     pdf.setFont("Times-Bold", 12)
     pdf.setFillColor(ESCURO)
     pdf.drawCentredString(LARGURA / 2, y, "DANFE SIMPLIFICADO - ETIQUETA")
-    y -= 5 * mm
-    pdf.setFont("Times-Roman", 6)
-    pdf.drawCentredString(
-        LARGURA / 2,
-        y,
-        "Documento auxiliar da NF-e — o XML autorizado prevalece sobre este impresso",
-    )
     y -= 6 * mm
     # Homologação ou documento sem protocolo: marca de "sem valor fiscal" sob o título.
     y = desenhar_avisos(
@@ -241,9 +231,19 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
     if dados.chave:
         pdf.setStrokeColor(LINHA)
         pdf.rect(MARGEM, y - 14.5 * mm, largura_util, 16.5 * mm, fill=0, stroke=1)
-        desenhar_codigo_da_chave(pdf, dados.chave, MARGEM + 1 * mm, y + 1 * mm, ALTURA_CODIGO)
+        # Itens 3.11.2 e 3.12.2: no alto, à direita.
+        direita = largura_util / 2
+        desenhar_codigo_da_chave(
+            pdf,
+            dados.chave,
+            MARGEM + direita,
+            y + 1 * mm,
+            ALTURA_CODIGO,
+            largura_maxima=direita,
+            centralizar=True,
+        )
         pdf.setFont("Times-Roman", 7)
-        pdf.drawCentredString(LARGURA / 2, y - 12.8 * mm, _chave_formatada(dados.chave))
+        pdf.drawCentredString(MARGEM + direita * 1.5, y - 12.8 * mm, _chave_formatada(dados.chave))
     y -= 18 * mm
 
     # Protocolo
@@ -255,8 +255,7 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
 
     def bloco(titulo: str, linhas: list[tuple[str, str]]) -> None:
         nonlocal y
-        pdf.setFillColor(CINZA)
-        pdf.rect(MARGEM, y - 4.6 * mm, largura_util, 5 * mm, fill=1, stroke=0)
+        pdf.fundo_cinza(MARGEM, y - 4.6 * mm, largura_util, 5 * mm, CINZA)
         pdf.setFillColor(ESCURO)
         pdf.setFont("Times-Bold", 7.5)
         pdf.drawString(MARGEM + 1.5 * mm, y - 3.4 * mm, titulo)
@@ -311,8 +310,7 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
     )
 
     y -= 2 * mm
-    pdf.setFillColor(CINZA)
-    pdf.rect(MARGEM, y - 7 * mm, largura_util, 9 * mm, fill=1, stroke=0)
+    pdf.fundo_cinza(MARGEM, y - 7 * mm, largura_util, 9 * mm, CINZA)
     pdf.setFillColor(ESCURO)
     pdf.setFont("Times-Bold", 8)
     pdf.drawString(MARGEM + 1.5 * mm, y - 4 * mm, "VALOR TOTAL DA NOTA FISCAL")
@@ -330,21 +328,7 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
                 f"Federal: R$ {federal} - Estadual: R$ {estadual} - Municipal: R$ {municipal}",
             )
 
-    pdf.setFont("Times-Roman", 6)
-    pdf.setFillColor(colors.HexColor("#666666"))
-    pdf.drawString(
-        MARGEM,
-        MARGEM + 6 * mm,
-        "Gerado localmente por open_notas_br. Leiaute conforme imagens de referência do "
-        "solicitante; medidas [A VALIDAR] no manual vigente.",
-    )
-    if dados.ausentes:
-        pdf.drawString(
-            MARGEM,
-            MARGEM + 3 * mm,
-            f"Campos não encontrados no XML: {', '.join(dados.ausentes[:6])}",
-        )
-
+    registrar_ausentes(dados.ausentes or [])
     pdf.showPage()
     pdf.save()
     return buffer.getvalue()

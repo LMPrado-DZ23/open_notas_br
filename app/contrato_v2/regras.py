@@ -9,8 +9,8 @@ As que usam a Tabela CFOP (existência, vigência, `indRetor`/`indRemes`/`indDev
 Aritmética (`TRIBUTO_INCONSISTENTE`): onde o leiaute define valor = base x alíquota, `v ==
 arredonda_par(base x alíquota)` em centavos (ABNT NBR 5891, `nbr5891-half-even-v1`, ONB-013 item 3). Grupos sem
 essa fórmula (ICMS-ST com MVA, desonerado, crédito do Simples, IBS/CBS com redução e diferimento) não são
-conferidos aritmeticamente, só pelo XSD. Na devolução (`finNFe` 4), o IPI do item tem folga
-(`TOLERANCIA_IPI_DEVOLUCAO`).
+conferidos aritmeticamente, só pelo XSD. Na devolução (`finNFe` 4), a conta do item tem folga
+(`TOLERANCIA_DEVOLUCAO` e `TOLERANCIA_IPI_DEVOLUCAO`).
 """
 
 from __future__ import annotations
@@ -1127,12 +1127,17 @@ QUANTIDADE = 100  # quantidade x valor unitário (R$) x 100 = centavos
 #: conta refeita. O MOC 7.0 (Anexo I, grupo O) não tem regra de vIPI = vBC x pIPI em nenhuma finalidade. A autoridade
 #: confere a soma (W12-10, 538) e o total (W16-10, 610), que seguem exatos aqui. O limite é do emissor (ADR-028).
 TOLERANCIA_IPI_DEVOLUCAO = 5
+#: O mesmo, no PIS, na COFINS, no ICMS diferido (CST 51) e no FCP do DIFAL (ADR-029). O MOC 7.0 (Anexo I) dá 1 centavo nas
+#: regras 351, 352 (p. 110) e 793 (p. 117), pela nota (*4), e não tem regra da conta do PIS nem da COFINS (p. 118 e 119).
+TOLERANCIA_DEVOLUCAO = 1
 
 
 def _aritmetica_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
     imposto = caminho(det, "imposto")
     nome, icms = _icms(det)
     normal = ctx.ide["finNFe"] == "1"
+    devolucao = ctx.ide["finNFe"] == "4"
+    folga = TOLERANCIA_DEVOLUCAO if devolucao else 0
     cst = _texto(caminho(icms, "CST"))
     if icms is not None and normal and cst in {"00", "10", "20", "70"} and nome != "ICMSPart":
         _conta(registrar, n, "ICMS", icms, "vICMS", ("vBC", "pICMS"), PERCENTUAL)  # N17c-10 (528)
@@ -1140,8 +1145,19 @@ def _aritmetica_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -
         base_fcp = "vBC" if cst == "00" else "vBCFCP"  # N17c (860)
         _conta(registrar, n, "ICMS", icms, "vFCP", (base_fcp, "pFCP"), PERCENTUAL)
     if cst == "51":  # N16a (351), N16c (352)
-        _conta(registrar, n, "ICMS", icms, "vICMSOp", ("vBC", "pICMS"), PERCENTUAL)
-        _conta(registrar, n, "ICMS", icms, "vICMSDif", ("vICMSOp", "pDif"), PERCENTUAL)
+        _conta(
+            registrar, n, "ICMS", icms, "vICMSOp", ("vBC", "pICMS"), PERCENTUAL, tolerancia=folga
+        )
+        _conta(
+            registrar,
+            n,
+            "ICMS",
+            icms,
+            "vICMSDif",
+            ("vICMSOp", "pDif"),
+            PERCENTUAL,
+            tolerancia=folga,
+        )
         partes = [caminho(icms, t) for t in ("vICMSOp", "vICMSDif", "vICMS")]
         op, dif, v = (_dec(x) for x in partes)
         if all(isinstance(x, Decimal) for x in partes) and v != op - dif:
@@ -1161,18 +1177,35 @@ def _aritmetica_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -
         "vFCPUFDest",
         ("vBCFCPUFDest", "pFCPUFDest"),
         PERCENTUAL,
+        tolerancia=folga,
     )  # NA13 (793)
     for tributo in ("PIS", "COFINS"):
         grupos = (grupo_unico(imposto, tributo), caminho(imposto, f"{tributo}ST"))
         for grupo in grupos:
-            _conta(registrar, n, tributo, grupo, f"v{tributo}", ("vBC", f"p{tributo}"), PERCENTUAL)
             _conta(
-                registrar, n, tributo, grupo, f"v{tributo}", ("qBCProd", "vAliqProd"), QUANTIDADE
+                registrar,
+                n,
+                tributo,
+                grupo,
+                f"v{tributo}",
+                ("vBC", f"p{tributo}"),
+                PERCENTUAL,
+                tolerancia=folga,
+            )
+            _conta(
+                registrar,
+                n,
+                tributo,
+                grupo,
+                f"v{tributo}",
+                ("qBCProd", "vAliqProd"),
+                QUANTIDADE,
+                tolerancia=folga,
             )
     ipi = caminho(imposto, "IPI", "IPITrib")
-    folga = TOLERANCIA_IPI_DEVOLUCAO if ctx.ide["finNFe"] == "4" else 0
-    _conta(registrar, n, "IPI", ipi, "vIPI", ("vBC", "pIPI"), PERCENTUAL, tolerancia=folga)
-    _conta(registrar, n, "IPI", ipi, "vIPI", ("qUnid", "vUnid"), QUANTIDADE, tolerancia=folga)
+    folga_ipi = TOLERANCIA_IPI_DEVOLUCAO if devolucao else 0
+    _conta(registrar, n, "IPI", ipi, "vIPI", ("vBC", "pIPI"), PERCENTUAL, tolerancia=folga_ipi)
+    _conta(registrar, n, "IPI", ipi, "vIPI", ("qUnid", "vUnid"), QUANTIDADE, tolerancia=folga_ipi)
     _conta(registrar, n, "ISSQN", caminho(imposto, "ISSQN"), "vISSQN", ("vBC", "vAliq"), PERCENTUAL)
 
 
@@ -1454,4 +1487,14 @@ def conferir(ctx: Contexto, registrar: Registrar) -> None:
         _aritmetica_item(ctx, n, det, registrar)
 
 
-__all__ = ["Contexto", "conferir", "conferir_transacao", "da_nfce"]
+def conferir_itens(ctx: Contexto, registrar: Registrar) -> None:
+    """Só as regras que dependem do item e do cabeçalho: servem a quem ainda não tem pagamento nem transporte
+    (`app.contrato_v2.tributos_venda`)."""
+    _crt(ctx, registrar)
+    for n, det in enumerate(ctx.det, start=1):
+        (_nfce_item if ctx.modelo == "65" else _nfe_item)(ctx, n, det, registrar)
+        _icms_regras(ctx, n, det, registrar)
+        _aritmetica_item(ctx, n, det, registrar)
+
+
+__all__ = ["Contexto", "conferir", "conferir_itens", "conferir_transacao", "da_nfce"]

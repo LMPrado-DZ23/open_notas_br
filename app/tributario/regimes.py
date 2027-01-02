@@ -286,6 +286,10 @@ class ErroDeEntrada(ValueError):
         super().__init__(detalhe)
         self.motivo = motivo
 
+    def __reduce__(self) -> tuple[type[ErroDeEntrada], tuple[str, str]]:
+        """Volta inteira do processo à parte: o `pickle` recriaria a exceção só com o `detalhe`."""
+        return type(self), (self.motivo, str(self))
+
 
 class RegimeNaoSuportado(Exception):
     """Regime que este cálculo não cobre, com o caminho que existe e a fonte que falta."""
@@ -367,6 +371,8 @@ class ParamIbsCbs:
     #: Tributos que saem da base (LC 214/2025, art. 12, §2º, V) e que o chamador declara não incidentes no item (nomes de
     #: `TributoRegime`).
     nao_incidentes: AbstractSet[str] = frozenset()
+    #: CST e cClassTrib citados no fundamento. A alíquota calculada é sempre a cheia do ano.
+    classificacao: tuple[str, str] = (CST_IBS_CBS_INTEGRAL, CCLASSTRIB_INTEGRAL)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1554,6 +1560,7 @@ def _ibs_cbs(
         )
         return _pendente("IBS", *pendencia), _pendente("CBS", *pendencia)
     data = p.data_fato_gerador
+    classificacao = f"CST {p.classificacao[0]} e cClassTrib {p.classificacao[1]}"
     fora = _fora_do_regular(regime, p, data)
     if fora is not None:
         return fora
@@ -1652,7 +1659,7 @@ def _ibs_cbs(
             tributo="IBS",
             situacao="calculado",
             fundamento=f"LC 214/2025, {artigo} (IBS estadual e municipal do ano), base do art. 12; {rotulo_regime}; "
-            "CST 000 e cClassTrib 000001 pela tabela da IT 2025.002 v1.80",
+            f"{classificacao} pela tabela da IT 2025.002 v1.80",
             fontes=fontes,
             base=base,
             aliquota=partes["estadual"] + partes["municipal"],
@@ -1703,7 +1710,7 @@ def _ibs_cbs(
     cbs = Memoria(
         tributo="CBS",
         situacao="calculado",
-        fundamento=f"{origem_cbs}; base do art. 12; {rotulo_regime}; CST 000 e cClassTrib 000001 pela tabela da IT "
+        fundamento=f"{origem_cbs}; base do art. 12; {rotulo_regime}; {classificacao} pela tabela da IT "
         "2025.002 v1.80",
         fontes=fontes,
         base=base,
@@ -1762,18 +1769,42 @@ def _ppm(aliquota: Decimal | None) -> int:
     return int(aliquota * 10_000)
 
 
-def _grupo_icms(p: ParamIcms, icms: Memoria, por_tributo: dict[str, Memoria]) -> dict[str, object]:
-    st = por_tributo.get("ICMS_ST")
-    reduzida = bool(icms.reducao_base)
-    cst = ("70" if reduzida else "10") if st else ("20" if reduzida else "00")
-    grupo: dict[str, object] = {"orig": p.origem, "CST": cst, "modBC": "3"}
-    if reduzida:
-        grupo["pRedBC_ppm"] = _ppm(icms.reducao_base)
-    grupo |= {
+def _campos_st(st: Memoria, fcp_st: Memoria | None) -> dict[str, object]:
+    """ICMS-ST por MVA (`modBCST` 4) e o FCP retido, comuns aos grupos com CST e com CSOSN."""
+    campos: dict[str, object] = {"modBCST": "4", "pMVAST_ppm": _ppm(st.detalhes["mva"])}
+    if st.reducao_base:
+        campos["pRedBCST_ppm"] = _ppm(st.reducao_base)
+    campos |= {
+        "vBCST_cents": _cents(st.base),
+        "pICMSST_ppm": _ppm(st.aliquota),
+        "vICMSST_cents": _cents(st.valor),
+    }
+    if fcp_st and fcp_st.aliquota:
+        campos |= {
+            "vBCFCPST_cents": _cents(fcp_st.base),
+            "pFCPST_ppm": _ppm(fcp_st.aliquota),
+            "vFCPST_cents": _cents(fcp_st.valor),
+        }
+    return campos
+
+
+def _campos_icms(icms: Memoria) -> dict[str, object]:
+    """ICMS próprio pelo valor da operação (`modBC` 3)."""
+    campos: dict[str, object] = {"modBC": "3"}
+    if icms.reducao_base:
+        campos["pRedBC_ppm"] = _ppm(icms.reducao_base)
+    return campos | {
         "vBC_cents": _cents(icms.base),
         "pICMS_ppm": _ppm(icms.aliquota),
         "vICMS_cents": _cents(icms.valor),
     }
+
+
+def _grupo_icms(p: ParamIcms, icms: Memoria, por_tributo: dict[str, Memoria]) -> dict[str, object]:
+    st = por_tributo.get("ICMS_ST")
+    reduzida = bool(icms.reducao_base)
+    cst = ("70" if reduzida else "10") if st else ("20" if reduzida else "00")
+    grupo: dict[str, object] = {"orig": p.origem, "CST": cst, **_campos_icms(icms)}
     # Percentual de FCP zero não vai para o XML (MOC 7.0, Anexo I, N18-10 e N23b, regras 880 e 881): a memória
     # mostra o zero informado, o grupo omite as tags.
     fcp = por_tributo.get("FCP")
@@ -1782,31 +1813,19 @@ def _grupo_icms(p: ParamIcms, icms: Memoria, por_tributo: dict[str, Memoria]) ->
             grupo["vBCFCP_cents"] = _cents(fcp.base)
         grupo |= {"pFCP_ppm": _ppm(fcp.aliquota), "vFCP_cents": _cents(fcp.valor)}
     if st:
-        grupo |= {"modBCST": "4", "pMVAST_ppm": _ppm(st.detalhes["mva"])}
-        if st.reducao_base:
-            grupo["pRedBCST_ppm"] = _ppm(st.reducao_base)
-        grupo |= {
-            "vBCST_cents": _cents(st.base),
-            "pICMSST_ppm": _ppm(st.aliquota),
-            "vICMSST_cents": _cents(st.valor),
-        }
-        fcp_st = por_tributo.get("FCP_ST")
-        if fcp_st and fcp_st.aliquota:
-            grupo |= {
-                "vBCFCPST_cents": _cents(fcp_st.base),
-                "pFCPST_ppm": _ppm(fcp_st.aliquota),
-                "vFCPST_cents": _cents(fcp_st.valor),
-            }
+        grupo |= _campos_st(st, por_tributo.get("FCP_ST"))
     return grupo
 
 
-def _grupo_pis_cofins(memoria: Memoria) -> dict[str, object]:
+def _grupo_pis_cofins(memoria: Memoria, cst: str | None = None) -> dict[str, object]:
+    """Grupo do PIS ou da COFINS por alíquota. Sem `cst`, ele sai da alíquota (01, 02 ou 06)."""
     sigla = memoria.tributo
     aliquota = memoria.aliquota
     assert aliquota is not None
-    if aliquota == 0:
-        return {"CST": "06"}  # operação tributável a alíquota zero (grupo PISNT/COFINSNT)
-    cst = "01" if aliquota == memoria.detalhes["aliquota_padrao"] else "02"
+    if cst is None:
+        if aliquota == 0:
+            return {"CST": "06"}  # operação tributável a alíquota zero (grupo PISNT/COFINSNT)
+        cst = "01" if aliquota == memoria.detalhes["aliquota_padrao"] else "02"
     return {
         "CST": cst,
         "vBC_cents": _cents(memoria.base),
@@ -1815,29 +1834,42 @@ def _grupo_pis_cofins(memoria: Memoria) -> dict[str, object]:
     }
 
 
+def _campos_credito_sn(credito: Memoria) -> dict[str, object]:
+    return {"pCredSN_ppm": _ppm(credito.aliquota), "vCredICMSSN_cents": _cents(credito.valor)}
+
+
 def _grupo_icms_sn(p: ParamIcms, por_tributo: dict[str, Memoria]) -> dict[str, object]:
     """ICMSSN201 (com permissão de crédito) ou ICMSSN202 (sem), com o ICMS-ST do substituto optante."""
-    st = por_tributo["ICMS_ST"]
     credito = por_tributo["CREDITO_ICMS_SN"]
-    grupo: dict[str, object] = {
+    return {
         "orig": p.origem,
         "CSOSN": "201" if credito.calculado else "202",
-        "modBCST": "4",
-        "pMVAST_ppm": _ppm(st.detalhes["mva"]),
-        "vBCST_cents": _cents(st.base),
-        "pICMSST_ppm": _ppm(st.aliquota),
-        "vICMSST_cents": _cents(st.valor),
+        **_campos_st(por_tributo["ICMS_ST"], por_tributo.get("FCP_ST")),
+        **(_campos_credito_sn(credito) if credito.calculado else {}),
     }
-    fcp_st = por_tributo.get("FCP_ST")
-    if fcp_st and fcp_st.aliquota:
-        grupo |= {
-            "vBCFCPST_cents": _cents(fcp_st.base),
-            "pFCPST_ppm": _ppm(fcp_st.aliquota),
-            "vFCPST_cents": _cents(fcp_st.valor),
-        }
-    if credito.calculado:
-        grupo |= {"pCredSN_ppm": _ppm(credito.aliquota), "vCredICMSSN_cents": _cents(credito.valor)}
-    return grupo
+
+
+def _grupo_difal(difal: Memoria, fcp_destino: Memoria | None) -> dict[str, object]:
+    # Percentual de FCP do destino zero fica na memória e fora do XML, como o FCP próprio.
+    if fcp_destino is not None and not fcp_destino.aliquota:
+        fcp_destino = None
+    return {
+        "vBCUFDest_cents": _cents(difal.base),
+        **(
+            {
+                "vBCFCPUFDest_cents": _cents(fcp_destino.base),
+                "pFCPUFDest_ppm": _ppm(fcp_destino.aliquota),
+            }
+            if fcp_destino
+            else {}
+        ),
+        "pICMSUFDest_ppm": _ppm(difal.aliquota),
+        "pICMSInter_ppm": _ppm(difal.detalhes["aliquota_interestadual"]),
+        "pICMSInterPart_ppm": _ppm(PARTILHA_DESTINO),
+        **({"vFCPUFDest_cents": _cents(fcp_destino.valor)} if fcp_destino else {}),
+        "vICMSUFDest_cents": _cents(difal.valor),
+        "vICMSUFRemet_cents": 0,
+    }
 
 
 def _grupo_ibs_cbs(ibs: Memoria, cbs: Memoria) -> dict[str, object]:
@@ -1906,27 +1938,7 @@ def _grupos(
     difal = por_tributo.get("DIFAL")
     # O DIFAL da entrada é apuração do adquirente: não vai ao XML de quem vende.
     if difal and not difal_entrada:
-        # Percentual de FCP do destino zero fica na memória e fora do XML, como o FCP próprio.
-        fcp_destino = por_tributo.get("FCP_UF_DESTINO")
-        if fcp_destino is not None and not fcp_destino.aliquota:
-            fcp_destino = None
-        grupos["ICMSUFDest"] = {
-            "vBCUFDest_cents": _cents(difal.base),
-            **(
-                {
-                    "vBCFCPUFDest_cents": _cents(fcp_destino.base),
-                    "pFCPUFDest_ppm": _ppm(fcp_destino.aliquota),
-                }
-                if fcp_destino
-                else {}
-            ),
-            "pICMSUFDest_ppm": _ppm(difal.aliquota),
-            "pICMSInter_ppm": _ppm(difal.detalhes["aliquota_interestadual"]),
-            "pICMSInterPart_ppm": _ppm(PARTILHA_DESTINO),
-            **({"vFCPUFDest_cents": _cents(fcp_destino.valor)} if fcp_destino else {}),
-            "vICMSUFDest_cents": _cents(difal.valor),
-            "vICMSUFRemet_cents": 0,
-        }
+        grupos["ICMSUFDest"] = _grupo_difal(difal, por_tributo.get("FCP_UF_DESTINO"))
     if "IBS" in por_tributo:
         grupos["IBSCBS"] = _grupo_ibs_cbs(por_tributo["IBS"], por_tributo["CBS"])
     return grupos

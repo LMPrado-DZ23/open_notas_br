@@ -800,6 +800,88 @@
       }
     },
     {
+      "nome": "calcular_tributos_da_venda",
+      "descricao": "Tributos da venda inteira da NF-e ou da NFC-e, prontos para o pedido de emissão, a partir da classificação que a loja informa. Diz o dado que falta em vez de supor. Não grava nada; a API recebe por POST, então exige o escopo de emissão.",
+      "rota": "POST /v1/tributario/venda/calcular",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": "TributosDaVendaIn",
+      "escopos": [
+        "emissao"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pedido": {
+            "type": "object",
+            "description": "corpo de `POST /v1/tributario/venda/calcular` como no OpenAPI (`TributosDaVendaIn: modelo, regime, data_emissao, uf_emitente e itens`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+          }
+        },
+        "required": [
+          "pedido"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "TributosDaVendaOut"
+        }
+      }
+    },
+    {
+      "nome": "calcular_tributos_da_devolucao",
+      "descricao": "Parte devolvida de uma NF-e, total ou em partes, pelos valores da nota original, pronta para o pedido de emissão. Quem chama informa o que já voltou antes. Não grava nada; a API recebe por POST, então exige o escopo de emissão.",
+      "rota": "POST /v1/tributario/devolucao/calcular",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": "TributosDaDevolucaoIn",
+      "escopos": [
+        "emissao"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pedido": {
+            "type": "object",
+            "description": "corpo de `POST /v1/tributario/devolucao/calcular` como no OpenAPI (`TributosDaDevolucaoIn: tipo, regime, data_emissao, chave_original, uf_emitente, uf_destino e itens`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+          }
+        },
+        "required": [
+          "pedido"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "TributosDaDevolucaoOut"
+        }
+      }
+    },
+    {
       "nome": "previa_ibs_cbs_nfse",
       "descricao": "Simula CBS e IBS de uma NFS-e com parâmetros explícitos. Não grava nada; a API recebe por POST, então exige o escopo de emissão.",
       "rota": "POST /v1/tax/simular",

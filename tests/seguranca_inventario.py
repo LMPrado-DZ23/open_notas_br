@@ -34,7 +34,7 @@ from starlette.routing import Mount, Route
 
 from tests.consumidor_comum import ROTAS_MULTICONSUMIDOR
 from tests.test_consumidores_vinculo import CLASSIFICACAO_DO_VINCULADO
-from tests.test_entrada_inventario import _partes
+from tests.test_entrada_inventario import _partes, anotacoes_do_corpo
 
 PUBLICA, PLATAFORMA, CONSUMIDOR, EMPRESA = "pública", "plataforma", "consumidor", "empresa"
 
@@ -168,6 +168,10 @@ LEEM_O_PEDIDO: Final = {
     **dict.fromkeys(
         ("POST /v1/integracoes/brizu/atendimentos", "POST /v1/integracoes/dz23/vendas"),
         "os tratadores de erro do app e o endereço, para dar à falha a resposta de sempre; nada do pedido escolhe registro",
+    ),
+    **dict.fromkeys(
+        ("POST /v1/tributario/venda/calcular", "POST /v1/tributario/devolucao/calcular"),
+        "o corpo cru, que o processo do cálculo valida pelo modelo; nada é gravado nem procurado no banco",
     ),
     "POST /v1/emissoes/{invoice_id}/substituicao": "a `Idempotency-Key`, que a rota também declara",
     "PUT /v1/me/config-fiscal": "o tipo da credencial já autenticada",
@@ -341,7 +345,8 @@ def _folhas(
 
 def _do_corpo(rota: Rota, dependant: Any) -> Iterator[tuple[str, str, Any]]:
     for corpo in dependant.body_params:
-        yield from _folhas(corpo.field_info.annotation, rota.nome, {corpo.alias}, set())
+        for anotacao in anotacoes_do_corpo(corpo):
+            yield from _folhas(anotacao, rota.nome, {corpo.alias}, set())
 
 
 def _da_query(dependant: Any) -> Iterator[tuple[str, Any]]:

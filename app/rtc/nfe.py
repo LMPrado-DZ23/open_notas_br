@@ -649,6 +649,8 @@ class _Conferencia:
                 and not (nome == "gCBSMonoAdValorem" and aceita_ad_valorem)
             ):
                 self._vedado(tag, grupo.vedado)
+            if not isinstance(informado, Mapping):
+                continue  # árvore livre no pedido: a forma errada é recusada pelo leiaute
             for subgrupo, (exige, veda) in grupo.subgrupos.items():
                 presente = subgrupo in informado
                 if presente and subgrupo not in classe.monofasicos:

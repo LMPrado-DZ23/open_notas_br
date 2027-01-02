@@ -166,6 +166,13 @@ def test_escolha_com_duas_alternativas_e_conflito():
     assert "PISNT" in divergencias[0].detalhe
 
 
+def test_conflito_entre_grupos_e_tag_solta_diz_os_nomes_de_cada_alternativa():
+    dados = {"ICMS": {}, "ISSQN": {}}
+    (divergencia,) = leiaute.conferir(leiaute.elemento("det/imposto"), dados)
+    assert divergencia.problema == "conflito"
+    assert divergencia.detalhe.endswith("ICMS | IPI | II; IPI | ISSQN")
+
+
 def test_escolha_obrigatoria_ausente_e_raiz():
     divergencias = leiaute.conferir(leiaute.elemento("det/imposto/PIS"), {})
     assert [(d.caminho, d.problema) for d in divergencias] == [("/", "ausente")]

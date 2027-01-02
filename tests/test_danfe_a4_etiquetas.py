@@ -13,6 +13,7 @@ import pytest
 from app.danfe import gerar
 from app.danfe.a4 import extrair_danfe_a4
 from app.danfe.a4_desenho import gerar_danfe_a4
+from app.danfe.avisos_do_impresso import coletar
 from app.danfe.etiquetas import (
     codigo_do_volume,
     extrair_etiquetas,
@@ -148,7 +149,9 @@ class TestPdfEtiquetas:
         xml = sem_campo(nfe(volumes=VOLUMES), "NFe/infNFe/dest/xNome")
         dados = extrair_etiquetas(xml)
         assert "destinatario_nome" in dados.ausentes
-        assert "Campos não encontrados" in texto_do_pdf(gerar_etiquetas(dados))
+        with coletar() as avisados:
+            texto = texto_do_pdf(gerar_etiquetas(dados))
+        assert "destinatario_nome" in avisados and "Campos não encontrados" not in texto
 
 
 class TestDanfeA4:

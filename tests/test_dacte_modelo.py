@@ -205,7 +205,7 @@ def test_emitente_com_os_maiores_campos_do_xsd_sai_inteiro_no_cabecalho() -> Non
     xml = _com_no_emitente(xml, "xMun", " ".join(municipio))
     xml = _com_no_emitente(xml, "CEP", "74000999")
     xml = _com_no_emitente(xml, "fone", "62999998888")
-    palavras += [*municipio, "74000999"]
+    palavras += [*municipio, "74000-999"]
     (pagina,) = ler_paginas(_pdf(xml))
     corpo = " ".join(t.texto for t in pagina.textos)
     assert [p for p in [*palavras, *nomes, "62999998888"] if p not in corpo] == []

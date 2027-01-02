@@ -4975,8 +4975,8 @@ def _celulas_universais() -> tuple[Celula, ...]:
             Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
             "tests/test_previa_com_memoria.py",
-            "POST /v1/tributario/simples/previa, POST /v1/tributario/simples/apuracao e POST "
-            "/v1/tributario/regime/calcular devolvem, em toda "
+            "POST /v1/tributario/simples/previa, POST /v1/tributario/simples/apuracao, POST "
+            "/v1/tributario/regime/calcular e POST /v1/tributario/venda/calcular devolvem, em toda "
             "resposta, os passos da conta e o fundamento (no tributo pendente, motivo e fonte_faltante no "
             "lugar de zero), a versão da regra e as fontes com arquivo e SHA-256 conferidos contra o arquivo "
             "e o manifesto; o Simples traz também a vigência da tabela. POST /v1/tributario/calcular, "
@@ -4994,7 +4994,7 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "/llms.txt e GET /api.md (tests/test_documentacao.py). POST /mcp (JSON-RPC 2.0 sobre HTTP, "
             "protocolo 2025-06-18 e 2025-03-26): cada ferramenta é uma requisição interna à API com a "
             "credencial do chamador, então escopo, isolamento entre consumidores, cota e limite de taxa são os "
-            "da rota. 30 ferramentas: consulta (capacidades, rejeições, recebidos, andamento e eventos do "
+            "da rota. 32 ferramentas: consulta (capacidades, rejeições, recebidos, andamento e eventos do "
             "documento v2, o que o motor não fechou em GET /v2/pendentes, contingência, lotes), PDF em base64 "
             "com o media type, prévia de tributos e, como escrita, emissão de NF-e, NFC-e, NFS-e nacional, "
             "NFS-e por POST /v1/emissoes (municipal), CT-e, CT-e OS, CT-e Simplificado e MDF-e, reconsulta, "

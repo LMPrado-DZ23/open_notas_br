@@ -153,6 +153,14 @@ class TestConferencia:
     def test_caminho_do_primeiro(self, valor: Any, campo: str | None) -> None:
         assert campo_invalido(valor, "corpo") == campo
 
+    def test_quem_procura_o_caminho_concorda_com_a_conferencia_rapida(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        corpo = {"a": ["b", 1, None, {"c": "é\t"}]}
+        assert campo_invalido(corpo, "corpo") is None
+        monkeypatch.setattr("app.core.texto_limpo._limpo", lambda _valor: False)
+        assert campo_invalido(corpo, "corpo") is None
+
     def test_profundidade_maxima(self) -> None:
         fundo: Any = "\x00"
         for _ in range(PROFUNDIDADE_MAXIMA):
@@ -162,6 +170,16 @@ class TestConferencia:
             campo_invalido([fundo], "corpo")
         with pytest.raises(ProfundidadeExcedida):
             campo_invalido({"a": fundo}, "corpo")
+
+    @pytest.mark.parametrize("folha", ["ok", 1, None, {}, []])
+    def test_profundidade_maxima_do_corpo_limpo(self, folha: Any) -> None:
+        niveis = PROFUNDIDADE_MAXIMA - isinstance(folha, dict | list)
+        fundo: Any = folha
+        for _ in range(niveis):
+            fundo = [fundo, {"lado": "ok"}] if fundo is not folha else [fundo]
+        assert campo_invalido(fundo, "corpo") is None
+        with pytest.raises(ProfundidadeExcedida):
+            campo_invalido([fundo], "corpo")
 
 
 class TestInventario:

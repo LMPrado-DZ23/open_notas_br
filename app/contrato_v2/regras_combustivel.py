@@ -312,4 +312,16 @@ def conferir(ctx: Contexto, registrar: Registrar) -> None:
         _contas_do_ibs_e_da_cbs(n, det, registrar)
 
 
-__all__ = ["NT_MONOFASICO", "conferir"]
+def conferir_codigos(ctx: Contexto, registrar: Registrar) -> None:
+    """Só o CST, o produto da ANP e as contas do item, sem o resto do grupo `comb` (`app.contrato_v2.tributos_venda`)."""
+    for n, det in enumerate(ctx.det, start=1):
+        tabela = combustivel_monofasico(
+            _texto(caminho(det, "prod", "comb", "cProdANP")), ctx.data_emissao
+        )
+        for tag, regra, recebido, esperado in _do_cst(ctx, det, tabela):
+            _regra(registrar, regra, item=n, tag=tag, recebido=recebido, esperado=esperado)
+        _contas_do_icms(ctx, n, det, registrar)
+        _contas_do_ibs_e_da_cbs(n, det, registrar)
+
+
+__all__ = ["NT_MONOFASICO", "conferir", "conferir_codigos"]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,11 @@ def pid() -> bytes:
 def ambiente() -> bytes:
     """O que o filho ainda enxerga do ambiente, fora o que o próprio sistema põe."""
     return " ".join(sorted(os.environ)).encode()
+
+
+def importados() -> list[str]:
+    """O que o filho já importou quando recebe o pedido."""
+    return sorted(sys.modules)
 
 
 def esperar(sinal: str, *_args: Any, **_kwargs: Any) -> bytes:

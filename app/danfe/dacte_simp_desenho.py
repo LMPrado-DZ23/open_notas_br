@@ -129,6 +129,7 @@ def desenhar_dacte_simplificado(dados: DadosDacteSimp) -> bytes:
             ),
             endereco=d.emitente_endereco,
             natureza=d.cfop_natureza,
+            quadro_inteiro="ENTREGA ",
         )
 
     titulo = f"DACTE CT-e Simplificado {dados.chave}"

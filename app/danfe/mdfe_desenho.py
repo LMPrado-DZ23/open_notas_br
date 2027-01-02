@@ -36,6 +36,7 @@ from app.danfe.formatos import para_repetir, quebrar
 from app.danfe.marca_dagua import CanvasComMarca
 from app.danfe.mdfe_modais import NOMES, numero_do_xml
 from app.danfe.quadros import Estilo, Folha
+from app.mdfe.qrcode import URL_CONSULTA_POR_CHAVE
 
 if TYPE_CHECKING:
     from app.danfe.mdfe import DadosDamdfe
@@ -262,14 +263,13 @@ class _Damdfe:
             self._linhas(chave_em_blocos(d.chave), largura_direita, 7.5)[:2],
             corpo=7.5,
         )
-        endereco = d.qr_code.partition("?")[0]
-        if endereco.startswith("http"):
-            direita = self._escrever(
-                COLUNA_DIREITA,
-                direita,
-                self._linhas(f"Consulte em {endereco}", largura_direita, 7)[:3],
-                corpo=7,
-            )
+        consulta = f"Consulte em {URL_CONSULTA_POR_CHAVE}"
+        direita = self._escrever(
+            COLUNA_DIREITA,
+            direita,
+            self._linhas(consulta, largura_direita, 7)[:3],
+            corpo=7,
+        )
         return max(esquerda, direita)
 
     def _marca_abaixo_de(self, teto: float) -> None:

@@ -5,6 +5,16 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## Não lançado
 
+### Impostos da venda e da devolução calculados pelo motor
+
+* `POST /v1/tributario/venda/calcular`: a venda inteira, com a classificação da loja, volta com os grupos de imposto de cada item, os
+  totais e o `calculo` prontos para `POST /v2/nfe/documentos` e `/v2/nfce/documentos`. O que falta volta como pendência, com o campo.
+* `POST /v1/tributario/devolucao/calcular`: o mesmo para a devolução, total ou em partes, pelos valores da nota original.
+* Pedido com mais de 20 itens é calculado fora do processo da API; com as vagas ocupadas, `503 CALCULO_OCUPADO` com `Retry-After`.
+* As duas estão nos clientes Python e TypeScript e nas ferramentas MCP.
+* **Mudança de comportamento:** a `/v2` aceita `vProd` a 1 centavo de quantidade x preço, quando o valor cabe nos dois modos de
+  arredondar. Na devolução (`finNFe` 4), aceita 1 centavo por item na conta do PIS, da COFINS, do ICMS e do FCP do DIFAL (ADR-029).
+
 ### Situação da cidade na consulta de municípios
 
 * `GET /v1/municipios` e `/v1/municipios/{codigo_ibge}` dizem por onde a cidade emite (`emissao`: `nacional`, `municipal`,

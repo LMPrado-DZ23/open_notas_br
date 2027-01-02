@@ -145,4 +145,5 @@ class TestFidelidade:
             headers=cabecalho(tenant),
         )
         assert resposta.status_code == 200
-        assert "Campos não encontrados" in texto(resposta.content)
+        assert "destinatario_nome" in resposta.headers["X-Representacao-Avisos"]
+        assert "Campos não encontrados" not in texto(resposta.content)

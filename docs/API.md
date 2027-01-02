@@ -1582,6 +1582,78 @@ XML do evento com o protocolo (procEventoNF3e)
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `POST /v2/nfse-nacional/previa`
+
+Papel de treino: o DANFSe do pedido, sem transmitir nem gravar
+
+Corpo: `application/json`: PedidoNfseV2In ou NfseNacionalPreviaV2In
+
+- `200`: PDF com a faixa SEM VALOR FISCAL; nada é gravado
+- `409`: O mesmo 409 da emissão, ou REPRESENTACAO_BLOQUEADA
+- `422`: Os mesmos erros de pedido da emissão
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `POST /v2/cte/previa`
+
+Papel de treino do CT-e: o impresso do pedido, sem transmitir nem gravar
+
+Corpo: `application/json`: CTeTagsV2In ou CTeV2In
+
+- `200`: PDF com a faixa SEM VALOR FISCAL; nada é gravado
+- `409`: O mesmo 409 da emissão, ou REPRESENTACAO_BLOQUEADA
+- `422`: Os mesmos erros de pedido da emissão
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `POST /v2/cteos/previa`
+
+Papel de treino do CT-e OS: o impresso do pedido, sem transmitir nem gravar
+
+Corpo: `application/json`: CTeOSTagsV2In ou CTeOSV2In
+
+- `200`: PDF com a faixa SEM VALOR FISCAL; nada é gravado
+- `409`: O mesmo 409 da emissão, ou REPRESENTACAO_BLOQUEADA
+- `422`: Os mesmos erros de pedido da emissão
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `POST /v2/cte-simplificado/previa`
+
+Papel de treino do CT-e Simplificado: o impresso do pedido, sem transmitir nem gravar
+
+Corpo: `application/json`: CTeSimplificadoTagsV2In ou CTeSimplificadoV2In
+
+- `200`: PDF com a faixa SEM VALOR FISCAL; nada é gravado
+- `409`: O mesmo 409 da emissão, ou REPRESENTACAO_BLOQUEADA
+- `422`: Os mesmos erros de pedido da emissão
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `POST /v2/mdfe/previa`
+
+Papel de treino do MDF-e: o impresso do pedido, sem transmitir nem gravar
+
+Corpo: `application/json`: MDFeTagsV2In ou MDFeV2In
+
+- `200`: PDF com a faixa SEM VALOR FISCAL; nada é gravado
+- `409`: O mesmo 409 da emissão, ou REPRESENTACAO_BLOQUEADA
+- `422`: Os mesmos erros de pedido da emissão
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `POST /v2/{modelo}/previa`
+
+Papel de treino: o DANFE ou o cupom do pedido, sem transmitir nem gravar
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | ModeloV2 |  |
+| `formato` | query | não | a4\|simplificado\|cupom | NF-e: a4 (padrão) ou simplificado; NFC-e: cupom |
+| `largura` | query | não | 80\|58 | Largura da bobina do cupom da NFC-e, em mm: 80 (padrão) ou 58 |
+
+Corpo: `application/json`: PedidoV2NumeradoIn
+
+- `200`: PDF com a faixa SEM VALOR FISCAL; nada é gravado
+- `409`: O mesmo 409 da emissão, ou REPRESENTACAO_BLOQUEADA
+- `422`: Os mesmos erros de pedido da emissão
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
 ### `POST /v2/cte/documentos`
 
 Emite CT-e: numera, monta, assina, valida no XSD e transmite
@@ -6608,6 +6680,28 @@ Lista os grupos de código disponíveis para uma tag
 
 - `200`: Successful Response
 - `422`: Validation Error
+
+### `POST /v1/tributario/venda/calcular`
+
+Tributos da venda inteira, prontos para o pedido /v2 da NF-e e da NFC-e
+
+Corpo: `application/json`: TributosDaVendaIn
+
+- `200`: Successful Response
+- `422`: PEDIDO_INVALIDO: formato, desconto maior que a venda, frete sem mercadoria, item sem valor ou total que não cabe no leiaute (com `motivo`)
+- `503`: CALCULO_OCUPADO: a empresa já tem um cálculo grande em andamento e três em espera; repetir após `Retry-After`
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `POST /v1/tributario/devolucao/calcular`
+
+Tributos da devolução, total ou em partes, pelos valores da nota original
+
+Corpo: `application/json`: TributosDaDevolucaoIn
+
+- `200`: Successful Response
+- `422`: PEDIDO_INVALIDO: formato ou chave de acesso inválida
+- `503`: CALCULO_OCUPADO: a empresa já tem um cálculo grande em andamento e três em espera; repetir após `Retry-After`
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ## uso
 

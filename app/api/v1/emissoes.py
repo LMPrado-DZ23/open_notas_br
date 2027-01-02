@@ -398,33 +398,11 @@ async def emitir_nfse(
             status_code=200, content=saida.model_dump(mode="json")
         )
 
-    hoje = hoje_em_brasilia()
     try:
-        # Antes de criar a fatura: a chave continua livre para o mesmo pedido com a data.
-        data_da_nota(dados.competencia, dados.data_competencia, hoje)
-    except ErroCompetencia as exc:
+        invoice = fatura_da_emissao(dados, chave, tenant.id)
+    except ErroDeCliente:
         registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
-        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc), campo=CAMPO) from exc
-
-    invoice = Invoice(
-        tenant_id=tenant.id,
-        idempotency_key=chave,
-        status=StatusFatura.PENDENTE,
-        tipo_documento=TipoDocumento.NFSE,
-        origem=dados.origem,
-        ambiente=dados.ambiente,
-        valor_servico=dados.valor,
-        valor_desconto=dados.desconto(),
-        descricao_servico=dados.descricao,
-        # Sem competência explícita, usa o mês corrente: apuração consolida
-        # por competência e fatura sem essa informação ficaria fora da apuração.
-        competencia=mes_pedido(dados.competencia, dados.data_competencia, hoje),
-        tomador_documento=dados.tomador_documento,
-        tomador_nome=dados.tomador_nome,
-        tomador_email=str(dados.tomador_email) if dados.tomador_email else None,
-        referencia_externa=dados.referencia_externa,
-        payload=_payload_comparavel(dados.model_dump(mode="json")),
-    )
+        raise
     db.add(invoice)
     try:
         await db.flush()
@@ -451,6 +429,36 @@ async def emitir_nfse(
         transporte_municipal=transporte_municipal,
         confirmar_falha_local=confirmar_falha_local,
         retomada=False,
+    )
+
+
+def fatura_da_emissao(dados: EmissaoIn, chave: str, tenant_id: uuid.UUID) -> Invoice:
+    """A fatura do pedido, ainda fora da sessão: quem emite a grava; a prévia do `/v2` só a lê."""
+    hoje = hoje_em_brasilia()
+    try:
+        # Antes de criar a fatura: a chave continua livre para o mesmo pedido com a data.
+        data_da_nota(dados.competencia, dados.data_competencia, hoje)
+    except ErroCompetencia as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc), campo=CAMPO) from exc
+
+    return Invoice(
+        tenant_id=tenant_id,
+        idempotency_key=chave,
+        status=StatusFatura.PENDENTE,
+        tipo_documento=TipoDocumento.NFSE,
+        origem=dados.origem,
+        ambiente=dados.ambiente,
+        valor_servico=dados.valor,
+        valor_desconto=dados.desconto(),
+        descricao_servico=dados.descricao,
+        # Sem competência explícita, usa o mês corrente: apuração consolida
+        # por competência e fatura sem essa informação ficaria fora da apuração.
+        competencia=mes_pedido(dados.competencia, dados.data_competencia, hoje),
+        tomador_documento=dados.tomador_documento,
+        tomador_nome=dados.tomador_nome,
+        tomador_email=str(dados.tomador_email) if dados.tomador_email else None,
+        referencia_externa=dados.referencia_externa,
+        payload=_payload_comparavel(dados.model_dump(mode="json")),
     )
 
 

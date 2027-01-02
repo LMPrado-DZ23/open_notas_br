@@ -47,7 +47,7 @@ from app.api.v2.importacoes import declarar_envio
 from app.certificates.cofre import ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
 from app.consumidores.cota import LimiteDoConsumidor
-from app.contrato_v2 import processamento
+from app.contrato_v2 import calculo_fora_do_laco, processamento
 from app.core import marca_simulada, rastreamento, trace
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.circuit import CircuitoAberto
@@ -154,7 +154,7 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
                     resposta = await call_next(request)
                 if ausentes:
                     resposta.headers[avisos_do_impresso.CABECALHO] = (
-                        f"campos ausentes no XML: {', '.join(ausentes)}"
+                        avisos_do_impresso.valor_do_cabecalho(ausentes)
                     )
             except Exception:
                 duracao = (time.perf_counter() - inicio) * 1000
@@ -293,6 +293,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         await dispose_engine()
         await fechar_redis()
         await asyncio.to_thread(fora_do_laco.encerrar)
+        await asyncio.to_thread(calculo_fora_do_laco.encerrar)
         await asyncio.to_thread(rastreamento.desligar)
         logger.info("servico_encerrado")
 

@@ -107,6 +107,8 @@ class Retangulo:
     altura: float
     #: Cor de preenchimento como o PDF a escreve (`("rg", (r, g, b))`, `("k", (c, m, y, k))`); `None` só com traço.
     cor: tuple[str, tuple[float, ...]] | None
+    #: Pintado em `Darken`: só escurece o que está embaixo, não encobre.
+    escurece: bool = False
 
     @property
     def topo(self) -> float:
@@ -165,8 +167,9 @@ def _ler(pagina) -> Pagina:
         nome: str(fonte.get_object()["/BaseFont"]).lstrip("/")
         for nome, fonte in pagina["/Resources"]["/Font"].items()
     }
-    matriz, cor = [1.0, 0, 0, 1, 0, 0], None
-    pilha: list[tuple[list[float], object]] = []
+    matriz, cor, escurece = [1.0, 0, 0, 1, 0, 0], None, False
+    estados = pagina["/Resources"].get("/ExtGState", {})
+    pilha: list[tuple[list[float], object, bool]] = []
     pendentes: list[tuple[float, float, float, float]] = []
     texto = [1.0, 0, 0, 1, 0, 0]
     fonte, corpo = "", 0.0
@@ -178,9 +181,12 @@ def _ler(pagina) -> Pagina:
     for ordem, (operandos, operador) in enumerate(pagina.get_contents().operations):
         op = operador.decode()
         if op == "q":
-            pilha.append((matriz, cor))
+            pilha.append((matriz, cor, escurece))
         elif op == "Q":
-            matriz, cor = pilha.pop()
+            matriz, cor, escurece = pilha.pop()
+        elif op == "gs":
+            modo = estados[operandos[0]].get("/BM")
+            escurece = escurece if modo is None else modo == "/Darken"
         elif op == "cm":
             matriz = _vezes([float(v) for v in operandos], matriz)
         elif op in ("rg", "k", "g"):
@@ -215,6 +221,7 @@ def _ler(pagina) -> Pagina:
                         abs(x1 - x0),
                         abs(y1 - y0),
                         cor if preenche else None,
+                        escurece,
                     )
                 )
             pendentes = []
@@ -570,7 +577,7 @@ def marcas_encobertas(pagina: Pagina) -> list[str]:
         if any(
             r.x <= x <= r.direita and r.y <= y <= r.topo
             for x, y in pontos_da_marca(marca)
-            for r in (*(r for r in pagina.retangulos if r.cor), *pagina.imagens)
+            for r in (*(r for r in pagina.retangulos if r.cor and not r.escurece), *pagina.imagens)
             if r.ordem > marca.ordem
         )
     ]

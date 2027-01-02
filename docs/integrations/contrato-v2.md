@@ -41,6 +41,7 @@
 | `GET` | `/v2/cte-simplificado/documentos/{referencia}/pdf` | Representação impressa do CT-e Simplificado; sem prova, com a marca de sem valor fiscal | `referencia` (path, obrigatório), `If-None-Match` (header) |
 | `POST` | `/v2/cte-simplificado/documentos/{referencia}/reconsultar` | Consulta a autoridade pela chave do CT-e Simplificado e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/cte-simplificado/documentos/{referencia}/xml` | XML autorizado com o protocolo (cteSimpProc); em contingência, o assinado | `referencia` (path, obrigatório) |
+| `POST` | `/v2/cte-simplificado/previa` | Papel de treino do CT-e Simplificado: o impresso do pedido, sem transmitir nem gravar | — |
 | `POST` | `/v2/cte/documentos` | Emite CT-e: numera, monta, assina, valida no XSD e transmite | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/cte/documentos/{referencia}` | Estado do CT-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/cte/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
@@ -50,6 +51,7 @@
 | `GET` | `/v2/cte/documentos/{referencia}/pdf` | Representação impressa do CT-e; sem prova, com a marca de sem valor fiscal | `referencia` (path, obrigatório), `If-None-Match` (header) |
 | `POST` | `/v2/cte/documentos/{referencia}/reconsultar` | Consulta a autoridade pela chave do CT-e e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/cte/documentos/{referencia}/xml` | XML autorizado com o protocolo (cteProc); em contingência, o assinado | `referencia` (path, obrigatório) |
+| `POST` | `/v2/cte/previa` | Papel de treino do CT-e: o impresso do pedido, sem transmitir nem gravar | — |
 | `POST` | `/v2/cteos/documentos` | Emite CT-e OS: numera, monta, assina, valida no XSD e transmite | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/cteos/documentos/{referencia}` | Estado do CT-e OS com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/cteos/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
@@ -59,6 +61,7 @@
 | `GET` | `/v2/cteos/documentos/{referencia}/pdf` | Representação impressa do CT-e OS; sem prova, com a marca de sem valor fiscal | `referencia` (path, obrigatório), `If-None-Match` (header) |
 | `POST` | `/v2/cteos/documentos/{referencia}/reconsultar` | Consulta a autoridade pela chave do CT-e OS e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/cteos/documentos/{referencia}/xml` | XML autorizado com o protocolo (cteOSProc); em contingência, o assinado | `referencia` (path, obrigatório) |
+| `POST` | `/v2/cteos/previa` | Papel de treino do CT-e OS: o impresso do pedido, sem transmitir nem gravar | — |
 | `POST` | `/v2/dce/documentos` | Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-180) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/dce/documentos/{referencia}` | Estado da DC-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/dce/documentos/{referencia}/eventos` | Linha do tempo de eventos da DC-e com prova | `referencia` (path, obrigatório) |
@@ -78,6 +81,7 @@
 | `POST` | `/v2/mdfe/documentos/{referencia}/reconsultar` | Consulta a autoridade pela chave do MDF-e e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/mdfe/documentos/{referencia}/xml` | XML autorizado com o protocolo (mdfeProc); em contingência, o assinado | `referencia` (path, obrigatório) |
 | `GET` | `/v2/mdfe/nao-encerrados` | MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura) | `uf` (query, obrigatório), `ambiente` (query, obrigatório), `cnpj` (query) |
+| `POST` | `/v2/mdfe/previa` | Papel de treino do MDF-e: o impresso do pedido, sem transmitir nem gravar | — |
 | `POST` | `/v2/nf3e/documentos` | Emite a NF3e: confere, monta, assina, valida no XSD e transmite | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nf3e/documentos/{referencia}` | Estado da NF3e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nf3e/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
@@ -143,6 +147,7 @@
 | `POST` | `/v2/nfse-nacional/documentos/{referencia}/reconsultar` | Pergunta à SEFIN pela DPS e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
 | `POST` | `/v2/nfse-nacional/documentos/{referencia}/substituicao` | Substitui a NFS-e autorizada por uma nova, com referência própria (DPS com `subst`) | `referencia` (path, obrigatório), `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nfse-nacional/documentos/{referencia}/xml` | XML da NFS-e autorizada | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nfse-nacional/previa` | Papel de treino: o DANFSe do pedido, sem transmitir nem gravar | — |
 | `GET` | `/v2/nfse-nacional/series/{serie}` | Próximo número, último autorizado e lacunas da série da DPS | `serie` (path, obrigatório), `municipio` (query), `cnpj` (query), `ambiente` (query) |
 | `GET` | `/v2/pendentes` | O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência | `modelo` (query), `limite` (query), `deslocamento` (query) |
 | `GET` | `/v2/preflight` | O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente | `modelo` (query, obrigatório), `ambiente` (query, obrigatório), `cnpj` (query, obrigatório), `uf` (query), `municipio` (query), `serie` (query), `versao_qrcode` (query) |
@@ -183,6 +188,7 @@
 | `GET` | `/v2/{modelo}/importacoes/{importacao_id}/linhas` | Resultado por linha: situação, motivo e documento | `modelo` (path, obrigatório), `importacao_id` (path, obrigatório), `situacao` (query), `limite` (query), `deslocamento` (query) |
 | `GET` | `/v2/{modelo}/importacoes/{importacao_id}/recusadas` | CSV das linhas sem nota, com o motivo, pronto para corrigir e reenviar | `modelo` (path, obrigatório), `importacao_id` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/inutilizacoes` | Inutiliza uma faixa de numeração, idempotente por referência, com prova | `modelo` (path, obrigatório) |
+| `POST` | `/v2/{modelo}/previa` | Papel de treino: o DANFE ou o cupom do pedido, sem transmitir nem gravar | `modelo` (path, obrigatório), `formato` (query), `largura` (query) |
 | `GET` | `/v2/{modelo}/series/{serie}` | Próximo número, último autorizado e lacunas conhecidas da série | `modelo` (path, obrigatório), `serie` (path, obrigatório), `cnpj` (query), `ambiente` (query) |
 | `GET` | `/v2/{modelo}/status-servico` | Status do autorizador da UF (consStatServ); nunca emite | `modelo` (path, obrigatório), `uf` (query, obrigatório), `ambiente` (query) |
 
@@ -269,7 +275,7 @@
           "gIBSCBS": {
             "gCBS": {
               "pCBS_ppm": 9000,
-              "vCBS_cents": 45
+              "vCBS_cents": 40
             },
             "gIBSMun": {
               "pIBSMun_ppm": 0,
@@ -277,10 +283,10 @@
             },
             "gIBSUF": {
               "pIBSUF_ppm": 1000,
-              "vIBSUF_cents": 5
+              "vIBSUF_cents": 4
             },
-            "vBC_cents": 5000,
-            "vIBS_cents": 5
+            "vBC_cents": 4400,
+            "vIBS_cents": 4
           }
         },
         "cMunFim": "5300108",
@@ -300,7 +306,7 @@
           "gIBSCBS": {
             "gCBS": {
               "pCBS_ppm": 9000,
-              "vCBS_cents": 45
+              "vCBS_cents": 40
             },
             "gIBSMun": {
               "pIBSMun_ppm": 0,
@@ -308,10 +314,10 @@
             },
             "gIBSUF": {
               "pIBSUF_ppm": 1000,
-              "vIBSUF_cents": 5
+              "vIBSUF_cents": 4
             },
-            "vBC_cents": 5000,
-            "vIBS_cents": 5
+            "vBC_cents": 4400,
+            "vIBS_cents": 4
           }
         },
         "cMunFim": "5300108",
@@ -1144,6 +1150,36 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `cMotivo` | string | sim |
 | `xMotivo` | string ou null | não |
 
+### `NfseNacionalPreviaV2In` — `POST /v2/nfse-nacional/previa`
+
+O corpo obsoleto da emissão, mais `emitente_do_papel`, que a emissão não tem..
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `ajuste_bc` | AjusteBCIn ou null | não |
+| `atividade_evento` | AtividadeEventoIn ou null | não |
+| `obra` | ObraIn ou null | não |
+| `imovel` | ImovelIn ou null | não |
+| `bens_moveis` | lista de BemMovelIn ou null | não |
+| `condominios` | CondominiosIn ou null | não |
+| `idempotency_key` | null | não |
+| `valor` | number ou string | sim |
+| `descricao` | string | sim |
+| `competencia` | string ou null | não |
+| `data_competencia` | string ou null | não |
+| `tomador_documento` | string ou null | não |
+| `tomador_nome` | string ou null | não |
+| `tomador_email` | string ou null | não |
+| `referencia_externa` | string ou null | não |
+| `origem` | OrigemFatura | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `municipio_ibge` | string ou null | não |
+| `prestador_cnpj` | string ou null | não |
+| `referencia` | string | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `substitui_referencia` | string ou null | não |
+| `emitente_do_papel` | EmitenteDoPapelIn ou null | não |
+
 ### `ConfigurarDistribuicaoIn` — `POST /v2/recebidos/configurar`
 
 | Campo | Tipo | Obrigatório |
@@ -1421,6 +1457,15 @@ o cancelamento foi pedido e ainda não há desfecho provado; reconsulte o docume
   9, a off-line (rejeição 920, regra P12-48), e com as duas emitidas a no máximo 2 horas uma da outra
   (rejeição 914, regra 5P31-20; NT 2018.004 §2.7). Fora disso, e na NF-e, use o cancelamento comum (110111).
 - Com as duas emitidas na hora (`tpEmis` 1, 6 ou 7), cancele a que não foi entregue ao destinatário.
+
+## Papel de treino
+
+- `POST /v2/{modelo}/previa` (e as rotas `previa` da NFS-e nacional e dos transportes) devolve o PDF do documento
+  a partir do pedido da emissão, com a faixa SEM VALOR FISCAL em cada folha. Nada é transmitido, numerado nem
+  gravado.
+- A chave impressa leva o mês `00`, de propósito: a chave de um documento real leva o ano e o mês da emissão, e
+  não existe mês 00. Assim ela nunca coincide com a de uma nota de verdade. O dígito verificador é o certo, o
+  protocolo sai vazio e o QR Code aponta para um endereço `.invalid`, que não existe.
 
 ## Transportes
 
@@ -4136,6 +4181,7 @@ com o corpo igual. Confira no autorizador se o documento saiu antes de emitir co
 | `AUTORIZADOR_INACESSIVEL` | 504 | sim | `pode_ter_sido_processada` fala da operação fiscal da nota e só é false com prova de que nada foi enviado (recusa do motor antes de qualquer envio): então repita a MESMA requisição, com a mesma Idempotency-Key. Numa consulta sem resposta ele é true: a consulta só lê e pode ser repetida; não emita de novo até ela responder. No `/v2`, documento que ficou em `erro_envio` não é reenviado pela repetição (ela só devolve o gravado): emita com outra `referencia` e `substitui_referencia`. Nos demais casos, consulte a situação antes de reenviar |
 | `AUTORIZADOR_RECUSOU` | 502 | não | não repita o mesmo pedido: confira `motivo` (o que o autorizador devolveu) e corrija a causa (certificado, CNPJ consultado, ambiente) antes de tentar de novo |
 | `AUTORIZADOR_TIMEOUT` | 504 | sim | não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida |
+| `CALCULO_OCUPADO` | 503 | sim | repita o mesmo pedido depois do tempo de `Retry-After`, um cálculo grande por vez; com todas as vagas ocupadas, até ele pode ser recusado |
 | `CAPACIDADE_INDISPONIVEL` | 409 | não | consulte GET /v2/capacidades; não insista |
 | `CERTIFICADO_AUSENTE` | 422 | não | envie o A1 em POST /v1/me/certificados e ative com POST /v1/me/certificados/{id}/ativar |
 | `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | não | ative o certificado do CNPJ emitente em POST /v1/me/certificados |
@@ -4168,6 +4214,7 @@ com o corpo igual. Confira no autorizador se o documento saiu antes de emitir co
 | `LOTE_DFE_INCONSISTENTE` | 422 | não | não repita em seguida: cada pedido vai ao Ambiente Nacional e arrisca o 656; espere uma hora. Na NF-e, se o AN passar a responder 656, o controle adota o ultNSU dele e o trecho fica em intervalos_pulados, a buscar com consNSU. No NSU repetido da NF-e, o detail diz a saída. Se persistir, registre o caso com o autorizador |
 | `MANIFESTACAO_RECUSADA` | 422 | não | leia `cstat` e `motivo`; corrija o pedido (tipo, justificativa, prazo) antes de repetir. Repetir o mesmo pedido devolve a mesma recusa |
 | `MODELO_SEM_MOTOR` | 501 | não | consulte GET /v2/capacidades; não insista nesta rota até o modelo aparecer com `motor_v2: true` |
+| `NFSE_CINDOP_INVALIDO` | 422 | não | leia `situacao` e `data_referencia`; troque `c_ind_op` em PUT /v1/me/config-fiscal por um código vigente do Anexo VII (a tabela antiga vale até 2026-12-06 e a nova desde 2026-12-07). Repetir o pedido sem mudar a configuração devolve a mesma recusa |
 | `NFSE_ROTA_INDEFINIDA` | 422 | não | confirme o parâmetro `aderenteEmissorNacional` do município em fonte oficial e registre `aderente_confirmado_em` na configuração fiscal |
 | `NUMERO_EM_USO` | 409 | não | consulte GET /v2/{modelo}/series/{serie}; para reaproveitar número rejeitado use `substitui_referencia` |
 | `PEDIDO_INVALIDO` | 422 | não | corrija o campo citado em `detail` e envie de novo |

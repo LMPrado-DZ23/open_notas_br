@@ -19,12 +19,12 @@ faz — sem esse segundo passo um `rodoOS` inválido passaria como válido aqui 
 from __future__ import annotations
 
 import enum
-from functools import cache
 from pathlib import Path
 
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.cache_por_thread import CachePorThread
 from app.core.erro_seguro import falha_do_xsd
 from app.core.schemas import raiz_schemas
 
@@ -63,9 +63,9 @@ def _parser() -> etree.XMLParser:
     return etree.XMLParser(resolve_entities=False, no_network=True)
 
 
-@cache
+@CachePorThread
 def _schema(caminho: Path) -> etree.XMLSchema:
-    """Compila o XSD uma vez por processo. Trocar schema em runtime é deploy, não requisição."""
+    """Compila o XSD uma vez por thread. Trocar schema em runtime é deploy, não requisição."""
     if not caminho.is_file():
         raise ErroCTeOS(
             f"schema do CT-e OS ausente em {caminho}; veja src/notasbr/schemas/cte-4.00/ORIGEM.md"

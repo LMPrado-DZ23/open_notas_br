@@ -5293,6 +5293,7 @@ e a de carga saem com o tipo (`tpUnidTransp`, `tpUnidCarga`), e o papel traz o `
 - O documento auxiliar mostra a operação, como o real: sem "Impresso gerado do XML", sem "Campos não encontrados" e sem "QR CODE
   não presente". O que falta no XML volta no cabeçalho `X-Representacao-Avisos` da resposta da rota (nomes de campo do motor,
   nunca texto do XML). Vale para o DAMDFE e para cada impresso que passar ao modelo; os demais ainda têm as frases antigas.
+- Em 2027-01-01 a linha "Campos não encontrados" saiu também do DANFE A4, do DANFE Simplificado e das etiquetas de volume.
 \n
 ## 2026-12-28 — DACTE no modelo do Anexo II (figuras 5.1 e 5.2)
 
@@ -5697,6 +5698,154 @@ Toda DPS de homologação saía em 1.01, por erro de leitura da página de ender
 - O motivo `leiaute-sem-endpoint` do `X-DANFSe-Reserva` saiu: nenhum par atendido fica sem endpoint.
 
 Testes: `tests/test_nfse_homologacao_102.py`.
+
+## 2027-01-01 — `vProd` a até 1 centavo de quantidade x preço
+
+Código: `app/contrato_v2/tipos.py` (`produto_confere`), `app/contrato_v2/pedido.py`, `app/contrato_v2/avisos.py`. Testes:
+`tests/test_contrato_v2_pedido.py`. Fonte: `sources/oficiais/insumos-2026-12-03/nfe/manuais/Anexo-I-Leiaute-e-Regra-de-Validao-NF-e-e-NFC-e.pdf`,
+p. 93, I11-10 (629) e I11-20 (630), com a nota (*4) da p. 140: "Considerar uma tolerância de R$ 0,01 para mais ou para menos". A Visão
+Geral (`MOC7_Visao_Geral.pdf`, p. 127) repete a regra, e nenhuma nota técnica versionada a mudou. Sem migration.
+
+- **O problema.** A `/v2` só aceitava o centavo par no meio exato. O caixa e a etiqueta da balança arredondam o meio para cima, e a nota de uma
+  venda já cobrada era recusada: 0,5 x 29,97 = 14,985, etiqueta 14,99, motor 14,98.
+- **A regra.** O `vProd` informado passa quando está a até 1 centavo da conta arredondada. O MOC não diz se o meio sobe ou vai ao par, então vale
+  só o que cabe nos dois modos: 14,98 e 14,99, não 14,97 nem 15,00. Vai ao XML como veio.
+- **Em toda finalidade.** A 629 só existe na NF-e normal. Nas outras a `/v2` já conferia a conta, e continua, com a mesma folga.
+- **Unidade tributável (630).** Já era aviso, não recusa, e com folga. Passou a usar a mesma função.
+- **Totais exatos.** W07-10 (564) e W16-10 (610) somam o `vProd` informado, sem tolerância.
+- **`/v1`.** A emissão calcula o `vProd`; não há valor informado para recusar.
+- O arredondamento dos tributos não mudou.
+
+## 2027-01-01 — Tributos da venda: o código é da loja, e o que falta é dito
+
+Rota `POST /v1/tributario/venda/calcular`. Código: `app/contrato_v2/tributos_venda.py` (contas e conferência), `tributos_venda_campos.py` (o que cada
+código pede), `tributos_venda_schemas.py`, `app/api/v1/tributario_venda.py`. Testes: `tests/test_tributos_venda.py` (contas) e
+`tests/test_tributos_venda_tabela.py` (cada código emitido no simulador e validado no XSD); `tests/test_tributos_revisao.py`, as duas rotas. Sem migration.
+
+- **O problema.** `regime/calcular` faz um item por vez e escolhe o CST. A loja tem a venda inteira e o código de cada produto, e dois projetos
+  refariam rateio, totais e grupos fora do motor.
+- **As contas não se repetem.** Tributos, memória e grupos saem de `app/tributario/regimes.py`; totais, de `app/nfe/totais.py`; regras, das mesmas funções
+  da `/v2`. O item só volta `calculado` se passou por elas.
+- **Código da loja.** Confere regime, modelo e data, e nunca troca. Não coube: `recusado`, com a regra.
+- **Nada inventado.** Alíquota de UF e de município, MVA, redução, FCP, crédito do Simples, DIFAL e cClassTrib são informados. Faltou: `pendente`, com o
+  campo e de onde ele vem. FCP 0 tem de ser dito.
+- **Simples a consumidor de outro Estado, sem DIFAL.** A NA01-20 (694), exceção 12, dispensa o grupo no CRT 1 e no 4, e não há norma versionada que
+  cobre o valor fora do DAS. Sai com aviso.
+- **Simples sem a opção, desde 01/03/2027, sem `gTribSN`.** A NT 2026.005 v1.01 prevê o grupo, o algoritmo por item não foi publicado e nenhuma regra
+  vigente recusa a nota sem ele. Sai com aviso.
+- **Simples com a opção.** A resposta traz `tpRegimeIBSCBS` 1 em `v2.emitente`: sem ele a tabela do item 2.3 da NT veda o `gIBSCBS`.
+- **PIS, COFINS e IPI no DAS.** CST 01 a 03 (e IPI 00 e 50) ficam pendentes: não há norma versionada que mande destacá-los no item. Os de "outras
+  operações" saem zerados.
+- **Rateio.** Frete e seguro entre mercadorias; outras despesas e desconto entre todos. O centavo que sobra vai à maior fração e, no empate, ao
+  primeiro item.
+- **Nota que não cobra.** O CFOP (indicadores de remessa e retorno da Tabela CFOP, e a lista `CFOP_SEM_COBRANCA`) leva a `tPag` 90 na NF-e. A loja pode
+  dizer o contrário. A NFC-e não aceita `tPag` 90 (899).
+- **ICMS desonerado deduzido do preço (`indDeduzDeson` 1) nas bases do PIS, da COFINS, do IBS e da CBS: sem fonte.** As leis do PIS e da COFINS
+  (10.637/2002 e 10.833/2003, art. 1º, §3º, V, a; 9.718/1998, art. 3º, §2º, I) excluem o desconto incondicional, e a NT 2023.004 v1.20 (§2.2.1, N28b) diz só
+  que o desonerado deduz do valor do item. A LC 214/2025, art. 12, §3º, define o desconto incondicional por características que o desonerado pode ter; a única
+  fórmula oficial da base (NT 2025.002 v1.53, UB16-10, p. 43) não o subtraía, estava "aguardando orientação normativa" e saiu sem substituta na v1.60. A mesma
+  NT o subtrai do `vItem` (VB01-10), que é total, não base. As linhas ficam `pendente` (`ICMS_DESONERADO_NA_BASE_SEM_FONTE`) até a loja informar
+  `excluir_desonerado_pis_cofins` e `excluir_desonerado_ibs_cbs`. A `/v2` não mudou: aceita a nota com a base que vier.
+- **CFOP 5501, 5502, 6501 e 6502 cobram.** A Tabela CFOP os marca como remessa, e a Lei 10.637/2002, art. 5º, III, os trata por venda a comercial exportadora.
+- **ISS retido** não passa do ISS do item. **Avisos** quando a alíquota por unidade do monofásico não é a da tabela nacional e quando `aliquota_cbs_ppm` não
+  entra em conta nenhuma.
+- **Fora.** Diferimento e crédito presumido do IBS e da CBS, ST por pauta, importação e Imposto Seletivo.
+
+## ADR-029 — Devolução aceita 1 centavo na conta do PIS, da COFINS, do ICMS diferido e do FCP do DIFAL (2027-01-01)
+
+Status: aceita. Código: `app/contrato_v2/regras.py` (`TOLERANCIA_DEVOLUCAO`). Testes: `tests/test_contrato_v2_regras.py`.
+Fonte: MOC 7.0, Anexo I. Estende a ADR-028, que continua valendo para o IPI (5 centavos).
+
+### Contexto
+
+Devolvendo em partes uma venda de 3 x R$ 10,00 com PIS de 1,65% (R$ 0,50), as partes que fecham a nota original são 0,16, 0,17
+e 0,17. A `/v2` recusava as de 0,17, porque 10,00 x 1,65% arredonda para 0,16. O que o MOC confere em cada item, e o que a
+`/v2` fazia na devolução:
+
+| Conta do item | Regra do MOC | `/v2` na devolução | Mudou |
+|---|---|---|---|
+| ICMS dos CST 00, 10, 20 e 70 | 528 (p. 111), só `finNFe` 1, 1 centavo | não confere | não |
+| ICMS do CST 90, ICMS-ST, `vCredICMSSN` | nenhuma | não confere | não |
+| ICMS da operação e diferido, CST 51 | 351 e 352 (p. 110), toda finalidade, 1 centavo | exata | **1 centavo** |
+| ICMS do CST 51 = operação - diferido | 353 (p. 110), sem tolerância | exata | não |
+| FCP e FCP-ST | 860 (p. 111 e 112), só `finNFe` 1, 1 centavo | não confere | não |
+| FCP do DIFAL | 793 (p. 117), toda finalidade, 1 centavo | exata | **1 centavo** |
+| ICMS do DIFAL | 815 e 816 (p. 117), implementação futura | não confere | não |
+| ICMS monofásico | 962 e 964 (NT 2023.001), só `finNFe` 1, 1 centavo | não confere | não |
+| PIS, COFINS e as ST deles | nenhuma (p. 118 e 119) | exata | **1 centavo** |
+| IPI | nenhuma (p. 118) | 5 centavos (ADR-028) | não |
+| ISSQN | nenhuma (p. 119) | exata | não: serviço não se devolve por nota de mercadoria |
+| IBS e CBS, monofásicos inclusive | NT 2025.002-RTC, 1 centavo | 1 centavo | não |
+| `vIBS` = UF + município | 1150, sem tolerância | exata | não |
+
+### Decisão
+
+1. Só com `finNFe` 4, o PIS, a COFINS, o ICMS da operação e o diferido do CST 51 e o FCP do DIFAL aceitam 1 centavo de diferença
+   na conta do item, para mais ou para menos. Acima disso, `TRIBUTO_INCONSISTENTE`, como antes.
+2. As somas e os totais da nota continuam exatos, e as outras finalidades não mudam.
+
+### Consequências
+
+- Um centavo basta quando cada parte é o acumulado até ela menos o acumulado até a anterior, com o imposto acumulado tirado da base
+  acumulada: a diferença para a conta refeita fica abaixo de 1,5 centavo, e em centavos inteiros isso é no máximo 1.
+- Na venda normal, as regras 351, 352 e 793 também dão 1 centavo, e a `/v2` segue exata: é mais rígida que o MOC, por escolha.
+- Não confirmado na SEFAZ.
+
+## 2027-01-01 — Tributos da devolução: pelos valores da nota original, em partes que fecham
+
+Rota `POST /v1/tributario/devolucao/calcular`. Código: `app/contrato_v2/partes.py` (a divisão), `tributos_devolucao.py` (códigos, grupos e
+conferência), `tributos_devolucao_schemas.py`, `app/api/v1/tributario_devolucao.py`. Testes: `tests/test_tributos_devolucao.py` e
+`tests/test_propriedade_partes_da_devolucao.py`. Sem migration. A tolerância da `/v2` é a da ADR-029.
+
+- **Nunca a alíquota de hoje.** Base, imposto, alíquota, desconto e frete vêm do item original, no formato do pedido `/v2`.
+- **Acumulado menos acumulado anterior, para baixo.** O imposto acumulado sai da base acumulada; o que a nota arredondou para cima entra em cada
+  acumulado, para a base inteira dar o valor dela. Nenhuma parte é negativa, a soma é a nota e a conta de cada parte fica a no máximo 1 centavo. Para
+  baixo porque é o que a loja faz no caixa antes da nota (R$ 29,00 em três: 9,66, 9,67, 9,67), e o limite é o mesmo do meio centavo.
+- **Quantidade exata.** Aceita fração (1/12 de caixa). O dinheiro sai da fração; `qCom` e `qTrib`, com 4 casas (MOC 7.0, Anexo I, I10 e I14), fecham na
+  última parte.
+- **Cupom devolvido.** `refNFe` aceita a chave de modelo 65 (BA02; a BA02-35 da NT 2026.002 v1.11 poupa a devolução). Sem CPF, a NF-e ainda exige
+  destinatário (E01-20, 719). A E02-20 (220), que veda o CNPJ do emitente, é só do modelo 65. Nenhuma fonte versionada manda usá-lo: o contador confirma.
+- **O dinheiro é o total da parte na nota original.** `valor_a_devolver_cents` sai da soma da emissão (`somar`) sobre a mesma parte com todos os grupos da
+  original, na data dela. Não há lista de campos: parcela que entra no total da nota entra aqui. O que passa do total desta nota vira aviso.
+- **Chave impossível é `CHAVE_INVALIDA` (422).** Dígito (547), UF (522), ano antes de 2006, mês fora de 01 a 12 ou depois da devolução (524) e modelo que não
+  seja 55, 65 ou 59 (679), todas do MOC 7.0, Anexo I, BA02. Na chave do CF-e a série é o número do SAT e o número tem 6 dígitos.
+- **Árvore livre é conferida antes da conta.** `gIBSCBSMono` e `gCredPresIBSZFM` chegam sem forma no pedido; o leiaute os confere antes de a divisão ler dentro.
+- **O que já voltou é de quem chama.** A rota não grava nada. Passou da quantidade da nota: `recusado`.
+- **Códigos.** Na devolução de venda, o que a loja não informa é o da nota original, com aviso no PIS e na COFINS. Na de compra, PIS, COFINS e o código
+  de ICMS de outro regime são pedidos: o do fornecedor não serve.
+- **Simples e MEI devolvendo compra.** O grupo sai com o CSOSN da loja, sem valor, e base, imposto e número da nota vão em `infCpl` (Resolução CGSN 140/2018,
+  art. 59, § 7º; o § 9º, da NF-e, afasta só os §§ 5º e 6º). Com `destacar_icms`, o CSOSN 900 leva os valores: há Estado que os pede nos campos, e a
+  escolha é da loja com o contador.
+- **IPI.** Vai em `impostoDevol`, com o percentual devolvido, ou no grupo do IPI se a loja informar o CST.
+- **IBS e CBS.** Nota de antes de 2027, devolvida depois de 01/03/2027: sem o grupo (NT 2025.002-RTC v1.62, UB12-10, exceção 1). De janeiro ou
+  fevereiro de 2027: só a classificação (UB13-30, exceção 1), porque não havia incidência. Os demais: a parte da nota.
+- **Sem fonte: o IBS e a CBS do fornecedor na devolução feita pelo Simples sem a opção.** Nenhuma norma versionada diz como devolvê-los. Saem no texto,
+  fora do total, com aviso.
+- **Fora.** Serviço, importação, compra governamental e os grupos de crédito e estorno do IBS e da CBS.
+
+## 2027-01-01 — Cálculo grande de tributos sai do processo da API
+
+Uma venda ou devolução de 990 itens é conta em Python puro. Na thread da rota ela disputava o GIL: com 12 pedidos desses de uma empresa, o
+`/health` chegou a 24,5 s e a venda de 1 item de outra empresa a 24,8 s. Código: `app/contrato_v2/calculo_fora_do_laco.py`. Testes:
+`tests/test_tributos_processo.py`.
+
+- **O custo é linear, e um quarto era leitura repetida.** O leiaute percorria o modelo do XSD a cada item; agora cada grupo guarda os próprios nomes e
+  elementos (`app/nfe/leiaute.py`). CPU de 990 itens: devolução de 3,45 para 2,44 s, venda de 3,23 para 2,34 s. O restante são as regras de cada item.
+  Resultado igual ao do código anterior em 28.726 casos sorteados (vendas, devoluções, árvores do leiaute e escolha de grupo), com e sem erro.
+- **O mesmo mecanismo do PDF, com filhos próprios.** `Calculadora` é o `Gerador` de `app/danfe/fora_do_laco.py`: duas vagas por processo da API, uma por
+  empresa e uma por consumidor, e a fila dele (3 por empresa, 5 por consumidor, 20 s). O que passa recebe `503 CALCULO_OCUPADO` com `Retry-After`. A
+  conta que passa de 60 s é interrompida com a mesma recusa. Cada filho ocupa perto de 120 MB e nasce no primeiro pedido grande.
+- **Validar o pedido e escrever a resposta vão junto.** Com só a conta fora, 12 pedidos ainda seguravam o laço por 2,6 a 3,7 s: 0,1 s de Pydantic por pedido.
+  A rota recebe o corpo como veio, e o OpenAPI continua mostrando o modelo. A conferência de texto do XML 1.0 de toda a API
+  (`app/core/texto_limpo.py`) olha todos os textos de uma vez, e só monta o caminho quando há erro: de 76 para cerca de 15 ms em 990 itens.
+- **Mais de 20 itens vão ao processo.** Com o filho pronto, thread e processo levam o mesmo tempo em todo tamanho (1 item, 5 ms nos dois; 20 itens, 57 e
+  59 ms; 100 itens, 302 e 330 ms). O limite vem da fila: o pedido que vai ao processo pode esperar outro da mesma empresa, e o pequeno não espera
+  nenhum. Vinte itens são cerca de 60 ms, o tempo de uma requisição comum.
+- **Medida depois**, no servidor de verdade e com a máquina a 100%: 12 devoluções de 990 itens juntas deixam o `/health` em 26 ms, com pior caso de 0,53 s, e a
+  venda de 1 item de outra empresa em 38 ms, com pior caso de 0,52 s. Doze vendas de 20 itens, na thread, chegam perto de 1 s por um instante.
+- **Nulo vale ausente no pedido inteiro.** O campo nulo some antes da validação, e a lista vazia também, dentro dos grupos de árvore livre: a conta e o
+  `calculo.id` são os do pedido sem o campo.
+- **A emissão da `/v2` com 990 itens continua na API.** Tem o mesmo mal, anterior a esta rota, e fica para lote próprio.
 
 ## 2026-12-31 — Isolamento entre empresas: inventário, circuito, slug e autorização de frete
 

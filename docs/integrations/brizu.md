@@ -37,8 +37,8 @@ Depende da empresa, e o motor não resolve sozinho:
 - **município aderente** ao Emissor Nacional da NFS-e, ou a integração municipal quando não for;
 - **CSC**: só para o QR Code v2 da NFC-e pela rota `/v1`. O `/v2`, usado aqui, monta o QR Code v3, que não usa CSC;
 - **produção habilitada** para a empresa pela operação da instalação (`PUT /v1/admin/tenants/{tenant_id}/producao`);
-- **regime, NCM, CFOP, CSOSN/CST, código do serviço e alíquotas**: quem decide é o contador. O motor confere e monta,
-  não calcula nem corrige o tributo da NFC-e e da NF-e.
+- **regime, NCM, CFOP, CSOSN/CST, código do serviço e alíquotas**: quem decide é o contador. Com eles, o motor calcula os
+  impostos da nota de produto (seção 2.2); não troca código nem supõe alíquota que depende de lei estadual ou municipal.
 
 ## 1. Preparar a empresa (uma vez)
 
@@ -245,7 +245,109 @@ Idempotency-Key: brizu:ag-9876:producao
 }
 ```
 
-### 2.2 Produto: NFC-e
+### 2.2 Produto: calcular os impostos
+
+Mande a venda com a classificação que o contador deu a cada produto. O motor devolve os grupos de imposto de cada item, o
+total e a identificação do cálculo, prontos para o pedido da nota. Nada é gravado nem enviado à SEFAZ.
+
+<!-- exemplo: status=200 espera=situacao:calculado espera=valor_da_nota_cents:3500 espera=total_a_pagar_cents:3500 espera=v2.itens.0.ICMS.CSOSN:102 -->
+```http
+POST /v1/tributario/venda/calcular
+
+{
+  "modelo": "65",
+  "regime": "simples_nacional",
+  "simples_regime_regular": false,
+  "data_emissao": "2027-01-15",
+  "uf_emitente": "GO",
+  "itens": [
+    {
+      "NCM": "33059000",
+      "CFOP": "5102",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 3500,
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "102"
+      },
+      "PIS": {
+        "CST": "49"
+      },
+      "COFINS": {
+        "CST": "49"
+      }
+    }
+  ]
+}
+```
+
+- `data_emissao` é o dia da nota em Brasília: a regra muda com a data;
+- desconto, frete, seguro e outras despesas da venda inteira vão no cabeçalho (`vDesc_cents`, `vFrete_cents`, `vSeg_cents`,
+  `vOutro_cents`): o motor rateia entre os itens, e a soma fecha no centavo;
+- `total_a_pagar_cents` é o que `pag.detPag` tem de somar;
+- na NF-e (`"modelo": "55"`), mande também `uf_destino`, `indFinal` e `indIEDest`, iguais aos do pedido da nota;
+- na devolução, a rota é `POST /v1/tributario/devolucao/calcular`, com os valores da nota original.
+
+Faltou um dado, `situacao` volta `pendente`, `v2` volta nulo, e `pendencias` diz o campo e onde achá-lo. Aqui o CSOSN 101, que
+dá crédito ao comprador, foi sem a alíquota do crédito. Não emita antes de resolver:
+
+<!-- exemplo: status=200 espera=situacao:pendente espera=v2:none espera=itens.0.pendencias.0.campo:itens[1].ICMS.pCredSN_ppm -->
+```http
+POST /v1/tributario/venda/calcular
+
+{
+  "modelo": "55",
+  "regime": "simples_nacional",
+  "simples_regime_regular": false,
+  "data_emissao": "2027-01-15",
+  "uf_emitente": "GO",
+  "uf_destino": "GO",
+  "indFinal": "0",
+  "indIEDest": "1",
+  "itens": [
+    {
+      "NCM": "33059000",
+      "CFOP": "5102",
+      "qCom_dec": "1.0000",
+      "vUnCom_cents": 3500,
+      "ICMS": {
+        "orig": "0",
+        "CSOSN": "101"
+      },
+      "PIS": {
+        "CST": "49"
+      },
+      "COFINS": {
+        "CST": "49"
+      }
+    }
+  ]
+}
+```
+
+Com `recusado`, o código não serve àquele regime, modelo ou data, e `recusas` diz a regra. Com `calculado`, junte a resposta ao
+pedido da nota:
+
+<!-- exemplo: python -->
+```python
+def com_tributos(pedido: dict, resposta: dict) -> dict:
+    """O pedido da nota com os impostos calculados: só existe quando `situacao` é `calculado`."""
+    v2 = resposta["v2"]
+    return {
+        **pedido,
+        "emitente": {**pedido["emitente"], **v2["emitente"]},
+        "itens": [
+            {**item, **tributos}
+            for item, tributos in zip(pedido["itens"], v2["itens"], strict=True)
+        ],
+        "total": v2["total"],
+        "calculo": v2["calculo"],
+    }
+```
+
+Venda com mais de 20 itens pode receber `503 CALCULO_OCUPADO`: repita depois do tempo de `Retry-After`.
+
+### 2.3 Produto: NFC-e
 
 A `referencia` tem exatamente 32 letras ou números, vai no corpo e repetida no cabeçalho `Idempotency-Key`, e é o nome
 da nota nas outras rotas. Derive-a do atendimento, para a repetição achar a mesma:
@@ -267,7 +369,7 @@ Os pontos que costumam travar na primeira tentativa:
 - os totais são seus: o motor soma de novo e recusa divergência (`TOTAL_DIVERGENTE`);
 - `pag` é obrigatório; cartão e PIX levam `card`, com `tpIntegra: "2"` quando o pagamento não é integrado ao emissor;
 - consumidor não identificado vai sem `destinatario`;
-- `calculo` identifica quem calculou o tributo; o motor só guarda;
+- `calculo` identifica quem calculou o tributo: o da resposta da seção 2.2, ou o seu, se o Brizu calcular por conta própria;
 - a UF pode exigir a vinculação do pagamento eletrônico à nota. Em Goiás, veja "Pagamento depois da emissão (ECONF)" em
   [`contrato-v2.md`](contrato-v2.md) e confirme com o contador.
 
@@ -839,7 +941,7 @@ Idempotency-Key: brizu:ag-9890
 
 ### 7.2 Produto
 
-Na simulação, `cenario_simulacao: "sem_resposta"` reproduz a queda. A resposta é `504`. Abaixo, "corpo de 2.2" é o
+Na simulação, `cenario_simulacao: "sem_resposta"` reproduz a queda. A resposta é `504`. Abaixo, "corpo de 2.3" é o
 JSON da NFC-e daquela seção; o bloco mostra só os campos que mudam.
 
 <!-- exemplo: status=504 corpo=nfce espera=pode_ter_sido_processada:true -->

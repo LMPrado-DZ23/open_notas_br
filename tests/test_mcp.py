@@ -606,6 +606,11 @@ class TestFerramentasConferemComOpenapi:
         }
         # As prévias são `POST` na API, mas só calculam: sem confirmação e marcadas como leitura.
         sem_efeito = {f.nome for f in FERRAMENTAS if f.metodo == "POST" and not f.escrita}
-        assert sem_efeito == {"previa_tributos", "previa_ibs_cbs_nfse"}
+        assert sem_efeito == {
+            "previa_tributos",
+            "previa_ibs_cbs_nfse",
+            "calcular_tributos_da_venda",
+            "calcular_tributos_da_devolucao",
+        }
         assert all(f.metodo in {"GET", "POST"} for f in FERRAMENTAS)
         assert all(f.metodo == "POST" for f in FERRAMENTAS if f.sem_efeito)

@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from io import BytesIO
 
 import pytest
 from app.danfe import gerar
 from app.danfe.avisos_do_impresso import CABECALHO, coletar
 from app.main import criar_app
+from pypdf import PdfReader
 
 from tests import golden_documentos as g
 from tests.construir import sem_campo
 from tests.damdfe_modais import MODAIS, mdfe_do_modal
-from tests.impressos_comum import ler_paginas
+from tests.impressos_comum import VARIANTES, XML_POR_REPRESENTACAO, ler_paginas
 from tests.test_contrato_v2_nfse import tenant
 from tests.test_integracoes import cabecalho
 
@@ -94,3 +96,25 @@ def test_o_openapi_declara_o_cabecalho_de_avisos_nas_rotas_de_impresso() -> None
             ):
                 sem.append(f"{metodo} {caminho}")
     assert sem == []
+
+
+#: Marcas de trabalho e recados do projeto: não saem em modelo nenhum, nem no texto nem nos metadados do arquivo.
+INTERNO = re.compile(
+    r"open.?notas|A VALIDAR|\bTODO\b|\bFIXME\b|\bONB\b|Campos não encontrados|prevalece|"
+    r"[Gg]erado (localmente|por)|\bno XML\b",
+)
+TODOS = [
+    *((f"{d}/{f}", d, f, xml) for (d, f), xml in XML_POR_REPRESENTACAO.items()),
+    *((f"{d}/{f}/variante", d, f, xml) for (d, f), xml in VARIANTES.items()),
+]
+
+
+@pytest.mark.parametrize(
+    ("documento", "formato", "xml"), [c[1:] for c in TODOS], ids=[c[0] for c in TODOS]
+)
+def test_nenhum_modelo_imprime_texto_interno(documento, formato, xml) -> None:
+    leitor = PdfReader(BytesIO(gerar(documento, xml(), formato=formato)))
+    escrito = " ".join(pagina.extract_text() for pagina in leitor.pages)
+    metadados = " ".join(str(v) for k, v in (leitor.metadata or {}).items() if k != "/Producer")
+    assert INTERNO.findall(escrito) == []
+    assert INTERNO.findall(metadados) == [], metadados

@@ -17,6 +17,7 @@ from app.danfe import (
     gerar,
     obter,
 )
+from app.danfe.avisos_do_impresso import coletar
 from app.danfe.nfe import DanfeSimplificado, Danfse, extrair_nfe, gerar_danfe_simplificado
 from pypdf import PdfReader
 
@@ -144,9 +145,6 @@ class TestPdf:
     def test_protocolo_no_documento(self, pdf: bytes) -> None:
         assert "135250000000001" in texto_do_pdf(pdf)
 
-    def test_rodape_declara_ressalva_de_leiaute(self, pdf: bytes) -> None:
-        assert "A VALIDAR" in texto_do_pdf(pdf)
-
     def test_campos_ausentes_viram_aviso(self) -> None:
         from tests.construir import sem_campo
 
@@ -154,8 +152,9 @@ class TestPdf:
         dados = extrair_nfe(xml)
         assert "destinatario_nome" in dados.ausentes
 
-        texto = texto_do_pdf(gerar_danfe_simplificado(dados))
-        assert "Campos não encontrados" in texto
+        with coletar() as avisados:
+            texto = texto_do_pdf(gerar_danfe_simplificado(dados))
+        assert "destinatario_nome" in avisados and "Campos não encontrados" not in texto
 
 
 class TestDispatch:

@@ -285,6 +285,8 @@ PREVIAS = {
     "POST /v1/tributario/simples/previa",
     "POST /v1/tributario/simples/apuracao",  # provada em test_simples_apuracao_rota.py
     "POST /v1/tributario/regime/calcular",
+    "POST /v1/tributario/devolucao/calcular",  # provada em test_tributos_devolucao.py
+    "POST /v1/tributario/venda/calcular",  # provada em test_tributos_venda.py
     "POST /v1/tributario/calcular",
     "POST /v1/tributario/simular",
     "POST /v1/tax/simular",

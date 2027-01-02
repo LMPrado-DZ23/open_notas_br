@@ -275,6 +275,69 @@ export interface CalculoPorRegime {
   avisos: string[];
 }
 
+/** Resposta de `POST /v1/tributario/venda/calcular`: dinheiro em centavos; itens contados a partir de 1. */
+export interface TributosDaVenda {
+  situacao: "calculado" | "pendente" | "recusado";
+  crt: string;
+  /** Para juntar ao pedido da `/v2`; `null` enquanto houver pendência ou recusa. */
+  v2: {
+    emitente: Record<string, string>;
+    itens: Array<Record<string, unknown>>;
+    total: Record<string, unknown>;
+    calculo: { id: string; motor: string; arredondamento: string };
+  } | null;
+  valor_das_mercadorias_cents: number;
+  /** O que os tributos somam ao preço. */
+  acrescimos: {
+    vST_cents: number;
+    vFCPST_cents: number;
+    vICMSMonoReten_cents: number;
+    vIPI_cents: number;
+    vIBS_cents: number;
+    vCBS_cents: number;
+    soma_cents: number;
+  } | null;
+  valor_da_nota_cents: number | null;
+  /** O que `pag.detPag` tem de fechar; 0 quando a nota não cobra nada, e `razao_do_total` diz por quê. */
+  total_a_pagar_cents: number | null;
+  razao_do_total: string | null;
+  itens: Array<{
+    item: number;
+    situacao: "calculado" | "pendente" | "recusado";
+    v2: Record<string, unknown> | null;
+    memoria: CalculoPorRegime["tributos"];
+    pendencias: Array<{ campo: string; motivo: string; detalhe: string }>;
+    recusas: Array<{ campo: string; regra: string; esperado: unknown; recebido: unknown }>;
+  }>;
+  pendencias: Array<{ campo: string; motivo: string; detalhe: string }>;
+  avisos: Array<{ codigo: string; mensagem: string; fonte: string; item: number | null }>;
+}
+
+/** Resposta de `POST /v1/tributario/devolucao/calcular`: dinheiro em centavos; itens contados a partir de 1. */
+export interface TributosDaDevolucao {
+  situacao: TributosDaVenda["situacao"];
+  crt: string;
+  /** Partes prontas do pedido da `/v2`; `null` enquanto houver pendência ou recusa. */
+  v2: {
+    finNFe: "4";
+    tpNF: "0" | "1";
+    NFref: Array<{ refNFe: string }>;
+    emitente: Record<string, string>;
+    itens: Array<Record<string, unknown>>;
+    total: Record<string, unknown>;
+    pag: Record<string, unknown>;
+    /** Texto com os valores que não foram aos campos próprios. */
+    infCpl: string | null;
+    calculo: { id: string; motor: string; arredondamento: string };
+  } | null;
+  /** O que esta devolução vale; o pagamento da nota é 0. */
+  valor_da_nota_cents: number | null;
+  acrescimos: TributosDaVenda["acrescimos"];
+  fora_dos_campos: Record<string, number>;
+  itens: Array<Omit<TributosDaVenda["itens"][number], "memoria">>;
+  avisos: TributosDaVenda["avisos"];
+}
+
 export interface SimulacaoDocumento {
   itens: Array<{
     descricao: string | null;
@@ -517,7 +580,8 @@ export type CodigoErro =
   | "LOGO_GRANDE_DEMAIS"
   | "LOGO_PIXELS_DEMAIS"
   | "LOGO_ILEGIVEL"
-  | "LOGO_OCUPADO";
+  | "LOGO_OCUPADO"
+  | "CALCULO_OCUPADO";
 
 /** Integra Contador (ADR 0042): ambiente do simulador em processo ou do gateway do Serpro. */
 export type AmbienteIntegra = "simulacao" | "producao";
@@ -3662,6 +3726,34 @@ export class ClienteNotas {
     });
   }
 
+  /**
+   * `POST /v1/tributario/venda/calcular` — tributos da venda inteira, prontos para o pedido da `/v2`.
+   *
+   * Vai a venda com a classificação que a loja já tem (NCM, CFOP, CSOSN ou CST). O que volta em `v2` é juntado ao
+   * pedido sem retoque. Dado que falta deixa a `situacao` em `pendente`, com o campo exato e `v2` nulo.
+   */
+  tributosDaVenda(pedido: Record<string, unknown>): Promise<TributosDaVenda> {
+    return this.pedir<TributosDaVenda>("/v1/tributario/venda/calcular", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
+   * `POST /v1/tributario/devolucao/calcular` — a parte devolvida de uma nota, pelos valores dela.
+   *
+   * Cada item leva o original como foi no pedido da `/v2`, o que volta agora e o que já voltou. O controle do que já voltou é
+   * de quem chama: a soma das devoluções fecha a nota original no centavo.
+   */
+  tributosDaDevolucao(pedido: Record<string, unknown>): Promise<TributosDaDevolucao> {
+    return this.pedir<TributosDaDevolucao>("/v1/tributario/devolucao/calcular", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
   /** `POST /v1/tributario/calcular` — aritmética com memória de cálculo.
    *
    * `aliquota` é **percentual**: `18` = 18%. A resposta traz `modo` e `fonte_*`.
@@ -3929,6 +4021,24 @@ export class ClienteNotas {
   async xmlV2(modelo: ModeloV2, referencia: string): Promise<string> {
     const resposta = await this.obterBruto(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/xml`);
     return resposta.text();
+  }
+
+  /**
+   * `POST /v2/{modelo}/previa` — papel de treino: o PDF do pedido da emissão, com a faixa SEM VALOR FISCAL. Nada é
+   * transmitido, numerado nem gravado, e não precisa de certificado. `formato` é da NF-e e da NFC-e.
+   */
+  async previaV2(
+    modelo: "nfe" | "nfce" | "nfse-nacional" | "cte" | "cteos" | "cte-simplificado" | "mdfe",
+    pedido: Record<string, unknown>,
+    opcoes: { formato?: "a4" | "simplificado" | "cupom"; largura?: "80" | "58" } = {},
+  ): Promise<ArrayBuffer> {
+    const consulta = new URLSearchParams(opcoes).toString();
+    const resposta = await this.obterBruto(`/v2/${modelo}/previa${consulta ? `?${consulta}` : ""}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+    return resposta.arrayBuffer();
   }
 
   /** `GET /v2/{modelo}/documentos/{referencia}/pdf` — a representação impressa; `largura` é a bobina da NFC-e. */
@@ -4369,7 +4479,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 498 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 506 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -5946,6 +6056,11 @@ export class Rotas {
     return this.#chamar("GET", `/v1/tributario/codigos/${encodeURIComponent(grupo)}`, opcoes);
   }
 
+  /** `POST /v1/tributario/devolucao/calcular` — Tributos da devolução, total ou em partes, pelos valores da nota original */
+  postV1TributarioDevolucaoCalcular(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/tributario/devolucao/calcular`, opcoes);
+  }
+
   /** `GET /v1/tributario/grupos` — Lista os grupos de código disponíveis para uma tag */
   getV1TributarioGrupos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/tributario/grupos`, opcoes);
@@ -5969,6 +6084,11 @@ export class Rotas {
   /** `POST /v1/tributario/simular` — Pré-visualiza o documento: valores e tributos por item, com memória, antes de emitir */
   postV1TributarioSimular(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v1/tributario/simular`, opcoes);
+  }
+
+  /** `POST /v1/tributario/venda/calcular` — Tributos da venda inteira, prontos para o pedido /v2 da NF-e e da NFC-e */
+  postV1TributarioVendaCalcular(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/tributario/venda/calcular`, opcoes);
   }
 
   /** `GET /v1/version` — Versão do serviço e do contrato */
@@ -6146,6 +6266,11 @@ export class Rotas {
     return this.#chamar("GET", `/v2/cte-simplificado/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
 
+  /** `POST /v2/cte-simplificado/previa` — Papel de treino do CT-e Simplificado: o impresso do pedido, sem transmitir nem gravar */
+  postV2CteSimplificadoPrevia(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cte-simplificado/previa`, opcoes);
+  }
+
   /** `POST /v2/cte/documentos` — Emite CT-e: numera, monta, assina, valida no XSD e transmite */
   postV2CteDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/cte/documentos`, opcoes);
@@ -6191,6 +6316,11 @@ export class Rotas {
     return this.#chamar("GET", `/v2/cte/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
 
+  /** `POST /v2/cte/previa` — Papel de treino do CT-e: o impresso do pedido, sem transmitir nem gravar */
+  postV2CtePrevia(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cte/previa`, opcoes);
+  }
+
   /** `POST /v2/cteos/documentos` — Emite CT-e OS: numera, monta, assina, valida no XSD e transmite */
   postV2CteosDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/cteos/documentos`, opcoes);
@@ -6234,6 +6364,11 @@ export class Rotas {
   /** `GET /v2/cteos/documentos/{referencia}/xml` — XML autorizado com o protocolo (cteOSProc); em contingência, o assinado */
   getV2CteosDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/cteos/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `POST /v2/cteos/previa` — Papel de treino do CT-e OS: o impresso do pedido, sem transmitir nem gravar */
+  postV2CteosPrevia(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cteos/previa`, opcoes);
   }
 
   /** `POST /v2/dce/documentos` — Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-180) */
@@ -6329,6 +6464,11 @@ export class Rotas {
   /** `GET /v2/mdfe/nao-encerrados` — MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura) */
   getV2MdfeNaoEncerrados(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/mdfe/nao-encerrados`, opcoes);
+  }
+
+  /** `POST /v2/mdfe/previa` — Papel de treino do MDF-e: o impresso do pedido, sem transmitir nem gravar */
+  postV2MdfePrevia(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/mdfe/previa`, opcoes);
   }
 
   /** `POST /v2/nf3e/documentos` — Emite a NF3e: confere, monta, assina, valida no XSD e transmite */
@@ -6656,6 +6796,11 @@ export class Rotas {
     return this.#chamar("GET", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
 
+  /** `POST /v2/nfse-nacional/previa` — Papel de treino: o DANFSe do pedido, sem transmitir nem gravar */
+  postV2NfseNacionalPrevia(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfse-nacional/previa`, opcoes);
+  }
+
   /** `GET /v2/nfse-nacional/series/{serie}` — Próximo número, último autorizado e lacunas da série da DPS */
   getV2NfseNacionalSeriesPorSerie(serie: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/nfse-nacional/series/${encodeURIComponent(serie)}`, opcoes);
@@ -6854,6 +6999,11 @@ export class Rotas {
   /** `POST /v2/{modelo}/inutilizacoes` — Inutiliza uma faixa de numeração, idempotente por referência, com prova */
   postV2PorModeloInutilizacoes(modelo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/inutilizacoes`, opcoes);
+  }
+
+  /** `POST /v2/{modelo}/previa` — Papel de treino: o DANFE ou o cupom do pedido, sem transmitir nem gravar */
+  postV2PorModeloPrevia(modelo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/previa`, opcoes);
   }
 
   /** `GET /v2/{modelo}/series/{serie}` — Próximo número, último autorizado e lacunas conhecidas da série */

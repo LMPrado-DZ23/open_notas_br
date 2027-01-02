@@ -55,6 +55,9 @@ COMPARAM_O_CORPO = {
     "/v1/nfse/lotes-rps",
 }
 
+#: Papel de treino: recebe o corpo da emissão, com a `referencia`, e não grava nada que uma repetição pudesse achar.
+NAO_GRAVAM = {"/v2/{modelo}/previa"}
+
 
 @cache
 def aplicacao() -> Any:
@@ -88,7 +91,9 @@ def rotas_com_idempotencia() -> dict[str, str]:
     return {
         endereco.replace("{modelo}", str(modelo)): endereco
         for endereco, metodos in contrato["paths"].items()
-        if "post" in metodos and _tem_chave(metodos["post"], esquemas)
+        if "post" in metodos
+        and endereco not in NAO_GRAVAM
+        and _tem_chave(metodos["post"], esquemas)
         for modelo in (filter(_com_motor, ModeloV2) if "{modelo}" in endereco else ("",))
     }
 

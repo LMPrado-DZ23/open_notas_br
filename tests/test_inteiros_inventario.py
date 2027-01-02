@@ -20,13 +20,17 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 SUFIXOS = ("_cents", "_ppm")
 #: Só saem na resposta: ninguém os envia.
 DE_SAIDA = {
+    "AcrescimosOut",
     "ApuradoNfseOut",
     "CClassTribOut",
+    "ForaDosCamposOut",
     "ImportacaoOut",
     "LinhaOut",
     "PreviaOut",
     "RecebidoDetalheOut",
     "RecebidoOut",
+    "TributosDaDevolucaoOut",
+    "TributosDaVendaOut",
 }
 #: Grupo que o motor ainda não monta: qualquer valor é 409, antes de ser lido.
 NAO_MONTADOS: set[tuple[str, str]] = set()

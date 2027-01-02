@@ -62,6 +62,7 @@ from app.api.v1.transportes_eventos import (
 from app.api.v1.transportes_idempotencia import ChaveOpcional, Idempotencia
 from app.api.v1.transportes_transmissao import (
     DocumentoEmitidoOut,
+    Montagem,
     _ambiente,
     _fluxo,
     _Perfil,
@@ -298,6 +299,19 @@ async def emitir_cteos(
     )
 
 
+def montagem_cteos(pedido: CTeOSTransmissaoIn, ambiente: AmbienteFiscal) -> Montagem:
+    return Montagem(
+        perfil=PERFIL_CTE_OS,
+        uf=pedido.emitente.endereco.uf,
+        tp_emis=pedido.tipo_emissao,
+        assinar=gerar_assinado,
+        conferir=lambda: _conferir_pedido(pedido, ambiente),
+        para_dominio=com_contingencia(
+            pedido.para_dominio(ambiente=tp_amb(ambiente)), pedido.tipo_emissao, pedido.contingencia
+        ),
+    )
+
+
 async def transmitir_cteos(
     pedido: CTeOSTransmissaoIn,
     *,
@@ -315,19 +329,12 @@ async def transmitir_cteos(
         db=db,
         tenant=tenant,
         transporte=transporte,
-        perfil=PERFIL_CTE_OS,
+        **montagem_cteos(pedido, ambiente),
         chave=pedido.chave,
         cnpj_emitente=pedido.emitente.cnpj,
         numero=pedido.numero,
         serie=pedido.serie,
-        uf=pedido.emitente.endereco.uf,
         ambiente=ambiente,
-        assinar=gerar_assinado,
-        conferir=lambda: _conferir_pedido(pedido, ambiente),
-        para_dominio=com_contingencia(
-            pedido.para_dominio(ambiente=tp_amb(ambiente)), pedido.tipo_emissao, pedido.contingencia
-        ),
-        tp_emis=pedido.tipo_emissao,
         transmitir=lambda assinado, url: enviar(transporte, url=url, cteos_assinado=assinado),
         interpretar=cteos_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.proc(assinado),

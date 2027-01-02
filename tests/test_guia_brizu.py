@@ -172,6 +172,7 @@ def test_todo_bloco_de_codigo_do_guia_e_executado() -> None:
     assert {
         ("POST", "/v1/emissoes"),
         ("POST", "/v1/integracoes/brizu/atendimentos"),
+        ("POST", "/v1/tributario/venda/calcular"),
         ("POST", "/v2/nfce/documentos"),
         ("POST", "/v2/nfe/documentos"),
         ("POST", "/v1/emissoes/{invoice_id}/substituicao"),
@@ -195,6 +196,28 @@ async def _entregas(sessao_db) -> list[tuple[dict[str, str], bytes]]:
     return recebidos
 
 
+async def _a_nota_com_os_impostos_calculados(
+    cliente, chave: dict[str, str], nfce: dict[str, Any], calculado: dict[str, Any], juntar: Any
+) -> None:
+    """A NFC-e do guia sem imposto nenhum, mais a resposta do cálculo, é a mesma nota e sai autorizada."""
+    de_imposto = {"ICMS", "PIS", "COFINS", "vProd_cents", "indTot"}
+    crua = {k: v for k, v in nfce.items() if k not in ("total", "calculo")} | {
+        "referencia": "c" * 32,
+        "itens": [{k: v for k, v in i.items() if k not in de_imposto} for i in nfce["itens"]],
+    }
+    pronta = juntar(crua, calculado)
+    assert pronta["itens"] == nfce["itens"]
+    assert nfce["total"].items() <= pronta["total"].items()
+    resposta = await cliente.post(
+        "/v2/nfce/documentos",
+        json=pronta,
+        headers={**chave, "Idempotency-Key": pronta["referencia"]},
+    )
+    assert (resposta.status_code, resposta.json().get("estado")) == (201, "autorizado"), (
+        resposta.text
+    )
+
+
 async def test_os_exemplos_do_guia_rodam_contra_o_motor(
     cliente, brizu, sefin, sessao_db, monkeypatch, tmp_path
 ) -> None:
@@ -202,6 +225,7 @@ async def test_os_exemplos_do_guia_rodam_contra_o_motor(
     guardados: dict[str, str] = {}
     bases: dict[str, dict[str, Any]] = {}
     funcoes: dict[str, Any] = {}
+    calculados: list[dict[str, Any]] = []
     chave = cabecalho(brizu)
 
     for numero, exemplo in enumerate(exemplos(texto), start=1):
@@ -241,6 +265,8 @@ async def test_os_exemplos_do_guia_rodam_contra_o_motor(
             assert str(_campo(dados, campo)).lower() == _preencher(valor, guardados).lower(), (
                 f"{rotulo}: {campo} em {dados}"
             )
+        if exemplo["caminho"] == "/v1/tributario/venda/calcular":
+            calculados.append(dados)
         for guarda in exemplo["guarda"]:
             nome, _, campo = guarda.partition(":")
             guardados[nome] = str(_campo(dados, campo or nome))
@@ -254,6 +280,9 @@ async def test_os_exemplos_do_guia_rodam_contra_o_motor(
     assert funcoes["referencia"]("ag-9877") == guardados["nfe"]
 
     avisos = await _entregas(sessao_db)
+    await _a_nota_com_os_impostos_calculados(
+        cliente, chave, bases["nfce"], calculados[0], funcoes["com_tributos"]
+    )
     # A tabela de avisos do guia é exatamente o que este percurso entrega, com os campos que ela cita.
     linhas = re.findall(r"^\| `([a-z]+\.[a-z_]+)` \|.*\| (.+) \|$", texto, re.MULTILINE)
     prometidos = {evento: set(re.findall(r"`([a-z_]+)`", campos)) for evento, campos in linhas}

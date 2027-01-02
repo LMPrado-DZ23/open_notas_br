@@ -681,14 +681,19 @@ async def test_virada_da_meia_noite_de_brasilia_pela_rota(
 
 
 def test_so_o_modulo_de_vigencias_da_nfe_le_a_data_do_adiamento() -> None:
-    """A NT 2025.002-RTC v1.62 lê a data por `app.nfe.vigencias`; as etapas 2 e 3, a UB118a-30 e os eventos têm data própria."""
-    das_nts = ("contrato_v2", "nfe")
-    for pasta in das_nts:
-        for arquivo in (RAIZ / "app" / pasta).rglob("*.py"):
-            texto = arquivo.read_text(encoding="utf-8")
-            le_a_data = re.search(r"tributario(\.| import )incidencia", texto) is not None
-            ajustada = arquivo == RAIZ / "app/nfe/vigencias.py"
-            assert le_a_data is ajustada, arquivo
+    """A NT 2025.002-RTC v1.62 lê a data por `app.nfe.vigencias`; as etapas 2 e 3, a UB118a-30 e os eventos têm data própria.
+    O cálculo dos tributos da venda e da devolução não aplica NT: pergunta à lei se o tributo é devido na data."""
+    le_a_data = {
+        arquivo.relative_to(RAIZ).as_posix()
+        for pasta in ("contrato_v2", "nfe")
+        for arquivo in (RAIZ / "app" / pasta).rglob("*.py")
+        if re.search(r"tributario(\.| import )incidencia", arquivo.read_text(encoding="utf-8"))
+    }
+    assert le_a_data == {
+        "app/nfe/vigencias.py",
+        "app/contrato_v2/tributos_venda.py",
+        "app/contrato_v2/tributos_devolucao.py",
+    }
 
 
 def test_a_data_de_marco_nao_esta_solta_nos_modelos() -> None:

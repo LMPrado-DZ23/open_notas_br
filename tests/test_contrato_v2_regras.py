@@ -612,18 +612,91 @@ def test_devolucao_com_ipi_continua_conferindo_soma_e_total(campo):
     assert campo.removesuffix("_cents") in str(erro.extras["detalhes"])
 
 
-def test_tolerancia_da_devolucao_e_so_do_ipi():
+#: Contas do item com 1 centavo de folga só na devolução (ADR-029): campo, grupos do item e totais que mudam com a diferença.
+#: Base de R$ 50,00. No CST 51 o ICMS da operação é 9,00, com 50% diferidos.
+def _pis_da_devolucao(d: int) -> tuple[dict, dict]:
+    pis = {"CST": "01", "vBC_cents": 5000, "pPIS_ppm": 10000, "vPIS_cents": 50 + d}
+    return {"PIS": pis}, {"vPIS_cents": 50 + d}
+
+
+def _cofins_por_unidade(d: int) -> tuple[dict, dict]:
+    cofins = {"CST": "03", "qBCProd_dec": "2.0000", "vAliqProd_dec": "1.5000"}
+    return {"COFINS": {**cofins, "vCOFINS_cents": 300 + d}}, {"vCOFINS_cents": 300 + d}
+
+
+def _icms_diferido(op: int, dif: int) -> tuple[dict, dict]:
+    icms = {
+        "orig": "0", "CST": "51", "modBC": "3", "vBC_cents": 5000, "pICMS_ppm": 180000, "vICMSOp_cents": op,
+        "pDif_ppm": 500000, "vICMSDif_cents": dif, "vICMS_cents": op - dif,
+    }  # fmt: skip
+    return {"ICMS": icms}, {"vBC_cents": 5000, "vICMS_cents": op - dif}
+
+
+CONTAS_DA_DEVOLUCAO = {
+    "PIS/vPIS": _pis_da_devolucao,
+    "COFINS/vCOFINS": _cofins_por_unidade,
+    "ICMS/vICMSOp": lambda d: _icms_diferido(900 + d, 450),
+    "ICMS/vICMSDif": lambda d: _icms_diferido(900, 450 + d),
+}
+
+
+def _devolucao_com_conta(campo: str, diferenca: int) -> dict:
     corpo = _devolucao_com_ipi(500)
-    _i(corpo)["PIS"] = {
-        "CST": "01",
-        "vBC_cents": 5000,
-        "pPIS_ppm": 10000,
-        "vPIS_cents": 51,
-    }
-    corpo["total"]["vPIS_cents"] = 51
-    erro = _recusa(corpo, "55")
+    corpo["emitente"]["crt"] = "3"
+    grupos, totais = CONTAS_DA_DEVOLUCAO[campo](diferenca)
+    _i(corpo).update(copy.deepcopy(grupos))
+    corpo["total"].update(totais)
+    return corpo
+
+
+@pytest.mark.parametrize("diferenca", [-1, 0, 1])
+@pytest.mark.parametrize("campo", CONTAS_DA_DEVOLUCAO)
+def test_devolucao_aceita_um_centavo_na_conta_do_item(campo, diferenca):
+    _aceita(_devolucao_com_conta(campo, diferenca), "55")
+
+
+@pytest.mark.parametrize("diferenca", [-2, 2])
+@pytest.mark.parametrize("campo", CONTAS_DA_DEVOLUCAO)
+def test_devolucao_recusa_dois_centavos_na_conta_do_item(campo, diferenca):
+    erro = _recusa(_devolucao_com_conta(campo, diferenca), "55")
     assert erro.codigo == T, erro.extras
-    assert "PIS/vPIS" in str(erro.extras["detalhes"])
+    assert campo in {d.get("tag") for d in erro.extras["detalhes"]}
+
+
+@pytest.mark.parametrize("diferenca", [-1, 1])
+@pytest.mark.parametrize("campo", CONTAS_DA_DEVOLUCAO)
+def test_a_conta_do_item_continua_exata_na_venda(campo, diferenca):
+    corpo = _devolucao_com_conta(campo, diferenca)
+    corpo.pop("NFref")
+    corpo["finNFe"] = "1"
+    _i(corpo)["CFOP"] = "5102"
+    detalhes = _recusa(corpo, "55").extras["detalhes"]
+    assert campo in {d.get("tag") for d in detalhes}
+
+
+def test_o_diferimento_da_devolucao_continua_fechando_no_centavo():
+    """353: `vICMS` é a diferença dos outros dois, sem tolerância no MOC."""
+    corpo = _devolucao_com_conta("ICMS/vICMSOp", 0)
+    _i(corpo)["ICMS"]["vICMS_cents"] += 1
+    corpo["total"]["vICMS_cents"] += 1
+    detalhes = _recusa(corpo, "55").extras["detalhes"]
+    assert [d["tag"] for d in detalhes] == ["ICMS/vICMS"]
+
+
+@pytest.mark.parametrize(("diferenca", "aceita"), [(-2, False), (-1, True), (1, True), (2, False)])
+def test_devolucao_aceita_um_centavo_no_fcp_do_difal(diferenca, aceita):
+    """NA13 (793), com a nota (*4): a mesma nota de venda, agora como devolução de venda interestadual."""
+    corpo = c.interestadual_difal()
+    corpo.update(finNFe="4", tpNF="0", NFref=[{"refNFe": REF_PROPRIA}])
+    corpo["pag"] = {"detPag": [{"tPag": "90", "vPag_cents": 0}]}
+    _i(corpo)["CFOP"] = "2202"
+    _i(corpo)["ICMSUFDest"]["vFCPUFDest_cents"] += diferenca
+    corpo["total"]["vFCPUFDest_cents"] += diferenca
+    if aceita:
+        _aceita(corpo, "55")
+    else:
+        detalhes = _recusa(corpo, "55").extras["detalhes"]
+        assert [d["tag"] for d in detalhes] == ["ICMSUFDest/vFCPUFDest"]
 
 
 def test_issqn_confere_valor_e_totais_do_servico():

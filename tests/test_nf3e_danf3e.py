@@ -61,7 +61,7 @@ def test_divisoes_obrigatorias_do_anexo_ii(certificado) -> None:
         # I (2.2)
         "DISTRIBUIDORA DE ENERGIA TESTE",
         "CNPJ 11.222.333/0001-81 - INSC. ESTADUAL 0960000001",
-        "AVENIDA BORGES DE MEDEIROS, 1501, CENTRO, PORTO ALEGRE/RS, CEP 90110150",
+        "AVENIDA BORGES DE MEDEIROS, 1501, CENTRO, PORTO ALEGRE/RS, CEP 90110-150",
         f"DANF3E - {TITULO.upper()}",
         # II (2.3)
         "CONSUMIDOR TESTE",

@@ -138,3 +138,16 @@ def test_pdf_do_cupom_leva_a_largura_da_bobina(largura: str) -> None:
     cliente, sonda = _cliente(b"%PDF-1.7")
     cliente.pdf_v2("nfce", REF, largura=largura)
     assert sonda.pedidos[0][:2] == ("GET", f"/v2/nfce/documentos/{REF}/pdf?largura={largura}")
+
+
+@pytest.mark.parametrize(
+    ("opcoes", "consulta"),
+    [({}, ""), ({"formato": "cupom", "largura": "58"}, "?formato=cupom&largura=58")],
+)
+def test_previa_manda_o_pedido_e_devolve_o_pdf(opcoes: dict[str, str], consulta: str) -> None:
+    cliente, sonda = _cliente(b"%PDF-1.7")
+    assert cliente.previa_v2("nfce", {"referencia": REF}, **opcoes) == b"%PDF-1.7"
+    assert sonda.pedidos[0][:2] == ("POST", f"/v2/nfce/previa{consulta}")
+    cliente, _ = _cliente(b"{}")
+    with pytest.raises(ErroDeRede):
+        cliente.previa_v2("nfce", {"referencia": REF})

@@ -15,13 +15,14 @@ barras ou QR Code põe antes um fundo branco com a margem de silêncio (`app.dan
 from __future__ import annotations
 
 import math
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from reportlab.lib.colors import Color
 from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
@@ -98,6 +99,32 @@ def marca_de_simulacao(ativa: bool) -> Iterator[None]:
 
 def em_simulacao() -> bool:
     return _SIMULACAO.get()
+
+
+_previa: ContextVar[bool] = ContextVar("impresso_de_previa", default=False)
+
+
+@contextmanager
+def marca_de_previa(ativa: bool) -> Iterator[None]:
+    """Papel de treino (`/v2/{modelo}/previa`): o impresso é o do documento vigente, com o protocolo vazio e só a faixa."""
+    token = _previa.set(ativa)
+    try:
+        yield
+    finally:
+        _previa.reset(token)
+
+
+def em_previa() -> bool:
+    return _previa.get()
+
+
+def campos_ausentes(obrigatorios: Mapping[str, object]) -> list[str]:
+    """O que não foi achado no XML e vai na resposta da rota. Na prévia o protocolo não falta: não existe, e o quadro sai vazio."""
+    return [
+        campo
+        for campo, valor in obrigatorios.items()
+        if not valor and not (campo == "protocolo" and em_previa())
+    ]
 
 
 def xml_do_simulador(xml: bytes) -> bool:
@@ -181,6 +208,16 @@ class CanvasComMarca(canvas.Canvas):
         super().__init__(*args, **opcoes)
         self.areas_da_marca: list[Area] = []
         self.zonas_opacas: list[Area] = []
+
+    def fundo_cinza(self, x: float, y: float, largura: float, altura: float, cor: Color) -> None:
+        """Retângulo cinza de quadro. Com marca na folha ele só escurece o que está embaixo (`Darken`): a marca continua
+        inteira por dentro dele e o texto, que vem por cima, não muda."""
+        self.saveState()
+        if _SIMULACAO.get() or _SITUACAO.get() is not SituacaoImpressa.VIGENTE:
+            self.setBlendMode("Darken")
+        self.setFillColor(cor)
+        self.rect(x, y, largura, altura, fill=1, stroke=0)
+        self.restoreState()
 
     def showPage(self) -> None:
         situacao, simulacao = _SITUACAO.get(), _SIMULACAO.get()

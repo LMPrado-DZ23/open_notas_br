@@ -16,7 +16,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from decimal import Decimal
-from itertools import chain, islice
+from itertools import chain, combinations, islice
 from typing import Any, Final
 
 from app.db.base import Base
@@ -206,7 +206,10 @@ def escolher(nome: str, definicao: Any, proprios: tuple[str, ...]) -> Any:
 
 
 def _do_modelo(modelo: type[BaseModel], proprios: tuple[str, ...]) -> Iterator[dict[str, Any]]:
-    """O modelo com tudo o que aceitar junto; se os opcionais brigarem entre si, um a um; por fim, só o obrigatório."""
+    """O modelo com tudo o que aceitar junto; se os opcionais brigarem entre si, um a um; por fim, só o obrigatório.
+
+    O modelo que pede um opcional de cada par (a quantidade em decimal ou em fração) parte dos dois primeiros que servem.
+    """
     minimo, resto = {}, {}
     for nome, definicao in modelo.model_fields.items():
         try:
@@ -217,13 +220,21 @@ def _do_modelo(modelo: type[BaseModel], proprios: tuple[str, ...]) -> Iterator[d
             continue
         (minimo if definicao.is_required() else resto)[definicao.alias or nome] = valor
     yield {**minimo, **resto}
-    aceito = dict(minimo)
-    for nome, valor in resto.items():
+
+    def serve(corpo: dict[str, Any]) -> bool:
         try:
-            modelo.model_validate_json(json.dumps({**aceito, nome: valor}))
+            modelo.model_validate_json(json.dumps(corpo))
         except ValidationError:
-            continue
-        aceito[nome] = valor
+            return False
+        return True
+
+    aceito = dict(minimo)
+    if not serve(aceito):
+        pares = (dict(par) for par in combinations(resto.items(), 2))
+        aceito |= next((par for par in pares if serve(minimo | par)), {})
+    for nome, valor in resto.items():
+        if serve({**aceito, nome: valor}):
+            aceito[nome] = valor
     yield aceito
 
 

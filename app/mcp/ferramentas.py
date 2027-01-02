@@ -356,6 +356,39 @@ _BASE: Final = (
         sem_efeito=True,
     ),
     Ferramenta(
+        "calcular_tributos_da_venda",
+        "Tributos da venda inteira da NF-e ou da NFC-e, prontos para o pedido de emissão, a partir da classificação que a "
+        "loja informa. Diz o dado que falta em vez de supor. Não grava nada; a API recebe por POST, então exige o escopo "
+        "de emissão.",
+        "POST",
+        "/v1/tributario/venda/calcular",
+        {
+            "pedido": _pedido(
+                "POST /v1/tributario/venda/calcular",
+                "TributosDaVendaIn: modelo, regime, data_emissao, uf_emitente e itens",
+            )
+        },
+        ("pedido",),
+        corpo_inteiro="pedido",
+        sem_efeito=True,
+    ),
+    Ferramenta(
+        "calcular_tributos_da_devolucao",
+        "Parte devolvida de uma NF-e, total ou em partes, pelos valores da nota original, pronta para o pedido de emissão. Quem "
+        "chama informa o que já voltou antes. Não grava nada; a API recebe por POST, então exige o escopo de emissão.",
+        "POST",
+        "/v1/tributario/devolucao/calcular",
+        {
+            "pedido": _pedido(
+                "POST /v1/tributario/devolucao/calcular",
+                "TributosDaDevolucaoIn: tipo, regime, data_emissao, chave_original, uf_emitente, uf_destino e itens",
+            )
+        },
+        ("pedido",),
+        corpo_inteiro="pedido",
+        sem_efeito=True,
+    ),
+    Ferramenta(
         "previa_ibs_cbs_nfse",
         "Simula CBS e IBS de uma NFS-e com parâmetros explícitos. Não grava nada; a API recebe por POST, então "
         "exige o escopo de emissão.",

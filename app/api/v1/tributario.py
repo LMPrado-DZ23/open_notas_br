@@ -47,6 +47,7 @@ from app.tributario.regimes import (
     MOC_ANEXO_I,
     ErroDeEntrada,
     HipoteseDifal,
+    Memoria,
     MetodoDifal,
     Operacao,
     ParamDifal,
@@ -496,6 +497,26 @@ class MemoriaRegimeOut(BaseModel):
     fontes: list[FonteRegimeOut]
 
 
+def memoria_out(linha: Memoria) -> MemoriaRegimeOut:
+    return MemoriaRegimeOut(
+        tributo=linha.tributo,
+        situacao=linha.situacao,
+        base=linha.base,
+        aliquota=linha.aliquota,
+        reducao_base=linha.reducao_base,
+        valor=linha.valor,
+        fundamento=linha.fundamento,
+        passos=list(linha.passos),
+        detalhes=linha.detalhes,
+        motivo=linha.motivo,
+        fonte_faltante=linha.fonte_faltante,
+        fontes=[
+            FonteRegimeOut(documento=f.documento, arquivo=f.arquivo, sha256=f.sha256)
+            for f in linha.fontes
+        ],
+    )
+
+
 class CalculoRegimeOut(BaseModel):
     regime: Regime
     tributos: list[MemoriaRegimeOut]
@@ -560,26 +581,7 @@ async def calcular_regime(
 
     return CalculoRegimeOut(
         regime=resultado.regime,
-        tributos=[
-            MemoriaRegimeOut(
-                tributo=linha.tributo,
-                situacao=linha.situacao,
-                base=linha.base,
-                aliquota=linha.aliquota,
-                reducao_base=linha.reducao_base,
-                valor=linha.valor,
-                fundamento=linha.fundamento,
-                passos=list(linha.passos),
-                detalhes=linha.detalhes,
-                motivo=linha.motivo,
-                fonte_faltante=linha.fonte_faltante,
-                fontes=[
-                    FonteRegimeOut(documento=f.documento, arquivo=f.arquivo, sha256=f.sha256)
-                    for f in linha.fontes
-                ],
-            )
-            for linha in resultado.linhas
-        ],
+        tributos=[memoria_out(linha) for linha in resultado.linhas],
         grupos_nfe=resultado.grupos_nfe,
         versao_regra=resultado.versao_regra,
         regra_arredondamento=resultado.regra_arredondamento,

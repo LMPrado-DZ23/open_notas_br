@@ -1,5 +1,5 @@
 /**
- * Executa os métodos escritos à mão que devolvem o cupom da NFC-e e escreve no stdout o caminho que cada um pediu.
+ * Executa os métodos escritos à mão que devolvem o cupom da NFC-e (e a prévia) e escreve no stdout o caminho que cada um pediu.
  * Chamado por `tests/test_sdk_typescript_execucao.py`, que decide se passou.
  */
 import { ClienteNotas } from "../../clients/typescript/src/index.ts";
@@ -16,6 +16,8 @@ const cliente = new ClienteNotas({
 
 await cliente.pdfV2("nfce", "pedido-1");
 await cliente.pdfV2("nfce", "pedido-1", "58");
+await cliente.previaV2("nfce", { referencia: "pedido-1" }, { largura: "58" });
+await cliente.previaV2("cte", { referencia: "pedido-1" });
 await cliente.representacaoContingencia("CHAVE");
 await cliente.representacaoContingencia("CHAVE", "estabelecimento", "58");
 

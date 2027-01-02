@@ -477,6 +477,24 @@ class Cliente:
         """
         return self._json(self._pedir("POST", "/v1/tributario/regime/calcular", corpo=pedido))
 
+    def tributos_da_venda(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/tributario/venda/calcular` — tributos da venda inteira, prontos para o pedido da `/v2`.
+
+        Vai a venda com a classificação que a loja já tem (NCM, CFOP, CSOSN ou CST). Em `v2` voltam `emitente`, `itens`,
+        `total` e `calculo` para juntar ao pedido, e `total_a_pagar_cents` diz quanto o pagamento tem de fechar. Dado que
+        falta deixa a `situacao` em `pendente`, com o campo exato e `v2` nulo, nunca zero no lugar.
+        """
+        return self._json(self._pedir("POST", "/v1/tributario/venda/calcular", corpo=pedido))
+
+    def tributos_da_devolucao(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/tributario/devolucao/calcular` — a parte devolvida de uma nota, pelos valores dela.
+
+        Cada item leva o `original` como foi no pedido da `/v2`, o que volta agora (`devolvida_dec`) e o que já voltou
+        (`ja_devolvida_dec`). O controle do que já voltou é de quem chama: a soma das devoluções fecha a nota original no
+        centavo.
+        """
+        return self._json(self._pedir("POST", "/v1/tributario/devolucao/calcular", corpo=pedido))
+
     def codigos_fiscais(self, grupo: str, tag: str = "CST") -> dict[str, Any]:
         """`GET /v1/tributario/codigos/{grupo}` — códigos oficiais daquele grupo."""
         return self._json(self._pedir("GET", f"/v1/tributario/codigos/{grupo}?tag={tag}"))
@@ -1321,6 +1339,30 @@ class Cliente:
         """
         consulta = f"?largura={largura}" if largura else ""
         resposta = self._pedir("GET", f"/v2/{modelo}/documentos/{referencia}/pdf{consulta}")
+        if not resposta.corpo.startswith(b"%PDF"):
+            raise ErroDeRede("a API respondeu sem PDF")
+        return resposta.corpo
+
+    def previa_v2(
+        self,
+        modelo: str,
+        pedido: dict[str, Any],
+        *,
+        formato: Literal["a4", "simplificado", "cupom"] | None = None,
+        largura: Literal["80", "58"] | None = None,
+    ) -> bytes:
+        """`POST /v2/{modelo}/previa` — papel de treino: o PDF do pedido, com a faixa SEM VALOR FISCAL.
+
+        O `pedido` é o mesmo da emissão. Nada é transmitido, numerado nem gravado, e não precisa de certificado.
+        `modelo`: `nfe`, `nfce`, `nfse-nacional`, `cte`, `cteos`, `cte-simplificado` ou `mdfe`; `formato` é da NF-e e
+        da NFC-e, `largura` do cupom da NFC-e.
+        """
+        resposta = self._pedir(
+            "POST",
+            f"/v2/{modelo}/previa",
+            consulta={"formato": formato, "largura": largura},
+            corpo=pedido,
+        )
         if not resposta.corpo.startswith(b"%PDF"):
             raise ErroDeRede("a API respondeu sem PDF")
         return resposta.corpo

@@ -466,7 +466,7 @@ def _campos() -> list[Any]:
         ),
         (
             "damdfe",
-            "Sao Paulo / SP CEP 01001000",
+            "Sao Paulo / SP CEP 01001-000",
             "fig. 2.7.1 emitente: município, UF e CEP",
         ),
         ("damdfe", "1-Rodoviário", "XSD 3.00: ide/modal (o leitor antigo lia ide/modTransp)"),
@@ -503,7 +503,7 @@ def _campos() -> list[Any]:
         ("dacte_os", "RUA A, 100", "item 4 emitente: xLgr - nro - xCpl"),
         ("dacte_os", "RUA A, 100, CENTRO", "item 4 emitente: xBairro"),
         ("dacte_os", "GOIANIA/GO", "item 4 emitente: xMun e UF"),
-        ("dacte_os", "CEP 74000000", "item 4 emitente: CEP"),
+        ("dacte_os", "CEP 74000-000", "item 4 emitente: CEP"),
         ("dacte_os", "TELEFONE 6233334444", "item 4 emitente: fone"),
         ("dacte_os", "MODAL RODOVIÁRIO", "item 4: modal"),
         ("dacte_os", "MODELO 67 SÉRIE 1 NÚMERO 1", "item 4: nCT, serie, mod"),

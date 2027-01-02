@@ -158,13 +158,13 @@ def _simplificado_com_totais() -> dict[str, Any]:
         novo("cte-simplificado"),
         "documento.total.IBSCBSTot",
         {
-            "vBCIBSCBS_cents": 10000,
+            "vBCIBSCBS_cents": 8800,
             "gIBS": {
-                "gIBSUF": {**zero, "vIBSUF_cents": 10},
+                "gIBSUF": {**zero, "vIBSUF_cents": 8},
                 "gIBSMun": {**zero, "vIBSMun_cents": 0},
-                "vIBS_cents": 10,
+                "vIBS_cents": 8,
             },
-            "gCBS": {**zero, "vCBS_cents": 90},
+            "gCBS": {**zero, "vCBS_cents": 80},
         },
     )
 

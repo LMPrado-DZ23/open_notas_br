@@ -176,6 +176,12 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/nf3e/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
 - `POST /v2/nf3e/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
 - `GET /v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNF3e)
+- `POST /v2/nfse-nacional/previa`: Papel de treino: o DANFSe do pedido, sem transmitir nem gravar
+- `POST /v2/cte/previa`: Papel de treino do CT-e: o impresso do pedido, sem transmitir nem gravar
+- `POST /v2/cteos/previa`: Papel de treino do CT-e OS: o impresso do pedido, sem transmitir nem gravar
+- `POST /v2/cte-simplificado/previa`: Papel de treino do CT-e Simplificado: o impresso do pedido, sem transmitir nem gravar
+- `POST /v2/mdfe/previa`: Papel de treino do MDF-e: o impresso do pedido, sem transmitir nem gravar
+- `POST /v2/{modelo}/previa`: Papel de treino: o DANFE ou o cupom do pedido, sem transmitir nem gravar
 - `POST /v2/cte/documentos`: Emite CT-e: numera, monta, assina, valida no XSD e transmite
 - `GET /v2/cte/documentos/{referencia}`: Estado do CT-e com prova, sem ir à autoridade
 - `POST /v2/cte/documentos/{referencia}/reconsultar`: Consulta a autoridade pela chave do CT-e e grava o veredito com prova (nunca reenvia)
@@ -667,6 +673,8 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/tributario/simular`: Pré-visualiza o documento: valores e tributos por item, com memória, antes de emitir
 - `GET /v1/tributario/codigos/{grupo}`: Lista os códigos fiscais oficiais de um grupo (ex.: ICMS40, PISNT, ICMSSN101)
 - `GET /v1/tributario/grupos`: Lista os grupos de código disponíveis para uma tag
+- `POST /v1/tributario/venda/calcular`: Tributos da venda inteira, prontos para o pedido /v2 da NF-e e da NFC-e
+- `POST /v1/tributario/devolucao/calcular`: Tributos da devolução, total ou em partes, pelos valores da nota original
 
 ## uso
 

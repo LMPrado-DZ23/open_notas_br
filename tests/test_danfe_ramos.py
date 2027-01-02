@@ -341,14 +341,13 @@ class TestDamdfeRamos:
         """1 etiqueta por grupo é aceitável; imprimir menos caixas sem avisar, não.
 
         O aviso precisa sobreviver à montagem de `ausentes` (que é reescrita no fim da
-        extração) e precisa dizer o valor recebido, para o operador corrigir o XML ou
-        passar `quantidade_volumes` na mão.
+        extração). Não leva o valor do XML: o recado vai num cabeçalho da resposta.
         """
         dados = extrair_etiquetas(nfe(volumes=[{"qVol": "duas", "esp": "CAIXA"}]))
 
         aviso = [a for a in dados.ausentes if "qVol" in a]
         assert aviso, f"ausentes sem o aviso de qVol: {dados.ausentes}"
-        assert "duas" in aviso[0]
+        assert "duas" not in aviso[0]
         assert len(dados.volumes) == 1
 
     def test_qvol_valido_nao_gera_aviso(self) -> None:

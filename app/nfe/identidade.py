@@ -211,14 +211,18 @@ async def exigir_emitente_pf(
     serie: int,
     tipo_emissao: str,
     modelo: int,
+    travar: bool = True,
 ) -> None:
     """Antes de numerar: o emitente CPF só emite em tpEmis normal (ou off-line da NFC-e) e na série que o tenant
-    amarrou àquele CPF, UF e IE (`/v1/me/produtores-rurais`). Emitente CNPJ passa direto."""
+    amarrou àquele CPF, UF e IE (`/v1/me/produtores-rurais`). Emitente CNPJ passa direto.
+
+    `travar=False` é de quem só confere e não numera (a prévia): não faz a emissão nem o cadastro da série esperarem."""
     if cpf is None:
         return
     exigir_tpemis_do_cpf(cpf, tipo_emissao=tipo_emissao, modelo=modelo)
     # Até a reserva do número (na mesma transação), o dono da série não muda: `PUT/DELETE` da série esperam aqui.
-    await travar_serie_de_cpf(db, tenant_id, serie)
+    if travar:
+        await travar_serie_de_cpf(db, tenant_id, serie)
     registro = await db.scalar(
         select(ProdutorRural).where(
             ProdutorRural.tenant_id == tenant_id, ProdutorRural.serie == serie

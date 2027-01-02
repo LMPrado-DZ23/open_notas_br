@@ -28,6 +28,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import partial
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +49,7 @@ from app.main import criar_app
 from app.nfse.schemas import EmissaoIn
 from fastapi import Cookie, Depends, FastAPI, Header, Request, WebSocket
 from pydantic import BaseModel
+from pypdf import PdfReader
 from sqlalchemy import select
 
 from tests import seguranca_inventario as inventario
@@ -61,6 +63,9 @@ from tests.seguranca_rotas import CASOS, MODELOS_V2_LITERAIS, _chamar, _chave, _
 from tests.test_apuracao import COMPETENCIA, preparar
 from tests.test_cancelamento_pendente import PEDIDOS as PEDIDOS_V2
 from tests.test_chave_servico import PEDIDOS_POR_ID
+from tests.test_contrato_v2_previa import configurar_municipio
+from tests.test_contrato_v2_previa import nota as nota_da_previa
+from tests.test_entrada_inventario import anotacoes_do_corpo
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_lotes import csv_de
 from tests.test_nfse_municipal_v2 import corpo as corpo_da_nfse_municipal
@@ -778,6 +783,59 @@ class TestAtaqueForaDoCaminho:
         assert await _foto_de_a(sessao_db, cenario["tenant_a"]) == antes
 
 
+_PREVIAS = ("nfe", "nfce", "nfse-nacional", "cte", "cteos", "cte-simplificado", "mdfe")
+
+
+class TestPapelDeTreino:
+    """A prévia recebe os mesmos campos da emissão e não olha registro nenhum por eles: o de A é o que não existe."""
+
+    @pytest.mark.parametrize(
+        ("modelo", "campo"),
+        [
+            *((m, c) for m in _PREVIAS for c in ("referencia", "substitui_referencia")),
+            ("cte", "citada"),
+            ("mdfe", "citada"),
+        ],
+    )
+    async def test_o_que_e_de_outra_empresa_sai_como_o_que_nao_existe(
+        self, cliente, sessao_db, cenario, modelo: str, campo: str
+    ) -> None:
+        de_a, inexistente = cenario["ids"]["nfe" if campo == "citada" else _REFERENCIA_DE_A[modelo]]
+        if modelo == "nfse-nacional":
+            # O corpo da NFS-e declara o regime: a configuração de B tem de ser a mesma, e o papel pede o endereço.
+            await configurar_municipio(
+                cliente, cenario["cab_b"], simples_nacional=False, regime_tributario=3
+            )
+        else:
+            await preparar(cliente, {"api_key": cenario["cab_b"]["X-API-Key"]})
+        antes = await _foto_de_a(sessao_db, cenario["tenant_a"])
+
+        async def pedir(valor: str):
+            corpo = (
+                nota_da_previa(ambiente="homologacao")
+                if modelo == "nfse-nacional"
+                else _pedido_v2(modelo, ambiente="homologacao")
+            )
+            if campo != "citada":
+                corpo[campo] = valor
+            elif modelo == "cte":
+                corpo["chaves_documentos"] = [valor]
+            else:
+                corpo["descargas"][0] |= {"chaves_nfe": [valor]}
+            resposta = await cliente.post(
+                f"/v2/{modelo}/previa", json=corpo, headers=cenario["cab_b"]
+            )
+            if resposta.status_code != 200:
+                return resposta.status_code, _normalizar(resposta.text, de_a, inexistente)
+            # Só os números mudam de um desenho para o outro (hora e chave do exemplo).
+            texto = "".join(p.extract_text() for p in PdfReader(BytesIO(resposta.content)).pages)
+            return resposta.status_code, re.sub(r"[0-9]+", "#", texto)
+
+        alheio, nada = await pedir(de_a), await pedir(inexistente)
+        assert alheio == nada and alheio[0] == 200, alheio
+        assert await _foto_de_a(sessao_db, cenario["tenant_a"]) == antes
+
+
 #: Da empresa A e de mais ninguém: uma filial da base do certificado de teste e um CNPJ de outra base. Ao lado, o par que nenhuma
 #: empresa usa.
 _FILIAL = ("11222333000262", "11222333000343")
@@ -960,8 +1018,11 @@ PARA_NO_COMECO: dict[str, str] = {
     "POST /v1/tributario/regime/calcular": "test_motor_tributario_regimes",
     "POST /v1/tributario/simples/apuracao": "test_simples_apuracao_rota",
     "POST /v1/tributario/simples/previa": "test_tributario_simples_rota",
+    "POST /v1/tributario/venda/calcular": "test_mcp_operacional",
+    "POST /v2/nfse-nacional/previa": "test_contrato_v2_previa",
     "POST /v2/recebidos/sincronizar": "test_seguranca_bola",
     "POST /v2/{modelo}/importacoes": "test_importacao_previa",
+    "POST /v2/{modelo}/previa": "test_contrato_v2_previa",
     "PUT /v1/me/integra-contador/credencial": "test_integra_contador_rotas",
     "PUT /v1/me/responsavel-tecnico": "test_responsavel_tecnico",
     "PUT /v1/me/responsavel-tecnico/csrt": "test_responsavel_tecnico",
@@ -1019,7 +1080,8 @@ def _pedidos(rota: inventario.Rota, ids: dict[str, tuple[str, str]]) -> list[dic
                     parametro.alias, parametro.field_info, proprios
                 )
         for parte in dependant.body_params if rota.nome not in formularios else ():
-            corpo = sonda.corpo_de(parte.field_info.annotation, proprios)
+            (anotacao,) = anotacoes_do_corpo(parte)
+            corpo = sonda.corpo_de(anotacao, proprios)
             assert corpo is not None or (caso and caso.json), (
                 f"{rota.nome}: nenhum pedido serve; ensine a sonda"
             )

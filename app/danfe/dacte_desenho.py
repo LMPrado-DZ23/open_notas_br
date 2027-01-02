@@ -102,6 +102,8 @@ class Cabecalho:
     suframa: str = ""
     #: "SIM" ou "NÃO" marcado; vazio no modelo que não tem o indicador.
     globalizado: str = ""
+    #: Começo do título dos quadros que não se partem entre duas folhas, salvo se maiores que uma.
+    quadro_inteiro: str = ""
 
 
 def _na_coluna(quantidade: str, fator: int) -> str:
@@ -372,7 +374,10 @@ class _Dacte:
         self.total = total
         self.folha = Folha(pdf, ESTILO)
         self.paginas = 1
-        self.y = self._cabecalho(self._canhoto())
+        canhoto = self._canhoto()
+        self.y = self._cabecalho(canhoto)
+        #: O que cabe numa folha de continuação, que não tem canhoto.
+        self.corpo_livre = FIM - ESTILO.margem - (self.y - canhoto)
 
     def _canhoto(self) -> float:
         d, f, x = self.dados, self.folha, ESTILO.margem
@@ -482,8 +487,10 @@ class _Dacte:
         protocolo = protocolo_com_data(d.protocolo, d.data_autorizacao)
         self._rotulado(x + 70, topo + 48.5, 130, 7.5, "Protocolo de Autorização de Uso", protocolo)
         # Tipos, globalizado e CFOP.
-        self._rotulado(x, topo + 30, 35, 9, "TIPO DO CT-e", d.tipo_cte, corpo=6.5)
-        self._rotulado(x + 35, topo + 30, 35, 9, "TIPO DO SERVIÇO", d.tipo_servico, corpo=6.5)
+        # Sem o indicador (CT-e OS e Simplificado) os tipos vão até o CFOP, como na figura 6.1: nada fica sem quadro.
+        tipos = 9 if self.modelo.globalizado else 17
+        self._rotulado(x, topo + 30, 35, tipos, "TIPO DO CT-e", d.tipo_cte, corpo=6.5)
+        self._rotulado(x + 35, topo + 30, 35, tipos, "TIPO DO SERVIÇO", d.tipo_servico, corpo=6.5)
         if self.modelo.globalizado:
             marca = self.modelo.globalizado
             self._rotulado(x, topo + 39, 70, 8, "INDICADOR DO CT-E GLOBALIZADO", marca)
@@ -529,7 +536,13 @@ class _Dacte:
     def bloco(self, bloco: Bloco) -> None:
         titulo, filas = bloco
         folga = ESTILO.altura_titulo if titulo else 0.0
-        if self.y + folga + filas[0][1] > FIM:
+        minimo = filas[0][1]
+        inteiro = self.modelo.quadro_inteiro
+        if inteiro and titulo.startswith(inteiro):
+            altura = sum(fila[1] for fila in filas)
+            if folga + altura <= self.corpo_livre:
+                minimo = altura
+        if self.y + folga + minimo > FIM:
             self._nova_pagina()
         self._titulo(titulo)
         for fila in filas:

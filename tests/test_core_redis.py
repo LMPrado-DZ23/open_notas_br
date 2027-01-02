@@ -115,6 +115,18 @@ class TestFechar:
         assert modulo._redis is None
         assert modulo._loop is None
 
+    async def test_cliente_de_outro_laco_e_descartado_sem_fechar(self) -> None:
+        """As conexões dele são do laço que as abriu, já fechado: fechar daqui dá `Event loop is closed`."""
+        falso = RedisFalso()
+        modulo._redis = falso
+        modulo._loop = asyncio.new_event_loop()
+        modulo._loop.close()
+
+        await modulo.fechar_redis()
+
+        assert falso.fechado == 0
+        assert modulo._redis is modulo._loop is None
+
     async def test_sem_cliente_e_noop(self) -> None:
         await modulo.fechar_redis()
 

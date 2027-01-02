@@ -126,13 +126,13 @@ def test_cada_campo_do_modelo_sai_no_seu_quadro() -> None:
     assert _campo(pagina, "NOME REMETENTE") == c.NOME_REMETENTE
     assert _campo(pagina, "CIDADE-UF REMETENTE") == "Curitiba-PR"
     assert _campo(pagina, "ENDEREÇO REMETENTE") == (
-        f"{c.RUA_REMETENTE}, 10, BLOCO A, CENTRO, Curitiba-PR, 80010000"
+        f"{c.RUA_REMETENTE}, 10, BLOCO A, CENTRO, Curitiba-PR, 80010-000"
     )
     assert _campo(pagina, "CNPJ/CPF DESTINATÁRIO") == "529.***.***-25"
     assert _campo(pagina, "NOME DESTINATÁRIO") == c.NOME_DESTINATARIO
     assert _campo(pagina, "CIDADE-UF DESTINATÁRIO") == "Porto Alegre-RS"
     assert _campo(pagina, "ENDEREÇO DESTINATÁRIO") == (
-        "AVENIDA SINTETICA, 200, CENTRO, Porto Alegre-RS, 90020000"
+        "AVENIDA SINTETICA, 200, CENTRO, Porto Alegre-RS, 90020-000"
     )
     assert _campo(pagina, "CNPJ FISCO/ MARKET/ TRANSP") == "11.222.333/0001-81"
     assert _campo(pagina, "NOME FISCO/ MARKETPLACE/ TRANSPORTADORA") == "MARKETPLACE TESTE LTDA"
@@ -283,11 +283,11 @@ def test_resumida_segue_o_desenho_do_manual() -> None:
         "CNPJ/CPF REMETENTE (USUÁRIO EMITENTE): 111.***.***-35",
         f"NOME REMETENTE: {c.NOME_REMETENTE}",
         "CIDADE-UF REMETENTE: Curitiba-PR",
-        f"ENDEREÇO REMETENTE: {c.RUA_REMETENTE}, 10, BLOCO A, CENTRO, Curitiba-PR, 80010000",
+        f"ENDEREÇO REMETENTE: {c.RUA_REMETENTE}, 10, BLOCO A, CENTRO, Curitiba-PR, 80010-000",
         "CNPJ/CPF DESTINATÁRIO: 529.***.***-25",
         f"NOME DESTINATÁRIO: {c.NOME_DESTINATARIO}",
         "CIDADE-UF DESTINATÁRIO: Porto Alegre-RS",
-        "ENDEREÇO DESTINATÁRIO: AVENIDA SINTETICA, 200, CENTRO, Porto Alegre-RS, 90020000",
+        "ENDEREÇO DESTINATÁRIO: AVENIDA SINTETICA, 200, CENTRO, Porto Alegre-RS, 90020-000",
         "CNPJ FISCO/ MARKETPLACE/ TRANSPORTADOR: 11.222.333/0001-81",
         "NOME FISCO/ MARKETPLACE/ TRANSPORTADOR: MARKETPLACE TESTE LTDA",
     ]

@@ -45,7 +45,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 
 from app.core.ambiente import tp_amb
-from app.danfe.marca_dagua import CanvasComMarca, em_simulacao
+from app.danfe.marca_dagua import CanvasComMarca, em_previa, em_simulacao
 from app.db.models.enums import AmbienteFiscal
 from app.nfe.veredito import CSTAT_AUTORIZADA
 from notasbr.xml_util import local
@@ -305,8 +305,10 @@ def avisos_sem_valor_fiscal(
     elif fatura_em_contingencia(documento, tipo_emissao, protocolo):
         avisos.extend(TEXTOS_CONTINGENCIA_FATURA[documento])
     elif not protocolo:
-        prefixo = "" if avisos else f"SEM VALOR FISCAL {TRAVESSAO} "
-        avisos.append(prefixo + TEXTO_SEM_PROTOCOLO)
+        # Na prévia o protocolo é vazio de propósito, e a faixa da folha já diz que não vale.
+        if not em_previa():
+            prefixo = "" if avisos else f"SEM VALOR FISCAL {TRAVESSAO} "
+            avisos.append(prefixo + TEXTO_SEM_PROTOCOLO)
     elif status not in _STATUS_DO_DOCUMENTO.get(documento, STATUS_AUTORIZADO):
         avisos.append(f"{TEXTO_INVALIDO} (cStat {status or 'ausente'})")
     return avisos
@@ -421,6 +423,10 @@ def _valor_no_conjunto_a(caractere: str) -> int:
     return ord(caractere) - 32
 
 
+#: Posições da chave de acesso, o maior conteúdo que vai no código de barras.
+TAMANHO_DA_CHAVE = 44
+
+
 def simbolos_code128_chave(chave: str) -> list[int]:
     """Símbolos (sem DV nem STOP) do CODE-128 híbrido C/A da chave, pelas orientações do §6 da NT 2025.001.
 
@@ -432,8 +438,13 @@ def simbolos_code128_chave(chave: str) -> list[int]:
 
     Chave só com dígitos fica como sempre foi: START C e 22 pares.
     """
-    if not chave or not _DIGITOS_E_MAIUSCULAS.fullmatch(chave):
-        raise ValueError("o código de barras da chave só codifica dígitos e letras maiúsculas")
+    if len(chave) > TAMANHO_DA_CHAVE or not _DIGITOS_E_MAIUSCULAS.fullmatch(chave):
+        from app.danfe.base import ChaveForaDoPadrao
+
+        raise ChaveForaDoPadrao(
+            f"o código de barras da chave só codifica dígitos e letras maiúsculas, até {TAMANHO_DA_CHAVE}"
+            " posições: confira o atributo `Id` do XML"
+        )
     simbolos = [_START_C]
     conjunto = "C"
     i = 0

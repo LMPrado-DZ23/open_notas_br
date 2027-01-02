@@ -19,6 +19,7 @@ from app.api.v2 import (
     operacoes,
     pendentes,
     preflight,
+    previa,
     recebidos,
     recebidos_eventos,
     representacao,
@@ -30,6 +31,8 @@ from app.api.v2 import (
 router = APIRouter()
 # Motores próprios (`documentos.MOTORES_PROPRIOS`): rotas literais (`/v2/cte/...`, `/v2/dce/...`), antes das
 # genéricas (`/v2/{modelo}/...`), que as capturariam.
+# Antes de `documentos`: `/nfse-nacional/previa`, `/cte/previa`... não caem em `/{modelo}/previa`.
+router.include_router(previa.router)
 router.include_router(transportes.router)
 router.include_router(nfse.router)
 router.include_router(nfse_municipal.router)

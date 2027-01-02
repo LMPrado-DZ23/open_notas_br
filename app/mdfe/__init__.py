@@ -13,11 +13,11 @@ Schemas: `src/notasbr/schemas/mdfe-3.00/`, procedência em `ORIGEM.md` e hash em
 
 from __future__ import annotations
 
-from functools import lru_cache
 from pathlib import Path
 
 from lxml import etree
 
+from app.core.cache_por_thread import CachePorThread
 from app.core.erro_seguro import falha_do_xsd
 from app.core.schemas import raiz_schemas
 
@@ -43,9 +43,9 @@ class ErroMDFe(Exception):
         self.regra = regra
 
 
-@lru_cache(maxsize=4)
+@CachePorThread
 def _validador(caminho: Path | None = None) -> etree.XMLSchema:
-    """Compila o XSD uma vez por processo; sem argumento, o do documento (`SCHEMA_PRINCIPAL`)."""
+    """Compila o XSD uma vez por thread; sem argumento, o do documento (`SCHEMA_PRINCIPAL`)."""
     alvo = SCHEMA_PRINCIPAL if caminho is None else caminho
     if not alvo.is_file():
         raise ErroMDFe(

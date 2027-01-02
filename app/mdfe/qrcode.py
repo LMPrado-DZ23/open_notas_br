@@ -41,6 +41,9 @@ AUTORIZADOR = "SVRS"
 EMISSAO_NORMAL = "1"
 EMISSAO_CONTINGENCIA = "2"
 MODELO = "58"
+#: Página da consulta pela chave, a que o DAMDFE imprime em "Consulte em": modelo do MOC MDF-e 3.00b, Anexo II, item
+#: 2.7.1 (p. 11), no endereço atual da estrutura da Visão Geral §10 (p. 76 e 78). Não é o endereço do QR Code.
+URL_CONSULTA_POR_CHAVE = "https://dfe-portal.svrs.rs.gov.br/MDFe/consulta"
 
 
 class ErroQRCode(ValueError):
