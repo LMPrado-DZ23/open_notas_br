@@ -9,7 +9,7 @@
 | Eixo | O que mede | Valor |
 |---|---|---|
 | Linha/ramo | caminhos de código executados pelos testes | **não medido nesta máquina** — rode a suíte com cobertura antes de gerar. |
-| Funcional | fluxos ponta a ponta exercitados pelo `demo_e2e` (sem rede) | **11 passos**, 20 verificações |
+| Funcional | fluxos ponta a ponta exercitados pelo `demo_e2e` (sem rede) | **12 passos**, 21 verificações |
 | Fiscal | células da matriz de capacidades | **554 células**: 421 `IMPLEMENTED`, 8 `IMPLEMENTATION_PENDING`, 25 `NOT_STARTED` |
 
 **Nenhum eixo substitui o outro.** Cobertura de linha em 100% convive com 47 células sem
@@ -28,12 +28,13 @@ Não é teste unitário: é o caminho completo (tenant → config → certificad
 - 0. API no ar
 - 1. Criar tenant
 - 2. Configuração fiscal
-- 3. Upload do certificado A1 (autoassinado, gerado agora)
+- 3. Upload do certificado A1 de teste
 - 4. Webhook configurado com segredo
 - 5. Emitir NFS-e
 - 6. Idempotência (mesma chave de idempotência)
 - 7. DANFSe local (PDF)
 - 8. Webhook assinado (aguardando o worker)
+- 8. Aviso da nota na fila (assinatura e corpo só com DEMO_WEBHOOK_URL)
 - 9. Apuração da competência
 - 10. Guia (MAN/DNA)
 
