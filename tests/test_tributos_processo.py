@@ -170,6 +170,52 @@ async def test_a_empresa_que_enche_a_fila_recebe_503_e_a_outra_calcula(
     assert repetida.content == da_outra.content
 
 
+async def test_com_as_duas_vagas_tomadas_ate_o_unico_calculo_da_empresa_e_recusado(
+    cliente, monkeypatch, no_processo, tmp_path
+) -> None:
+    """O que `proxima_acao` avisa: a recusa não depende só do que a própria empresa mandou."""
+    monkeypatch.setattr(calculo._calculadora(), "_prazo_s", 600.0)
+    empresa = (
+        await cliente.post("/v1/tenants", json={"slug": "calculo-c", "nome": "calculo-c"})
+    ).json()
+    sinais = [tmp_path / f"sinal-{vaga}" for vaga in range(calculo.VAGAS)]
+    presas = []
+    try:
+        for sinal in sinais:
+            with contexto.usando(None, uuid.uuid4()):
+                presas.append(
+                    asyncio.create_task(
+                        calculo._calculadora().rodar(pdf_de_mentira.esperar, str(sinal))
+                    )
+                )
+        for sinal in sinais:
+            await _comecou(sinal)
+        monkeypatch.setattr(fora_do_laco, "ESPERA_POR_VAGA_S", 0.5)
+        recusada = await cliente.post(
+            VENDA,
+            json=_venda(calculo.ITENS_NA_THREAD + 1),
+            headers={"X-API-Key": empresa["api_key"]},
+        )
+    finally:
+        for sinal in sinais:
+            sinal.touch()
+    await asyncio.gather(*presas)
+    assert recusada.status_code == 503, recusada.text
+    assert recusada.json()["codigo"] == "CALCULO_OCUPADO" and recusada.json()["retryable"] is True
+    assert "com todas as vagas ocupadas" in recusada.json()["proxima_acao"]
+
+
+async def test_o_filho_importa_o_calculo_antes_do_primeiro_pedido() -> None:
+    """Importado só com o pedido, o tempo da importação contaria no prazo da conta."""
+    calculadora = calculo.Calculadora(1, 600.0)
+    try:
+        assert set(calculo.Calculadora.modulos) <= set(
+            await calculadora.rodar(pdf_de_mentira.importados)
+        )
+    finally:
+        calculadora.encerrar()
+
+
 async def test_a_api_que_termina_fecha_os_filhos() -> None:
     await calculo._calculadora().rodar(pdf_de_mentira.pid)
     filho = calculo._calculadora()._livres[0]

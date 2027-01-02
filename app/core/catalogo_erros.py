@@ -562,7 +562,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         retryable=True,
         titulo="Cálculos grandes demais em andamento",
         mensagem="há cálculos de muitos itens em andamento agora; nada foi calculado nem gravado",
-        proxima_acao="repita o mesmo pedido depois do tempo de `Retry-After`; um cálculo grande por vez não é recusado",
+        proxima_acao="repita o mesmo pedido depois do tempo de `Retry-After`, um cálculo grande por vez; com todas as vagas ocupadas, até ele pode ser recusado",
     ),
     CodigoErro.LIMITADOR_INDISPONIVEL: Definicao(
         origem=OrigemErro.INTERNO,
