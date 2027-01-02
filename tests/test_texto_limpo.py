@@ -153,6 +153,14 @@ class TestConferencia:
     def test_caminho_do_primeiro(self, valor: Any, campo: str | None) -> None:
         assert campo_invalido(valor, "corpo") == campo
 
+    def test_quem_procura_o_caminho_concorda_com_a_conferencia_rapida(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        corpo = {"a": ["b", 1, None, {"c": "é\t"}]}
+        assert campo_invalido(corpo, "corpo") is None
+        monkeypatch.setattr("app.core.texto_limpo._limpo", lambda _valor: False)
+        assert campo_invalido(corpo, "corpo") is None
+
     def test_profundidade_maxima(self) -> None:
         fundo: Any = "\x00"
         for _ in range(PROFUNDIDADE_MAXIMA):
