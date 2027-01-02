@@ -1,7 +1,7 @@
 """Dados do DANFE A4, lidos do XML autorizado da NF-e. O desenho está em `app.danfe.a4_desenho`.
 
 Regra do produto: **todo campo sai do XML**. O que não estiver no XML imprime vazio, com o rótulo do campo no lugar, e o
-que faz falta para conferir a nota entra em `ausentes`, que o impresso lista, para ninguém supor valor.
+que faz falta para conferir a nota entra em `ausentes`, que a rota devolve no cabeçalho, para ninguém supor valor.
 
 "VALOR TOTAL DA NOTA" é o `vNFTot` quando informado e o `vNF` quando não (NT 2026.010 v1.10, item 4.11: enquanto o
 `vNFTot` for facultativo, o total exibido coincide com ele quando informado). O resto da NT 2026.010 (campos do
@@ -29,8 +29,15 @@ from app.danfe.comum import (
     fsda_em_contingencia,
     observacao_do_monofasico,
 )
-from app.danfe.formatos import como_veio, decimal_do_xml, exigir_decimal, mesmo_valor, moeda
-from app.danfe.marca_dagua import em_simulacao
+from app.danfe.formatos import cep as formatar_cep
+from app.danfe.formatos import (
+    como_veio,
+    decimal_do_xml,
+    exigir_decimal,
+    mesmo_valor,
+    moeda,
+)
+from app.danfe.marca_dagua import campos_ausentes, em_simulacao
 from app.danfe.nfce import FORMAS_PAGAMENTO
 from notasbr.cadastros import formatar_documento
 from notasbr.chave import dv_modulo11
@@ -189,10 +196,6 @@ def _documento(valor: str) -> str:
     return formatar_documento(valor)
 
 
-def _cep(valor: str) -> str:
-    return f"{valor[:5]}-{valor[5:]}" if re.fullmatch(r"[0-9]{8}", valor) else valor
-
-
 def _telefone(valor: str) -> str:
     achado = re.fullmatch(r"([0-9]{2})([0-9]{4,5})([0-9]{4})", valor)
     return "({}) {}-{}".format(*achado.groups()) if achado else valor
@@ -216,7 +219,7 @@ def _local(raiz, grupo: str) -> Local | None:
         ie=_procurar(raiz, f"{prefixo}/IE"),
         endereco=_logradouro(raiz, prefixo),
         bairro=_procurar(raiz, f"{prefixo}/xBairro"),
-        cep=_cep(_procurar(raiz, f"{prefixo}/CEP")),
+        cep=formatar_cep(_procurar(raiz, f"{prefixo}/CEP")),
         municipio=_procurar(raiz, f"{prefixo}/xMun"),
         uf=_procurar(raiz, f"{prefixo}/UF"),
         telefone=_telefone(_procurar(raiz, f"{prefixo}/fone")),
@@ -490,7 +493,7 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
         emitente_municipio_uf="/".join(
             filter(None, (_procurar(raiz, f"{emitente}/xMun"), _procurar(raiz, f"{emitente}/UF")))
         ),
-        emitente_cep=_cep(_procurar(raiz, f"{emitente}/CEP")),
+        emitente_cep=formatar_cep(_procurar(raiz, f"{emitente}/CEP")),
         emitente_telefone=_telefone(_procurar(raiz, f"{emitente}/fone")),
         destinatario_nome=_procurar(raiz, "NFe/infNFe/dest/xNome"),
         destinatario_documento=_cpf_ou_cnpj(raiz, "NFe/infNFe/dest")
@@ -500,7 +503,7 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
         destinatario_bairro=_procurar(raiz, f"{destinatario}/xBairro"),
         destinatario_municipio=_procurar(raiz, f"{destinatario}/xMun"),
         destinatario_uf=_procurar(raiz, f"{destinatario}/UF"),
-        destinatario_cep=_cep(_procurar(raiz, f"{destinatario}/CEP")),
+        destinatario_cep=formatar_cep(_procurar(raiz, f"{destinatario}/CEP")),
         destinatario_telefone=_telefone(_procurar(raiz, f"{destinatario}/fone")),
         retirada=_local(raiz, "retirada"),
         entrega=_local(raiz, "entrega"),
@@ -590,5 +593,5 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
         or ("EPEC" if epec_registrado("nfe", nota.tipo_emissao, nota.protocolo) else "")
         or nota.dados_da_nfe,
     }
-    nota.ausentes = [campo for campo, valor in obrigatorios.items() if not valor]
+    nota.ausentes = campos_ausentes(obrigatorios)
     return nota

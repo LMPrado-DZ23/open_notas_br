@@ -39,7 +39,13 @@ from decimal import Decimal
 
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import data_hora_completa
-from app.danfe.formatos import decimal_do_xml, exigir_decimal, mesmo_valor, moeda
+from app.danfe.formatos import cep as formatar_cep
+from app.danfe.formatos import (
+    decimal_do_xml,
+    exigir_decimal,
+    mesmo_valor,
+    moeda,
+)
 from app.danfse.localidades import municipio
 from notasbr.xml_util import filhos, local, parse_seguro, primeiro, texto_em
 
@@ -177,7 +183,7 @@ def _endereco(no) -> str:
     """Endereço completo sem a indicação do país (§2.2.1 e §2.2.2)."""
     partes = [_valor(no, tag) for tag in ("xLgr", "nro", "xCpl", "xBairro")]
     cidade = " / ".join(filter(None, (_valor(no, "xMun"), _valor(no, "UF"))))
-    return ", ".join(filter(None, [*partes, cidade, _valor(no, "CEP")]))
+    return ", ".join(filter(None, [*partes, cidade, formatar_cep(_valor(no, "CEP"))]))
 
 
 def _local(codigo: str, uf: str) -> str:

@@ -35,6 +35,7 @@ from lxml import etree
 
 from app.danfe import base
 from app.danfe.comum import data_hora_completa, sem_residuo
+from app.danfe.formatos import cep as formatar_cep
 from app.danfe.formatos import (
     como_veio,
     competencia,
@@ -132,7 +133,9 @@ def _documento(raiz: etree._Element) -> etree._Element:
 def _endereco(x: _Leitor, grupo: str) -> str:
     partes = [x.t(f"n:infNF3e/{grupo}/n:{campo}") for campo in ("xLgr", "nro", "xBairro")]
     cidade = f"{x.t(f'n:infNF3e/{grupo}/n:xMun')}/{x.t(f'n:infNF3e/{grupo}/n:UF')}"
-    return ", ".join([*(p for p in partes if p), cidade, f"CEP {x.t(f'n:infNF3e/{grupo}/n:CEP')}"])
+    return ", ".join(
+        [*(p for p in partes if p), cidade, f"CEP {formatar_cep(x.t(f'n:infNF3e/{grupo}/n:CEP'))}"]
+    )
 
 
 @dataclass(frozen=True, slots=True)

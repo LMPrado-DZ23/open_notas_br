@@ -117,7 +117,7 @@ def numero_com_mascara(numero: str) -> str:
 def _endereco(no) -> tuple[str, str]:
     partes = [_valor(no, tag) for tag in ("xLgr", "nro", "xCpl", "xBairro")]
     cidade = "-".join(filter(None, (_valor(no, "xMun"), _valor(no, "UF"))))
-    endereco = ", ".join(filter(None, [*partes, cidade, _valor(no, "CEP")]))
+    endereco = ", ".join(filter(None, [*partes, cidade, formatos.cep(_valor(no, "CEP"))]))
     return cidade, endereco
 
 

@@ -1542,6 +1542,42 @@ async def capacidades(
 # ---------------------------------------------------------------------------- emissão
 
 
+async def preparar_pedido(
+    db: AsyncSession, tenant: Tenant, pedido: PedidoV2NumeradoIn, codigo: str
+) -> PedidoConvertido:
+    """O que a emissão e a prévia conferem só pelo pedido, antes de numerar: nada é gravado."""
+    exigir_inteiros(pedido)
+
+    numeracao_v2.conferir_numero_explicito(pedido)
+    _conferir_tp_emis(pedido, codigo)
+    convertido = _com_contingencia(converter(pedido, modelo_codigo=codigo), pedido)
+    await recusar_referencias(db, tenant.id, pedido, codigo)
+    if pedido.nfce is None and pedido.tpImp != "6":
+        return convertido
+    # QR Code v3 (o /v2 não monta o v2) e URLs da UF conferidos no registry antes de numerar; sem URL no pedido,
+    # as da fonte entram na nota. A NF-e com tpImp 6 usa as da NFC-e (NT 2026.002 v1.11, ZX02-20).
+    informado = pedido.nfce or NfceV2In()
+    try:
+        urls = qrcode_uf.resolver(
+            uf=pedido.emitente.uf,
+            tp_amb=tp_amb_do_contrato_v2(pedido.ambiente),
+            versao="3",
+            url_qrcode=informado.url_qrcode,
+            url_consulta=informado.url_consulta,
+            tp_emis=pedido.tpEmis,
+            pessoa_fisica=pedido.emitente.cpf is not None,
+            hoje=datetime.now(FUSO_BRASILIA).date(),
+        )
+    except qrcode_uf.QrCodeRecusado as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    return replace(
+        convertido,
+        pedido=convertido.pedido.model_copy(
+            update={"url_qrcode": urls.url_qrcode, "url_consulta": urls.url_consulta}
+        ),
+    )
+
+
 @router.post(
     "/{modelo}/documentos",
     dependencies=[Depends(tolerar_texto)],
@@ -1589,37 +1625,9 @@ async def emitir_documento(
         response.status_code = HTTP_200
         saida = await _saida(db, existente, await _documento(db, existente), ja_existia=True)
         return await _emitido(db, tenant, pedido, existente, saida)
-    exigir_inteiros(pedido)
-
-    numeracao_v2.conferir_numero_explicito(pedido)
-    _conferir_tp_emis(pedido, str(cfg.codigo))
-    convertido = _com_contingencia(converter(pedido, modelo_codigo=str(cfg.codigo)), pedido)
-    await recusar_referencias(db, tenant.id, pedido, str(cfg.codigo))
+    convertido = await preparar_pedido(db, tenant, pedido, str(cfg.codigo))
     regra = regras.MODALIDADES.get((str(cfg.codigo), pedido.tpEmis))
     posterior = regra is not None and regra.transmissao_posterior
-    if pedido.nfce is not None or pedido.tpImp == "6":
-        # QR Code v3 (o /v2 não monta o v2) e URLs da UF conferidos no registry antes de numerar; sem URL no pedido,
-        # as da fonte entram na nota. A NF-e com tpImp 6 usa as da NFC-e (NT 2026.002 v1.11, ZX02-20).
-        informado = pedido.nfce or NfceV2In()
-        try:
-            urls = qrcode_uf.resolver(
-                uf=pedido.emitente.uf,
-                tp_amb=tp_amb_do_contrato_v2(pedido.ambiente),
-                versao="3",
-                url_qrcode=informado.url_qrcode,
-                url_consulta=informado.url_consulta,
-                tp_emis=pedido.tpEmis,
-                pessoa_fisica=pedido.emitente.cpf is not None,
-                hoje=datetime.now(FUSO_BRASILIA).date(),
-            )
-        except qrcode_uf.QrCodeRecusado as exc:
-            raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-        convertido = replace(
-            convertido,
-            pedido=convertido.pedido.model_copy(
-                update={"url_qrcode": urls.url_qrcode, "url_consulta": urls.url_consulta}
-            ),
-        )
     numero: int | None = pedido.numero
     raiz: str | None = None
     documento_anterior: FiscalDocument | None = None

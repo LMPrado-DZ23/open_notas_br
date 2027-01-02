@@ -1004,10 +1004,17 @@ _OPERACOES_V2_PROPRIAS = [
     if " /v2/{modelo}/documentos" in rota
 ]
 
+#: Papel de treino (`app/api/v2/previa.py`): o impresso do pedido, operação como a emissão dele.
+_PREVIAS = [
+    f"POST /v2/{modelo}/previa"
+    for modelo in ("{modelo}", "nfse-nacional", "cte", "cteos", "cte-simplificado", "mdfe")
+]
+
 CLASSIFICACAO_DO_VINCULADO: dict[str, str] = {
     **dict.fromkeys(_CATALOGOS, OPERACAO),
     **dict.fromkeys(_OPERACOES, OPERACAO),
     **dict.fromkeys(_OPERACOES_V2_PROPRIAS, OPERACAO),
+    **dict.fromkeys(_PREVIAS, OPERACAO),
     # Regularização da contingência (`app/api/v2/contingencia.py`): só a rota genérica, sem par nos motores próprios.
     "POST /v2/{modelo}/documentos/{referencia}/regularizar": OPERACAO,
     **dict.fromkeys(_ADMINISTRACAO, ADMINISTRACAO),

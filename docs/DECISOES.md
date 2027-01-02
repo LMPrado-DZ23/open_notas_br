@@ -5293,6 +5293,7 @@ e a de carga saem com o tipo (`tpUnidTransp`, `tpUnidCarga`), e o papel traz o `
 - O documento auxiliar mostra a operação, como o real: sem "Impresso gerado do XML", sem "Campos não encontrados" e sem "QR CODE
   não presente". O que falta no XML volta no cabeçalho `X-Representacao-Avisos` da resposta da rota (nomes de campo do motor,
   nunca texto do XML). Vale para o DAMDFE e para cada impresso que passar ao modelo; os demais ainda têm as frases antigas.
+- Em 2027-01-01 a linha "Campos não encontrados" saiu também do DANFE A4, do DANFE Simplificado e das etiquetas de volume.
 \n
 ## 2026-12-28 — DACTE no modelo do Anexo II (figuras 5.1 e 5.2)
 

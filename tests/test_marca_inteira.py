@@ -58,11 +58,9 @@ def test_marca_do_danfse_sai_por_cima_do_sombreado(situacao) -> None:
     textos = [m.texto for m in marcas(pagina)]
     assert FAIXA in textos and (situacao.value == "" or situacao.value in textos)
     assert marcas_encobertas(pagina) == []
-    # O sombreado continua no impresso, pintado antes da marca.
+    # O sombreado continua no impresso, só escurecendo: a marca aparece por dentro dele.
     sombras = [r for r in pagina.retangulos if r.cor and r.cor[0] == "rg" and 0.9 < r.cor[1][0] < 1]
-    assert len(sombras) >= 8 and all(
-        r.ordem < min(m.ordem for m in marcas(pagina)) for r in sombras
-    )
+    assert len(sombras) >= 8 and all(r.escurece for r in sombras)
 
 
 @pytest.mark.parametrize(

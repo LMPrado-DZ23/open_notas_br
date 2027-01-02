@@ -30,6 +30,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from app.danfe.a4 import DadosDanfeA4, ItemNfe, Local, Volume
+from app.danfe.avisos_do_impresso import registrar_ausentes
 from app.danfe.comum import (
     ALTURA_CODIGO,
     LARGURA_MAXIMA,
@@ -129,7 +130,6 @@ class _Topo:
     """O que se repete em cada folha (item 3.5), já quebrado em linhas."""
 
     avisos: list[str]
-    ausentes: str
     nome: list[str]
     endereco: list[str]
     chave: list[str]
@@ -212,9 +212,6 @@ def _montar_topo(dados: DadosDanfeA4, ajuste: Ajuste, *, tem_logo: bool) -> _Top
             tipo_emissao=dados.tipo_emissao,
             status=dados.status,
         ),
-        ausentes=(
-            f"Campos não encontrados no XML: {', '.join(dados.ausentes)}" if dados.ausentes else ""
-        ),
         nome=nome,
         endereco=endereco,
         chave=chave,
@@ -229,7 +226,7 @@ def _montar_topo(dados: DadosDanfeA4, ajuste: Ajuste, *, tem_logo: bool) -> _Top
 
 
 def _altura_do_topo(topo: _Topo) -> float:
-    avisos = len(topo.avisos) * 4.4 + (3.0 if topo.ausentes else 0)
+    avisos = len(topo.avisos) * 4.4
     return avisos + topo.altura + sum(altura for _, altura in topo.filas)
 
 
@@ -249,10 +246,6 @@ def _desenhar_topo(
             fonte=NEGRITO,
         )
         y += len(topo.avisos) * 4.4
-    if topo.ausentes:
-        f.texto(MARGEM, y + 2.1, topo.ausentes, corpo=CORPO_ROTULO)
-        y += 3.0
-
     # Emitente (item 3.1.3): nome a partir de 12 pt, o resto a partir de 8, tudo em negrito (item 3.7.6).
     x = MARGEM
     f.caixa(x, y, LARGURA_EMITENTE, topo.altura)
@@ -865,6 +858,7 @@ def _desenhar_adicionais(f: Folha, pagina: _Pagina, *, primeira: bool) -> None:
 
 def gerar_danfe_a4(dados: DadosDanfeA4) -> bytes:
     """O DANFE A4 retrato em PDF, com quantas folhas forem necessárias."""
+    registrar_ausentes(dados.ausentes)
     montagem = _montar(dados, tem_logo=logo_atual() is not None)
     topo = montagem.topo
     colunas = _colunas(dados.itens)

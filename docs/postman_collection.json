@@ -4199,7 +4199,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"ambiente\": \"simulacao\",\n  \"calculo\": {\n    \"arredondamento\": \"nbr5891-half-even-v1\",\n    \"id\": \"7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11\",\n    \"motor\": \"fiscal-engine:v1\"\n  },\n  \"dhEmi\": \"2026-12-10T14:30:00-03:00\",\n  \"documento\": {\n    \"det\": [\n      {\n        \"IBSCBS\": {\n          \"CST\": \"000\",\n          \"cClassTrib\": \"000001\",\n          \"gIBSCBS\": {\n            \"gCBS\": {\n              \"pCBS_ppm\": 9000,\n              \"vCBS_cents\": 45\n            },\n            \"gIBSMun\": {\n              \"pIBSMun_ppm\": 0,\n              \"vIBSMun_cents\": 0\n            },\n            \"gIBSUF\": {\n              \"pIBSUF_ppm\": 1000,\n              \"vIBSUF_cents\": 5\n            },\n            \"vBC_cents\": 5000,\n            \"vIBS_cents\": 5\n          }\n        },\n        \"cMunFim\": \"5300108\",\n        \"cMunIni\": \"5208707\",\n        \"infNFe\": [\n          {\n            \"chNFe\": \"52261111222333000181550010000000011876543219\"\n          }\n        ],\n        \"vPrest_cents\": 5000,\n        \"vRec_cents\": 5000\n      },\n      {\n        \"IBSCBS\": {\n          \"CST\": \"000\",\n          \"cClassTrib\": \"000001\",\n          \"gIBSCBS\": {\n            \"gCBS\": {\n              \"pCBS_ppm\": 9000,\n              \"vCBS_cents\": 45\n            },\n            \"gIBSMun\": {\n              \"pIBSMun_ppm\": 0,\n              \"vIBSMun_cents\": 0\n            },\n            \"gIBSUF\": {\n              \"pIBSUF_ppm\": 1000,\n              \"vIBSUF_cents\": 5\n            },\n            \"vBC_cents\": 5000,\n            \"vIBS_cents\": 5\n          }\n        },\n        \"cMunFim\": \"5300108\",\n        \"cMunIni\": \"5208707\",\n        \"infNFe\": [\n          {\n            \"chNFe\": \"52261111222333000181550010000000021876543216\"\n          }\n        ],\n        \"vPrest_cents\": 5000,\n        \"vRec_cents\": 5000\n      }\n    ],\n    \"ide\": {\n      \"CFOP\": \"6353\",\n      \"UFFim\": \"DF\",\n      \"UFIni\": \"GO\",\n      \"modal\": \"01\",\n      \"natOp\": \"PRESTACAO DE SERVICO DE TRANSPORTE\",\n      \"retira\": \"1\",\n      \"tpCTe\": \"5\",\n      \"tpServ\": \"0\"\n    },\n    \"imp\": {\n      \"ICMS\": {\n        \"ICMS00\": {\n          \"CST\": \"00\",\n          \"pICMS_ppm\": 120000,\n          \"vBC_cents\": 10000,\n          \"vICMS_cents\": 1200\n        }\n      }\n    },\n    \"infCarga\": {\n      \"infQ\": [\n        {\n          \"cUnid\": \"01\",\n          \"qCarga_dec\": \"10\",\n          \"tpMed\": \"02\"\n        }\n      ],\n      \"proPred\": \"CARGA FRACIONADA\",\n      \"vCarga_cents\": 500000\n    },\n    \"infModal\": {\n      \"rodo\": {\n        \"RNTRC\": \"12345678\"\n      },\n      \"versaoModal\": \"4.00\"\n    },\n    \"toma\": {\n      \"CNPJ\": \"11444777000161\",\n      \"IE\": \"0734567890123\",\n      \"enderToma\": {\n        \"UF\": \"DF\",\n        \"cMun\": \"5300108\",\n        \"nro\": \"10\",\n        \"xBairro\": \"CENTRO\",\n        \"xLgr\": \"RUA DO EXEMPLO\"\n      },\n      \"indIEToma\": \"1\",\n      \"toma\": \"3\",\n      \"xNome\": \"CTE EMITIDO EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL\"\n    },\n    \"total\": {\n      \"vTPrest_cents\": 10000,\n      \"vTRec_cents\": 10000,\n      \"vTotDFe_cents\": 10000\n    }\n  },\n  \"emitente\": {\n    \"CNPJ\": \"11222333000181\",\n    \"CRT\": \"3\",\n    \"IE\": \"123456789\",\n    \"enderEmit\": {\n      \"CEP\": \"74000000\",\n      \"UF\": \"GO\",\n      \"cMun\": \"5208707\",\n      \"nro\": \"100\",\n      \"xBairro\": \"CENTRO\",\n      \"xCpl\": \"GALPAO 2\",\n      \"xLgr\": \"AVENIDA DO EXEMPLO\"\n    },\n    \"xNome\": \"TRANSPORTADORA EXEMPLO LTDA\"\n  },\n  \"referencia\": \"{{idempotency_key}}\"\n}",
+              "raw": "{\n  \"ambiente\": \"simulacao\",\n  \"calculo\": {\n    \"arredondamento\": \"nbr5891-half-even-v1\",\n    \"id\": \"7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11\",\n    \"motor\": \"fiscal-engine:v1\"\n  },\n  \"dhEmi\": \"2026-12-10T14:30:00-03:00\",\n  \"documento\": {\n    \"det\": [\n      {\n        \"IBSCBS\": {\n          \"CST\": \"000\",\n          \"cClassTrib\": \"000001\",\n          \"gIBSCBS\": {\n            \"gCBS\": {\n              \"pCBS_ppm\": 9000,\n              \"vCBS_cents\": 40\n            },\n            \"gIBSMun\": {\n              \"pIBSMun_ppm\": 0,\n              \"vIBSMun_cents\": 0\n            },\n            \"gIBSUF\": {\n              \"pIBSUF_ppm\": 1000,\n              \"vIBSUF_cents\": 4\n            },\n            \"vBC_cents\": 4400,\n            \"vIBS_cents\": 4\n          }\n        },\n        \"cMunFim\": \"5300108\",\n        \"cMunIni\": \"5208707\",\n        \"infNFe\": [\n          {\n            \"chNFe\": \"52261111222333000181550010000000011876543219\"\n          }\n        ],\n        \"vPrest_cents\": 5000,\n        \"vRec_cents\": 5000\n      },\n      {\n        \"IBSCBS\": {\n          \"CST\": \"000\",\n          \"cClassTrib\": \"000001\",\n          \"gIBSCBS\": {\n            \"gCBS\": {\n              \"pCBS_ppm\": 9000,\n              \"vCBS_cents\": 40\n            },\n            \"gIBSMun\": {\n              \"pIBSMun_ppm\": 0,\n              \"vIBSMun_cents\": 0\n            },\n            \"gIBSUF\": {\n              \"pIBSUF_ppm\": 1000,\n              \"vIBSUF_cents\": 4\n            },\n            \"vBC_cents\": 4400,\n            \"vIBS_cents\": 4\n          }\n        },\n        \"cMunFim\": \"5300108\",\n        \"cMunIni\": \"5208707\",\n        \"infNFe\": [\n          {\n            \"chNFe\": \"52261111222333000181550010000000021876543216\"\n          }\n        ],\n        \"vPrest_cents\": 5000,\n        \"vRec_cents\": 5000\n      }\n    ],\n    \"ide\": {\n      \"CFOP\": \"6353\",\n      \"UFFim\": \"DF\",\n      \"UFIni\": \"GO\",\n      \"modal\": \"01\",\n      \"natOp\": \"PRESTACAO DE SERVICO DE TRANSPORTE\",\n      \"retira\": \"1\",\n      \"tpCTe\": \"5\",\n      \"tpServ\": \"0\"\n    },\n    \"imp\": {\n      \"ICMS\": {\n        \"ICMS00\": {\n          \"CST\": \"00\",\n          \"pICMS_ppm\": 120000,\n          \"vBC_cents\": 10000,\n          \"vICMS_cents\": 1200\n        }\n      }\n    },\n    \"infCarga\": {\n      \"infQ\": [\n        {\n          \"cUnid\": \"01\",\n          \"qCarga_dec\": \"10\",\n          \"tpMed\": \"02\"\n        }\n      ],\n      \"proPred\": \"CARGA FRACIONADA\",\n      \"vCarga_cents\": 500000\n    },\n    \"infModal\": {\n      \"rodo\": {\n        \"RNTRC\": \"12345678\"\n      },\n      \"versaoModal\": \"4.00\"\n    },\n    \"toma\": {\n      \"CNPJ\": \"11444777000161\",\n      \"IE\": \"0734567890123\",\n      \"enderToma\": {\n        \"UF\": \"DF\",\n        \"cMun\": \"5300108\",\n        \"nro\": \"10\",\n        \"xBairro\": \"CENTRO\",\n        \"xLgr\": \"RUA DO EXEMPLO\"\n      },\n      \"indIEToma\": \"1\",\n      \"toma\": \"3\",\n      \"xNome\": \"CTE EMITIDO EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL\"\n    },\n    \"total\": {\n      \"vTPrest_cents\": 10000,\n      \"vTRec_cents\": 10000,\n      \"vTotDFe_cents\": 10000\n    }\n  },\n  \"emitente\": {\n    \"CNPJ\": \"11222333000181\",\n    \"CRT\": \"3\",\n    \"IE\": \"123456789\",\n    \"enderEmit\": {\n      \"CEP\": \"74000000\",\n      \"UF\": \"GO\",\n      \"cMun\": \"5208707\",\n      \"nro\": \"100\",\n      \"xBairro\": \"CENTRO\",\n      \"xCpl\": \"GALPAO 2\",\n      \"xLgr\": \"AVENIDA DO EXEMPLO\"\n    },\n    \"xNome\": \"TRANSPORTADORA EXEMPLO LTDA\"\n  },\n  \"referencia\": \"{{idempotency_key}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4483,6 +4483,44 @@
               ]
             },
             "description": ""
+          }
+        },
+        {
+          "name": "Papel de treino do CT-e Simplificado: o impresso do pedido, sem transmitir nem gravar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/cte-simplificado/previa",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "cte-simplificado",
+                "previa"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"simulacao\",\n  \"calculo\": {\n    \"arredondamento\": \"nbr5891-half-even-v1\",\n    \"id\": \"7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11\",\n    \"motor\": \"fiscal-engine:v1\"\n  },\n  \"dhEmi\": \"2026-12-10T14:30:00-03:00\",\n  \"documento\": {\n    \"det\": [\n      {\n        \"IBSCBS\": {\n          \"CST\": \"000\",\n          \"cClassTrib\": \"000001\",\n          \"gIBSCBS\": {\n            \"gCBS\": {\n              \"pCBS_ppm\": 9000,\n              \"vCBS_cents\": 40\n            },\n            \"gIBSMun\": {\n              \"pIBSMun_ppm\": 0,\n              \"vIBSMun_cents\": 0\n            },\n            \"gIBSUF\": {\n              \"pIBSUF_ppm\": 1000,\n              \"vIBSUF_cents\": 4\n            },\n            \"vBC_cents\": 4400,\n            \"vIBS_cents\": 4\n          }\n        },\n        \"cMunFim\": \"5300108\",\n        \"cMunIni\": \"5208707\",\n        \"infNFe\": [\n          {\n            \"chNFe\": \"52261111222333000181550010000000011876543219\"\n          }\n        ],\n        \"vPrest_cents\": 5000,\n        \"vRec_cents\": 5000\n      },\n      {\n        \"IBSCBS\": {\n          \"CST\": \"000\",\n          \"cClassTrib\": \"000001\",\n          \"gIBSCBS\": {\n            \"gCBS\": {\n              \"pCBS_ppm\": 9000,\n              \"vCBS_cents\": 40\n            },\n            \"gIBSMun\": {\n              \"pIBSMun_ppm\": 0,\n              \"vIBSMun_cents\": 0\n            },\n            \"gIBSUF\": {\n              \"pIBSUF_ppm\": 1000,\n              \"vIBSUF_cents\": 4\n            },\n            \"vBC_cents\": 4400,\n            \"vIBS_cents\": 4\n          }\n        },\n        \"cMunFim\": \"5300108\",\n        \"cMunIni\": \"5208707\",\n        \"infNFe\": [\n          {\n            \"chNFe\": \"52261111222333000181550010000000021876543216\"\n          }\n        ],\n        \"vPrest_cents\": 5000,\n        \"vRec_cents\": 5000\n      }\n    ],\n    \"ide\": {\n      \"CFOP\": \"6353\",\n      \"UFFim\": \"DF\",\n      \"UFIni\": \"GO\",\n      \"modal\": \"01\",\n      \"natOp\": \"PRESTACAO DE SERVICO DE TRANSPORTE\",\n      \"retira\": \"1\",\n      \"tpCTe\": \"5\",\n      \"tpServ\": \"0\"\n    },\n    \"imp\": {\n      \"ICMS\": {\n        \"ICMS00\": {\n          \"CST\": \"00\",\n          \"pICMS_ppm\": 120000,\n          \"vBC_cents\": 10000,\n          \"vICMS_cents\": 1200\n        }\n      }\n    },\n    \"infCarga\": {\n      \"infQ\": [\n        {\n          \"cUnid\": \"01\",\n          \"qCarga_dec\": \"10\",\n          \"tpMed\": \"02\"\n        }\n      ],\n      \"proPred\": \"CARGA FRACIONADA\",\n      \"vCarga_cents\": 500000\n    },\n    \"infModal\": {\n      \"rodo\": {\n        \"RNTRC\": \"12345678\"\n      },\n      \"versaoModal\": \"4.00\"\n    },\n    \"toma\": {\n      \"CNPJ\": \"11444777000161\",\n      \"IE\": \"0734567890123\",\n      \"enderToma\": {\n        \"UF\": \"DF\",\n        \"cMun\": \"5300108\",\n        \"nro\": \"10\",\n        \"xBairro\": \"CENTRO\",\n        \"xLgr\": \"RUA DO EXEMPLO\"\n      },\n      \"indIEToma\": \"1\",\n      \"toma\": \"3\",\n      \"xNome\": \"CTE EMITIDO EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL\"\n    },\n    \"total\": {\n      \"vTPrest_cents\": 10000,\n      \"vTRec_cents\": 10000,\n      \"vTotDFe_cents\": 10000\n    }\n  },\n  \"emitente\": {\n    \"CNPJ\": \"11222333000181\",\n    \"CRT\": \"3\",\n    \"IE\": \"123456789\",\n    \"enderEmit\": {\n      \"CEP\": \"74000000\",\n      \"UF\": \"GO\",\n      \"cMun\": \"5208707\",\n      \"nro\": \"100\",\n      \"xBairro\": \"CENTRO\",\n      \"xCpl\": \"GALPAO 2\",\n      \"xLgr\": \"AVENIDA DO EXEMPLO\"\n    },\n    \"xNome\": \"TRANSPORTADORA EXEMPLO LTDA\"\n  },\n  \"referencia\": \"{{idempotency_key}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         },
         {
@@ -4805,6 +4843,44 @@
           }
         },
         {
+          "name": "Papel de treino do CT-e: o impresso do pedido, sem transmitir nem gravar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/cte/previa",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "cte",
+                "previa"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"simulacao\",\n  \"calculo\": {\n    \"arredondamento\": \"nbr5891-half-even-v1\",\n    \"id\": \"7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11\",\n    \"motor\": \"fiscal-engine:v1\"\n  },\n  \"dhEmi\": \"2026-12-10T14:30:00-03:00\",\n  \"documento\": {\n    \"dest\": {\n      \"CNPJ\": \"11444777000161\",\n      \"IE\": \"0734567890123\",\n      \"enderDest\": {\n        \"UF\": \"DF\",\n        \"cMun\": \"5300108\",\n        \"nro\": \"10\",\n        \"xBairro\": \"CENTRO\",\n        \"xLgr\": \"RUA DO EXEMPLO\"\n      },\n      \"xNome\": \"DESTINATARIO EXEMPLO LTDA\"\n    },\n    \"ide\": {\n      \"CFOP\": \"6353\",\n      \"UFFim\": \"DF\",\n      \"UFIni\": \"GO\",\n      \"cMunFim\": \"5300108\",\n      \"cMunIni\": \"5208707\",\n      \"indIEToma\": \"1\",\n      \"modal\": \"01\",\n      \"natOp\": \"PRESTACAO DE SERVICO DE TRANSPORTE\",\n      \"retira\": \"1\",\n      \"toma3\": {\n        \"toma\": \"3\"\n      },\n      \"tpCTe\": \"0\",\n      \"tpServ\": \"0\"\n    },\n    \"imp\": {\n      \"IBSCBS\": {\n        \"CST\": \"000\",\n        \"cClassTrib\": \"000001\",\n        \"gIBSCBS\": {\n          \"gCBS\": {\n            \"pCBS_ppm\": 9000,\n            \"vCBS_cents\": 79\n          },\n          \"gIBSMun\": {\n            \"pIBSMun_ppm\": 0,\n            \"vIBSMun_cents\": 0\n          },\n          \"gIBSUF\": {\n            \"pIBSUF_ppm\": 1000,\n            \"vIBSUF_cents\": 9\n          },\n          \"vBC_cents\": 8800,\n          \"vIBS_cents\": 9\n        }\n      },\n      \"ICMS\": {\n        \"ICMS00\": {\n          \"CST\": \"00\",\n          \"pICMS_ppm\": 120000,\n          \"vBC_cents\": 10000,\n          \"vICMS_cents\": 1200\n        }\n      },\n      \"vTotDFe_cents\": 10000\n    },\n    \"infCTeNorm\": {\n      \"infCarga\": {\n        \"infQ\": [\n          {\n            \"cUnid\": \"01\",\n            \"qCarga_dec\": \"1250.5\",\n            \"tpMed\": \"PESO BRUTO\"\n          }\n        ],\n        \"proPred\": \"CARGA GERAL\",\n        \"vCarga_cents\": 500000\n      },\n      \"infDoc\": {\n        \"infNFe\": [\n          {\n            \"chave\": \"52261111222333000181550010000000011876543219\"\n          }\n        ]\n      },\n      \"infModal\": {\n        \"rodo\": {\n          \"RNTRC\": \"12345678\"\n        },\n        \"versaoModal\": \"4.00\"\n      }\n    },\n    \"rem\": {\n      \"CNPJ\": \"11222333000181\",\n      \"IE\": \"123456789\",\n      \"enderReme\": {\n        \"UF\": \"GO\",\n        \"cMun\": \"5208707\",\n        \"nro\": \"10\",\n        \"xBairro\": \"CENTRO\",\n        \"xLgr\": \"RUA DO EXEMPLO\"\n      },\n      \"xNome\": \"REMETENTE EXEMPLO LTDA\"\n    },\n    \"vPrest\": {\n      \"Comp\": [\n        {\n          \"vComp_cents\": 10000,\n          \"xNome\": \"FRETE PESO\"\n        }\n      ],\n      \"vRec_cents\": 10000,\n      \"vTPrest_cents\": 10000\n    }\n  },\n  \"emitente\": {\n    \"CNPJ\": \"11222333000181\",\n    \"CRT\": \"3\",\n    \"IE\": \"123456789\",\n    \"enderEmit\": {\n      \"CEP\": \"74000000\",\n      \"UF\": \"GO\",\n      \"cMun\": \"5208707\",\n      \"nro\": \"100\",\n      \"xBairro\": \"CENTRO\",\n      \"xCpl\": \"GALPAO 2\",\n      \"xLgr\": \"AVENIDA DO EXEMPLO\"\n    },\n    \"xNome\": \"TRANSPORTADORA EXEMPLO LTDA\"\n  },\n  \"referencia\": \"{{idempotency_key}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Emite CT-e OS: numera, monta, assina, valida no XSD e transmite",
           "request": {
             "method": "POST",
@@ -5121,6 +5197,44 @@
               ]
             },
             "description": ""
+          }
+        },
+        {
+          "name": "Papel de treino do CT-e OS: o impresso do pedido, sem transmitir nem gravar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/cteos/previa",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "cteos",
+                "previa"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"simulacao\",\n  \"calculo\": {\n    \"arredondamento\": \"nbr5891-half-even-v1\",\n    \"id\": \"7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11\",\n    \"motor\": \"fiscal-engine:v1\"\n  },\n  \"dhEmi\": \"2026-12-10T14:30:00-03:00\",\n  \"documento\": {\n    \"ide\": {\n      \"CFOP\": \"6357\",\n      \"UFFim\": \"DF\",\n      \"UFIni\": \"GO\",\n      \"cMunFim\": \"5300108\",\n      \"cMunIni\": \"5208707\",\n      \"indIEToma\": \"1\",\n      \"modal\": \"01\",\n      \"natOp\": \"PRESTACAO DE SERVICO DE TRANSPORTE DE PESSOAS\",\n      \"tpCTe\": \"0\",\n      \"tpServ\": \"6\"\n    },\n    \"imp\": {\n      \"ICMS\": {\n        \"ICMS00\": {\n          \"CST\": \"00\",\n          \"pICMS_ppm\": 120000,\n          \"vBC_cents\": 100000,\n          \"vICMS_cents\": 12000\n        }\n      },\n      \"infTribFed\": {\n        \"vINSS_cents\": 11000\n      }\n    },\n    \"infCTeNorm\": {\n      \"infModal\": {\n        \"rodoOS\": {\n          \"TAF\": \"123456789012\",\n          \"infFretamento\": {\n            \"dhViagem\": \"2026-12-11T08:00:00-03:00\",\n            \"tpFretamento\": \"1\"\n          }\n        },\n        \"versaoModal\": \"4.00\"\n      },\n      \"infServico\": {\n        \"infQ\": {\n          \"qCarga_dec\": \"40\"\n        },\n        \"xDescServ\": \"FRETAMENTO EVENTUAL\"\n      }\n    },\n    \"toma\": {\n      \"CNPJ\": \"11444777000161\",\n      \"IE\": \"123456789\",\n      \"enderToma\": {\n        \"UF\": \"GO\",\n        \"cMun\": \"5208707\",\n        \"nro\": \"10\",\n        \"xBairro\": \"CENTRO\",\n        \"xLgr\": \"RUA DO EXEMPLO\"\n      },\n      \"xNome\": \"TOMADOR EXEMPLO LTDA\"\n    },\n    \"vPrest\": {\n      \"vRec_cents\": 100000,\n      \"vTPrest_cents\": 100000\n    }\n  },\n  \"emitente\": {\n    \"CNPJ\": \"11222333000181\",\n    \"CRT\": \"3\",\n    \"IE\": \"123456789\",\n    \"enderEmit\": {\n      \"CEP\": \"74000000\",\n      \"UF\": \"GO\",\n      \"cMun\": \"5208707\",\n      \"nro\": \"100\",\n      \"xBairro\": \"CENTRO\",\n      \"xCpl\": \"GALPAO 2\",\n      \"xLgr\": \"AVENIDA DO EXEMPLO\"\n    },\n    \"xNome\": \"TRANSPORTADORA EXEMPLO LTDA\"\n  },\n  \"referencia\": \"{{idempotency_key}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         },
         {
@@ -5788,6 +5902,44 @@
               ]
             },
             "description": "ONB-172. O serviço da rota v1, com o `ambiente` no vocabulário do contrato. A simulação não guarda base: responde\nsempre 112 (`nenhum`)."
+          }
+        },
+        {
+          "name": "Papel de treino do MDF-e: o impresso do pedido, sem transmitir nem gravar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/mdfe/previa",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "mdfe",
+                "previa"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"simulacao\",\n  \"calculo\": {\n    \"arredondamento\": \"nbr5891-half-even-v1\",\n    \"id\": \"7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11\",\n    \"motor\": \"fiscal-engine:v1\"\n  },\n  \"dhEmi\": \"2026-12-10T14:30:00-03:00\",\n  \"documento\": {\n    \"ide\": {\n      \"UFFim\": \"DF\",\n      \"UFIni\": \"GO\",\n      \"infMunCarrega\": [\n        {\n          \"cMunCarrega\": \"5208707\"\n        }\n      ],\n      \"modal\": \"1\",\n      \"tpEmit\": \"2\"\n    },\n    \"infDoc\": {\n      \"infMunDescarga\": [\n        {\n          \"cMunDescarga\": \"5300108\",\n          \"infNFe\": [\n            {\n              \"chNFe\": \"52261111222333000181550010000000011876543219\"\n            }\n          ]\n        }\n      ]\n    },\n    \"infModal\": {\n      \"rodo\": {\n        \"veicTracao\": {\n          \"UF\": \"GO\",\n          \"condutor\": [\n            {\n              \"CPF\": \"12345678909\",\n              \"xNome\": \"CONDUTOR EXEMPLO\"\n            }\n          ],\n          \"placa\": \"ABC1D23\",\n          \"tara\": 8500,\n          \"tpCar\": \"02\",\n          \"tpRod\": \"01\"\n        }\n      },\n      \"versaoModal\": \"3.00\"\n    },\n    \"tot\": {\n      \"cUnid\": \"02\",\n      \"qCarga_dec\": \"12.5\",\n      \"qNFe\": 1,\n      \"vCarga_cents\": 500000\n    }\n  },\n  \"emitente\": {\n    \"CNPJ\": \"11222333000181\",\n    \"IE\": \"123456789\",\n    \"enderEmit\": {\n      \"CEP\": \"74000000\",\n      \"UF\": \"GO\",\n      \"cMun\": \"5208707\",\n      \"nro\": \"100\",\n      \"xBairro\": \"CENTRO\",\n      \"xCpl\": \"GALPAO 2\",\n      \"xLgr\": \"AVENIDA DO EXEMPLO\"\n    },\n    \"xNome\": \"TRANSPORTADORA EXEMPLO LTDA\"\n  },\n  \"referencia\": \"{{idempotency_key}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         },
         {
@@ -8099,6 +8251,44 @@
           }
         },
         {
+          "name": "Papel de treino: o DANFSe do pedido, sem transmitir nem gravar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfse-nacional/previa",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfse-nacional",
+                "previa"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"emitente\": {},\n  \"documento\": {},\n  \"referencia\": \"\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Próximo número, último autorizado e lacunas da série da DPS",
           "request": {
             "method": "GET",
@@ -9096,6 +9286,44 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"referencia\": \"\",\n  \"ambiente\": \"\",\n  \"uf\": \"\",\n  \"serie\": 0,\n  \"numero_inicial\": 0,\n  \"numero_final\": 0,\n  \"justificativa\": \"\",\n  \"ano\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Papel de treino: o DANFE ou o cupom do pedido, sem transmitir nem gravar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/previa",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "previa"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vTotTribPorEsfera\": {},\n  \"entrega\": {},\n  \"autXML\": [\n    {}\n  ],\n  \"compra\": {},\n  \"dhSaiEnt\": \"\",\n  \"dPrevEntrega\": \"\",\n  \"cMunFGIBS\": \"\",\n  \"tpImp\": \"\",\n  \"infAdFisco\": \"\",\n  \"obsCont\": [\n    {}\n  ],\n  \"obsFisco\": [\n    {}\n  ],\n  \"procRef\": [\n    {}\n  ],\n  \"agropecuario\": {},\n  \"tpEmis\": \"1\",\n  \"dhCont\": \"\",\n  \"xJust\": \"\",\n  \"referencia\": \"\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"natOp\": \"\",\n  \"serie\": 1,\n  \"tpNF\": \"\",\n  \"idDest\": \"\",\n  \"finNFe\": \"\",\n  \"indFinal\": \"\",\n  \"indPres\": \"\",\n  \"indIntermed\": \"\",\n  \"NFref\": [\n    {}\n  ],\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"total\": {},\n  \"transp\": {},\n  \"pag\": {},\n  \"infIntermed\": {},\n  \"infCpl\": \"\",\n  \"nfce\": {},\n  \"cenario_simulacao\": \"\",\n  \"cobr\": {},\n  \"gPgtoVinc\": {},\n  \"retirada\": \"\",\n  \"exporta\": \"\",\n  \"cana\": \"\",\n  \"cIndOp\": \"\",\n  \"infRespTec\": \"\",\n  \"gCompraGov\": {},\n  \"gPagAntecipado\": \"\",\n  \"numero\": 0,\n  \"finalidade_numero\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

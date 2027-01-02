@@ -33,6 +33,7 @@ from app.danfe.cte import (
     campos_partilha_icms,
 )
 from app.danfe.dacte_os_desenho import gerar_dacte_os as desenhar_dacte_os
+from app.danfe.formatos import cep as formatar_cep
 from app.danfe.formatos import moeda
 from app.danfe.mdfe_modais import numero_do_xml
 from notasbr.xml_util import local, parse_seguro
@@ -199,7 +200,7 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
         emitente_municipio_uf=_juntar(
             campo(f"{emit}/enderEmit/xMun"), campo(f"{emit}/enderEmit/UF"), separador="/"
         ),
-        emitente_cep=campo(f"{emit}/enderEmit/CEP"),
+        emitente_cep=formatar_cep(campo(f"{emit}/enderEmit/CEP")),
         emitente_telefone=campo(f"{emit}/enderEmit/fone"),
         inicio=_juntar(campo(f"{ide}/UFIni"), campo(f"{ide}/xMunIni"), separador=" - "),
         percurso=", ".join(percurso),
@@ -220,7 +221,7 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
         ),
         tomador_municipio=campo(f"{toma}/enderToma/xMun"),
         tomador_uf=campo(f"{toma}/enderToma/UF"),
-        tomador_cep=campo(f"{toma}/enderToma/CEP"),
+        tomador_cep=formatar_cep(campo(f"{toma}/enderToma/CEP")),
         tomador_pais=campo(f"{toma}/enderToma/xPais"),
         tomador_telefone=campo(f"{toma}/fone"),
         descricao_servico=campo("infCte/infCTeNorm/infServico/xDescServ"),

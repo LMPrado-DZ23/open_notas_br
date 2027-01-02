@@ -8,6 +8,7 @@ import pytest
 from app.danfe import base, comum
 from app.danfe.marca_dagua import SituacaoImpressa
 from app.danfe.mdfe import extrair_damdfe, gerar_damdfe
+from app.mdfe.qrcode import URL_CONSULTA_POR_CHAVE
 from pypdf import PdfReader
 from reportlab.lib.pagesizes import A4
 
@@ -55,7 +56,7 @@ def test_valores_iguais_aos_do_xml() -> None:
     assert "15.000,0000" in textos and "10.000,00" in textos
     for chave in dados.chaves_cte + dados.chaves_nfe:
         assert any(comum.chave_em_blocos(chave) in texto for texto in textos)
-    assert "Consulte em " + dados.qr_code.partition("?")[0] in "".join(textos)
+    assert f"Consulte em {URL_CONSULTA_POR_CHAVE}" in "".join(textos)
 
 
 @pytest.mark.parametrize("situacao", [SituacaoImpressa.VIGENTE, SituacaoImpressa.CANCELADA])
@@ -135,7 +136,9 @@ def test_sem_qr_code_o_lugar_fica_vazio_e_o_aviso_vai_fora_do_papel() -> None:
     dados = extrair_damdfe(g.mdfe_damdfe())
     dados.qr_code = ""
     textos = _textos(gerar_damdfe(dados))
-    assert not any("QR CODE" in t or t.startswith("Consulte em") for t in textos)
+    # A consulta pela chave não depende do QR Code: continua impressa.
+    assert not any("QR CODE" in t for t in textos)
+    assert f"Consulte em {URL_CONSULTA_POR_CHAVE}" in "".join(textos)
 
 
 @pytest.mark.parametrize("lista", ["reboques", "condutores"])

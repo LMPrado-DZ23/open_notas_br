@@ -32,6 +32,7 @@ Peso total (Kg) = 49,0049
 Protocolo de autorização
 Chave de Acesso
 Chave de Acesso = 3525 0111 2223 3300 0181 5800 1000 0000 7718 7654 3212
+3525 0111 2223 3300 0181 5800 1000 0000 7718 7654 3212 = Consulte em https://dfe-portal.svrs.rs.gov.br/MDFe/consulta
 Veículo
 Condutor
 Veículo = Placa

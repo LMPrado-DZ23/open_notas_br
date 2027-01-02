@@ -11,11 +11,11 @@ este código só reproduz o que veio no XML. Quem gera o QR é o emissor.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from decimal import Decimal
 
 from app.danfe.comum import data_hora_completa, observacao_do_monofasico
+from app.danfe.formatos import cep as formatar_cep
 from app.danfe.formatos import como_veio, decimal_do_xml, moeda
 from app.nfe.veredito import NS, ler_alertas
 from notasbr.cadastros import formatar_documento
@@ -241,9 +241,7 @@ def _endereco(raiz, grupo: str) -> str:
         campo: _procurar(raiz, f"{grupo}/{campo}")
         for campo in ("xLgr", "nro", "xCpl", "xBairro", "xMun", "UF", "CEP")
     }
-    cep = valores.pop("CEP")
-    if re.fullmatch(r"[0-9]{8}", cep):
-        cep = f"{cep[:5]}-{cep[5:]}"
+    cep = formatar_cep(valores.pop("CEP"))
     return ", ".join(filter(None, [*valores.values(), f"CEP {cep}" if cep else ""]))
 
 

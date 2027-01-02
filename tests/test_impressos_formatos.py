@@ -389,7 +389,7 @@ def test_intervalo_atravessa_os_grupos_de_volume_com_o_peso_de_cada_um() -> None
         (5, "FARDO", "9,000"),
         (6, "", ""),
     ]
-    assert dados.ausentes == ["transp/vol/qVol ilegível ('x'): 1 etiqueta por grupo"]
+    assert dados.ausentes == ["transp/vol/qVol ilegível: 1 etiqueta por grupo"]
 
 
 def test_grupo_de_quantidade_zero_tem_uma_etiqueta_com_o_que_ele_declara() -> None:

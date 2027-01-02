@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 
 from app.danfe.avisos_do_impresso import registrar_ausentes
 from app.danfe.comum import data_hora_completa
+from app.danfe.formatos import cep as formatar_cep
 from app.danfe.formatos import moeda
 from app.danfe.mdfe_desenho import desenhar_damdfe
 from app.danfe.mdfe_modais import (
@@ -197,7 +198,7 @@ def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
                 ],
             )
         ),
-        emitente_cep=procurar(raiz, "MDFe/infMDFe/emit/enderEmit/CEP"),
+        emitente_cep=formatar_cep(procurar(raiz, "MDFe/infMDFe/emit/enderEmit/CEP")),
         uf_inicio=procurar(raiz, "MDFe/infMDFe/ide/UFIni"),
         uf_fim=procurar(raiz, "MDFe/infMDFe/ide/UFFim"),
         # No leiaute 3.00b o veículo de tração fica em `rodo/veicTracao`; o caminho antigo, direto

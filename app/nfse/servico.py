@@ -41,6 +41,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
+from app.certificates.cofre import CertificadoA1
 from app.core.catalogo_erros import ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.erro_seguro import cnpj_recebido, descrever_erro
@@ -914,16 +915,7 @@ async def emitir(
     # 2) Quem responde pelo documento é o CNPJ do tenant; quem assina é o titular do certificado. Enquanto os dois
     # são iguais isto é o caso normal. Quando divergem, só a procuração autoriza (ADR-016) — e ela pode estar
     # ausente, vencida, revogada ou ainda não vigente, e o operador precisa saber qual.
-    pedido_para = prestador_cnpj
-    prestador_cnpj = (
-        (getattr(config, "cnpj_prestador", None) or "").strip() or certificado.cnpj or ""
-    )
-    if pedido_para is not None and pedido_para != normalizar_cnpj(prestador_cnpj):
-        raise ConfiguracaoFiscalAusente(
-            f"a configuração do município {config.municipio_ibge} não diz o prestador e vale para o titular do "
-            f"certificado, que não é o prestador pedido (`prestador_cnpj` ou `emitente.CNPJ`: {cnpj_recebido(pedido_para)}). "
-            "Cadastre a filial com `cnpj_prestador` em PUT /v1/me/config-fiscal."
-        )
+    prestador_cnpj = _prestador_da_dps(config, certificado.cnpj, prestador_cnpj)
     if normalizar_cnpj(prestador_cnpj) != normalizar_cnpj(certificado.cnpj):
         if emissor is not None:
             # O padrão ABRASF 2.04 não tem procurador: o pedido é assinado pelo próprio prestador. A
@@ -1064,6 +1056,73 @@ async def emitir(
     finally:
         if adapter is None:
             cliente.fechar()
+
+
+def _prestador_da_dps(
+    config: TenantFiscalConfig, titular_cnpj: str | None, pedido_para: str | None
+) -> str:
+    """O CNPJ que a DPS declara: o da configuração ou, sem ele, o do titular do certificado; o pedido tem de ser dele."""
+    prestador = (getattr(config, "cnpj_prestador", None) or "").strip() or titular_cnpj or ""
+    if pedido_para is not None and pedido_para != normalizar_cnpj(prestador):
+        raise ConfiguracaoFiscalAusente(
+            f"a configuração do município {config.municipio_ibge} não diz o prestador e vale para o titular do "
+            f"certificado, que não é o prestador pedido (`prestador_cnpj` ou `emitente.CNPJ`: {cnpj_recebido(pedido_para)}). "
+            "Cadastre a filial com `cnpj_prestador` em PUT /v1/me/config-fiscal."
+        )
+    return prestador
+
+
+async def dps_de_previa(
+    sessao: AsyncSession,
+    invoice: Invoice,
+    *,
+    municipio_ibge: str | None,
+    prestador_cnpj: str | None,
+    titular_cnpj: str | None,
+    certificado: CertificadoA1,
+    settings: Settings,
+) -> tuple[bytes, VersaoLeiaute]:
+    """A DPS da fatura, conferida, montada e assinada como a de `emitir`, para o papel de treino: nada é reservado,
+    gravado nem enviado. O número é 1; quem assina é o certificado descartável; `titular_cnpj` é o do A1 ativo, se houver.
+    """
+    config = await _config_do_tenant(
+        sessao, invoice.tenant_id, invoice.ambiente, municipio_ibge, prestador_cnpj=prestador_cnpj
+    )
+    agora = datetime.now(FUSO_BR)
+    conteudo = pedido_v2.do_payload(invoice.payload)
+    d_compet = data_da_competencia(invoice, agora.date())
+    declarado, pedida = regime_declarado(invoice.payload)
+    # Só o regime da competência: a rota, quem chama já a exigiu nacional, como o `/v2` antes de emitir.
+    regime = decidir_rota_da_emissao(
+        config, d_compet, agora.date(), declarado=declarado, pedida=pedida
+    ).regime
+    versao = versao_para_emissao(
+        config.ambiente, agora, preferencia_producao=settings.nfse_versao_leiaute_producao
+    )
+    if conteudo is None:
+        _conferir_configuracao(config, regime, d_compet, agora.date())
+    else:
+        _conferir_indicador_operacao(pedido_v2.c_ind_op(conteudo), d_compet)
+    prestador = _prestador_da_dps(config, titular_cnpj or prestador_cnpj, prestador_cnpj)
+    entrada = entrada_da_dps(
+        invoice,
+        config,
+        numero_dps=1,
+        prestador_cnpj=prestador,
+        settings=settings,
+        agora=agora,
+        versao_leiaute=versao,
+        d_compet=d_compet,
+        regime=regime,
+    )
+    _conferir_previa(entrada)
+    grupos = grupos_nt009.do_payload(invoice.payload)
+    if grupos.tem_grupos():
+        try:
+            aplicar_grupos(entrada, grupos)
+        except ErroDps as exc:
+            raise ErroDeEmissao(str(exc)) from exc
+    return assinar_dps(dps_para_bytes(entrada), certificado), versao
 
 
 async def documento_autorizado(sessao: AsyncSession, invoice: Invoice) -> FiscalDocument | None:

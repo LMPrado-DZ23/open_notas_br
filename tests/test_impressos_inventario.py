@@ -73,6 +73,13 @@ AVULSAS = (
     # As duas do DANFSe: cobertas em tests/test_danfse_modelo.py.
     "/v1/emissoes/{invoice_id}/danfse",
     "/v2/nfse-nacional/documentos/{referencia}/pdf",
+    # Papel de treino: cobertas em tests/test_contrato_v2_previa.py.
+    "/v2/{modelo}/previa",
+    "/v2/nfse-nacional/previa",
+    "/v2/cte/previa",
+    "/v2/cteos/previa",
+    "/v2/cte-simplificado/previa",
+    "/v2/mdfe/previa",
 )
 
 

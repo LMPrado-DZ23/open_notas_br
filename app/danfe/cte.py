@@ -33,6 +33,7 @@ from app.danfe.comum import (
     data_hora_completa,
 )
 from app.danfe.dacte_desenho import gerar_dacte as desenhar_dacte
+from app.danfe.formatos import cep as formatar_cep
 from app.danfe.formatos import moeda
 from app.danfe.mdfe_modais import numero_do_xml
 from notasbr.cadastros import formatar_documento
@@ -458,7 +459,7 @@ def _pessoa(raiz, caminho: str) -> dict[str, str]:
         "endereco": _endereco(raiz, endereco)[0],
         "municipio": _procurar(raiz, f"{endereco}/xMun"),
         "uf": _procurar(raiz, f"{endereco}/UF"),
-        "cep": _procurar(raiz, f"{endereco}/CEP"),
+        "cep": formatar_cep(_procurar(raiz, f"{endereco}/CEP")),
         "pais": _procurar(raiz, f"{endereco}/xPais"),
     }
 
@@ -589,7 +590,7 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
         emitente_ie=_procurar(raiz, "CTe/infCte/emit/IE"),
         emitente_endereco=emitente_endereco,
         emitente_municipio_uf=emitente_municipio_uf,
-        emitente_cep=_procurar(raiz, "CTe/infCte/emit/enderEmit/CEP"),
+        emitente_cep=formatar_cep(_procurar(raiz, "CTe/infCte/emit/enderEmit/CEP")),
         emitente_telefone=_procurar(raiz, "CTe/infCte/emit/enderEmit/fone"),
         remetente_nome=_procurar(raiz, "CTe/infCte/rem/xNome"),
         remetente_documento=_documento(

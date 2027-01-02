@@ -41,7 +41,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 from fastapi import APIRouter, Depends
 from lxml import etree
@@ -342,6 +342,53 @@ async def _resposta_do_gravado(
     )
 
 
+class Montagem(TypedDict):
+    """O que cada documento leva do pedido ao XML, igual na transmissão (`_fluxo`) e na prévia do `/v2`."""
+
+    perfil: _Perfil
+    uf: str
+    tp_emis: str
+    assinar: Callable[[Any, Any], bytes]
+    para_dominio: Any
+    conferir: Callable[[], None] | None
+
+
+async def assinar_pedido(
+    db: AsyncSession,
+    tenant: Tenant,
+    *,
+    perfil: _Perfil,
+    assinar: Callable[[Any, Any], bytes],
+    para_dominio: Any,
+    certificado: Any,
+) -> bytes:
+    """O XML do pedido, assinado e validado no XSD; o que o leiaute ou o gerador recusa sai como erro do pedido."""
+    # Normal, SVC e off-line passam aqui: o documento da contingência também leva o registro e o `infRespTec`.
+    para_dominio = await com_dados_do_tenant(para_dominio, sessao=db, tenant=tenant)
+    return assinar_com_recusas(
+        perfil=perfil, assinar=assinar, para_dominio=para_dominio, certificado=certificado
+    )
+
+
+def assinar_com_recusas(
+    *,
+    perfil: _Perfil,
+    assinar: Callable[[Any, Any], bytes],
+    para_dominio: Any,
+    certificado: Any,
+) -> bytes:
+    """A parte de `assinar_pedido` que não usa o banco: só CPU, e a prévia a roda fora do laço de eventos."""
+    try:
+        return assinar(para_dominio, certificado)
+    except perfil.erros_de_leiaute as exc:
+        # Fora do leiaute: nada é gravado nem transmitido.
+        raise recusa_de_leiaute(exc, regra=perfil.regra_leiaute) from exc
+    except CnpjAlfanumericoNaoAceito as exc:
+        raise recusa_de_leiaute(exc, regra=perfil.regra_leiaute) from exc
+    except perfil.erros_de_geracao as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+
+
 async def _fluxo(
     *,
     db: AsyncSession,
@@ -450,17 +497,14 @@ async def _fluxo(
     # número. Mesma guarda das rotas de geração (57, 58 e 67).
     exigir_certificado_do_emitente(certificado, cnpj_emitente)
 
-    # Normal, SVC e off-line passam aqui: o documento da contingência também leva o registro e o `infRespTec`.
-    para_dominio = await com_dados_do_tenant(para_dominio, sessao=db, tenant=tenant)
-    try:
-        assinado = assinar(para_dominio, certificado)
-    except perfil.erros_de_leiaute as exc:
-        # Fora do leiaute: nada é gravado nem transmitido.
-        raise recusa_de_leiaute(exc, regra=perfil.regra_leiaute) from exc
-    except CnpjAlfanumericoNaoAceito as exc:
-        raise recusa_de_leiaute(exc, regra=perfil.regra_leiaute) from exc
-    except perfil.erros_de_geracao as exc:
-        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    assinado = await assinar_pedido(
+        db,
+        tenant,
+        perfil=perfil,
+        assinar=assinar,
+        para_dominio=para_dominio,
+        certificado=certificado,
+    )
     if reenvio and gerado is not None and gerado.xml_assinado is not None:
         assinado = gerado.xml_assinado.encode("utf-8")
 
@@ -852,6 +896,24 @@ async def emitir_cte(
     )
 
 
+def montagem_cte(pedido: CTeTransmissaoIn, ambiente: AmbienteFiscal) -> Montagem:
+    return Montagem(
+        perfil=PERFIL_CTE,
+        uf=pedido.emitente.uf,
+        tp_emis=pedido.tipo_emissao,
+        assinar=gerar_cte,
+        conferir=lambda: ibscbs_pedido.conferir(
+            [(None, pedido.ibscbs)],
+            emitente=pedido.emitente,
+            data_emissao=pedido.data_emissao,
+            ambiente=ambiente,
+        ),
+        para_dominio=com_contingencia(
+            pedido.para_dominio(ambiente=tp_amb(ambiente)), pedido.tipo_emissao, pedido.contingencia
+        ),
+    )
+
+
 async def transmitir_cte(
     pedido: CTeTransmissaoIn,
     *,
@@ -870,24 +932,12 @@ async def transmitir_cte(
         db=db,
         tenant=tenant,
         transporte=transporte,
-        perfil=PERFIL_CTE,
+        **montagem_cte(pedido, ambiente),
         chave=pedido.chave,
         cnpj_emitente=pedido.emitente.cnpj or "",
         numero=pedido.numero,
         serie=pedido.serie,
-        uf=pedido.emitente.uf,
         ambiente=ambiente,
-        assinar=gerar_cte,
-        conferir=lambda: ibscbs_pedido.conferir(
-            [(None, pedido.ibscbs)],
-            emitente=pedido.emitente,
-            data_emissao=pedido.data_emissao,
-            ambiente=ambiente,
-        ),
-        para_dominio=com_contingencia(
-            pedido.para_dominio(ambiente=tp_amb(ambiente)), pedido.tipo_emissao, pedido.contingencia
-        ),
-        tp_emis=pedido.tipo_emissao,
         transmitir=lambda assinado, url: enviar_cte(transporte, url=url, cte_assinado=assinado),
         interpretar=cte_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.procnfe(assinado),
@@ -925,6 +975,20 @@ async def emitir_mdfe(
     )
 
 
+def montagem_mdfe(pedido: MDFeTransmissaoIn, ambiente: AmbienteFiscal) -> Montagem:
+    return Montagem(
+        perfil=PERFIL_MDFE,
+        uf=pedido.uf_inicio,
+        tp_emis=pedido.tipo_emissao,
+        assinar=gerar_mdfe,
+        conferir=None,
+        # O mesmo ambiente escolhe o endpoint, é gravado no documento e vai no `tpAmb` (ide e QR Code).
+        para_dominio=replace(
+            pedido.para_dominio(ambiente=tp_amb(ambiente)), tipo_emissao=pedido.tipo_emissao
+        ),
+    )
+
+
 async def transmitir_mdfe(
     pedido: MDFeTransmissaoIn,
     *,
@@ -942,19 +1006,12 @@ async def transmitir_mdfe(
         db=db,
         tenant=tenant,
         transporte=transporte,
-        perfil=PERFIL_MDFE,
+        **montagem_mdfe(pedido, ambiente),
         chave=pedido.chave,
         cnpj_emitente=pedido.emitente.cnpj or "",
         numero=pedido.numero,
         serie=pedido.serie,
-        uf=pedido.uf_inicio,
         ambiente=ambiente,
-        assinar=gerar_mdfe,
-        # O mesmo ambiente escolhe o endpoint, é gravado no documento e vai no `tpAmb` (ide e QR Code).
-        para_dominio=replace(
-            pedido.para_dominio(ambiente=tp_amb(ambiente)), tipo_emissao=pedido.tipo_emissao
-        ),
-        tp_emis=pedido.tipo_emissao,
         transmitir=lambda assinado, url: enviar_mdfe(transporte, url=url, mdfe_assinado=assinado),
         interpretar=mdfe_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.proc(assinado),
@@ -974,7 +1031,11 @@ def _ambiente(nome: str) -> AmbienteFiscal:
 __all__ = [
     "MODELO_CTE",
     "MODELO_MDFE",
+    "Montagem",
+    "assinar_pedido",
     "com_contingencia",
     "exigir_contingencia_so_no_offline",
+    "montagem_cte",
+    "montagem_mdfe",
     "router",
 ]
