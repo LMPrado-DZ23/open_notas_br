@@ -350,13 +350,13 @@ class TestOperacaoPeloMcp:
         erro, previa = await _chamar(cliente, mundo["a"], "previa_ibs_cbs_nfse", pedido=_IBS_CBS)
         direto = await cliente.post("/v1/tax/simular", json=_IBS_CBS, headers=mundo["a"])
         assert direto.status_code == 200 and (erro, previa) == (False, direto.json())
-        for nome, rota, pedido in (
+        for nome, rota, enviado in (
             ("calcular_tributos_da_venda", "venda", _VENDA),
             ("calcular_tributos_da_devolucao", "devolucao", _DEVOLUCAO),
         ):
             erro, previa = await _chamar(cliente, mundo["a"], nome, pedido=pedido)
             direto = await cliente.post(
-                f"/v1/tributario/{rota}/calcular", json=pedido, headers=mundo["a"]
+                f"/v1/tributario/{rota}/calcular", json=enviado, headers=mundo["a"]
             )
             assert direto.status_code == 200 and (erro, previa) == (False, direto.json())
             assert previa["situacao"] == "calculado"
