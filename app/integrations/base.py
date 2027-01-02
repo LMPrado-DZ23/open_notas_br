@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Protocol, runtime_checkable
 
 from app.core.competencia import competencia_valida
@@ -111,12 +111,15 @@ _TETO_DO_VALOR = Decimal("9999999999999.995")
 
 
 def para_decimal(valor: Any, campo: str) -> Decimal:
-    """Converte valor monetário aceitando número ou string com vírgula. `NaN`, infinito e o que não cabe são recusa."""
+    """Valor monetário em centavos inteiros, de número ou texto com vírgula. `NaN`, infinito e o que não cabe são recusa.
+
+    Arredonda como a coluna (meio para cima): quem chama confere o valor com que a nota sai.
+    """
     numero = _ler_decimal(valor, campo)
     # `copy_abs` não usa o contexto: `abs` estouraria num expoente enorme.
     if not numero.is_finite() or numero.copy_abs() >= _TETO_DO_VALOR:
         raise ErroDeIntegracao(f"campo {campo} fora da faixa de um valor monetário")
-    return numero
+    return numero.quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 
 def _ler_decimal(valor: Any, campo: str) -> Decimal:

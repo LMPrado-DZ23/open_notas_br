@@ -30,6 +30,7 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   `producao` em empresa sem cadastro fiscal de produção é `422 tenant_sem_pre_requisito`; o `403` vem depois do cadastro.
 * A resposta de sucesso dos atalhos traz `ambiente`, aquele em que a nota saiu. `evento_id` longo demais, `valor`
   booleano, fora da faixa ou `NaN`, campo longo demais e número no lugar de texto passam de `500` a `422`.
+  `valor` que arredonda para zero (menos de meio centavo) é `422`: saía nota de valor zero.
 * **Mudança de comportamento:** nas respostas com `pode_ter_sido_processada`, `retryable` é `true` enquanto há dúvida
   (inclusive no conflito de conteúdo, que era `false`) e `false` com a nota já gravada. Falha do motor depois do envio
   era `500` e é `504` sem `codigo`.

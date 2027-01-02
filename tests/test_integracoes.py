@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+import uuid
 from datetime import timedelta
 from typing import Any
 
@@ -217,6 +218,27 @@ class TestEndpointDz23:
         )
         assert resposta.status_code == 422
         assert "evento_id" in str(resposta.json()["detail"])
+
+
+@pytest.mark.parametrize("rota", ["brizu/atendimentos", "dz23/vendas"])
+class TestValorEmCentavos:
+    @pytest.mark.parametrize("valor", [0.001, "0,0049", -0.001])
+    async def test_que_arredonda_para_zero_e_recusado_sem_gravar(
+        self, cliente, pronto, sessao_db, rota, valor
+    ) -> None:
+        resposta = await _atender(cliente, pronto, "meio-centavo", rota, valor=valor)
+        assert resposta.status_code == 422, resposta.text
+        assert "maior que zero" in resposta.text
+        assert (await sessao_db.scalars(select(Invoice.id))).all() == []
+
+    async def test_com_mais_casas_sai_arredondado_e_repete_sem_conflito(
+        self, cliente, pronto, sessao_db, rota
+    ) -> None:
+        primeira = await _atender(cliente, pronto, "tres-casas", rota, valor=10.005)
+        segunda = await _atender(cliente, pronto, "tres-casas", rota, valor=10.005)
+        assert (primeira.status_code, segunda.status_code) == (201, 200), primeira.text
+        nota = await sessao_db.get(Invoice, uuid.UUID(primeira.json()["invoice_id"]))
+        assert str(nota.valor_servico) == "10.01"
 
 
 class TestEndpointBrizu:
