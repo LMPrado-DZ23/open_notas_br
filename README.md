@@ -387,6 +387,10 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `COTA_EXCEDIDA` | 429 | cota de emissão do tenant excedida — `retryable: true`, respeitar `Retry-After` |
 | `TRILHA_INDISPONIVEL` | 503 | não deu para registrar o uso do certificado; nada foi assinado nem enviado — `retryable: true` |
 | `GERADOR_DE_PDF_OCUPADO` | 503 | as vagas de geração de PDF estão tomadas; o documento não mudou — `retryable: true`, respeitar `Retry-After` |
+| `PRODUCAO_SERIA_PERDIDA` | 409 | troca de chave: a atual emite em produção e a nova não emitiria; nada foi trocado. Repita com `confirmar_perda_de_producao: true` |
+| `SUSPENSO_PELA_PLATAFORMA` | 409 | a plataforma suspendeu este consumidor, e só ela o reativa; nada mudou |
+| `CONSUMIDOR_NAO_ADOTAVEL` | 409 | há na lista consumidor de outro serviço, ou o padrão do motor (`recusados`); nenhum foi adotado |
+| `CREDENCIAL_JA_EM_USO` | 409 | o pedido já foi atendido e a credencial dele não se repõe; nada mudou. Se ela se perdeu, repita com outra `Idempotency-Key` |
 | `LIMITADOR_INDISPONIVEL` | 503 | não foi possível contar a cota; política *fail-closed* — `retryable: true` |
 | `SIMPLES_NAO_SUPORTADO` | 422 | prévia do Simples sem regra implementada (teto, sublimite excedido na 6ª faixa, 6ª faixa e ISS acima do teto a partir de 2027, fator R, sublimite estadual, ST, monofásico); `motivo` e `fonte_faltante` no corpo. Até 2026 o ISS acima de 5% e a 6ª faixa com sublimite não excedido (`sublimite_excedido: false`) são calculados (Resolução CGSN 140/2018, art. 21, III) |
 | `TRIBUTO_NAO_SUPORTADO` | 422 | `POST /v1/tributario/regime/calcular` com tributo que o regime recolhe no DAS: Simples Nacional com ICMS, IPI, PIS, COFINS ou ISS (use a prévia do DAS); MEI com tributo do valor fixo (LC 123/2006, art. 18-A, §3º), com ICMS-ST (Res. CGSN 140/2018, art. 103, V) ou FCP fora do DIFAL; `motivo` e `fonte_faltante` no corpo |

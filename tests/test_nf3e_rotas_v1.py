@@ -143,6 +143,7 @@ def test_rotas_da_nf3e_nao_sao_capturadas_por_outra(app_teste) -> None:
                 "path": "/v1" + rota.path.replace("{chave}", chave),
                 "root_path": "",
                 "method": metodo,
+                "headers": [],
             }
             primeira = next(r for r in app_teste.routes if r.matches(escopo)[0] == Match.FULL)
             assert getattr(primeira, "original_router", None) is nf3e_v1.router, (metodo, rota.path)
