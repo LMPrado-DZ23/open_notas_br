@@ -29,7 +29,10 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * **Mudança de comportamento:** o mesmo `evento_id` com outro `ambiente` é `409 IDEMPOTENCIA_CONFLITO` (era `200`).
   `producao` em empresa sem cadastro fiscal de produção é `422 tenant_sem_pre_requisito`; o `403` vem depois do cadastro.
 * A resposta de sucesso dos atalhos traz `ambiente`, aquele em que a nota saiu. `evento_id` longo demais, `valor`
-  booleano e número no lugar de texto passam de `500` a `422`.
+  booleano, fora da faixa ou `NaN`, campo longo demais e número no lugar de texto passam de `500` a `422`.
+* **Mudança de comportamento:** nas respostas com `pode_ter_sido_processada`, `retryable` é `true` enquanto há dúvida
+  (inclusive no conflito de conteúdo, que era `false`) e `false` com a nota já gravada. Falha do motor depois do envio
+  era `500` e é `504` sem `codigo`.
 * `tests/test_contrato_atalho.py` congela as respostas dos atalhos, situação por situação; mudança não declarada reprova.
 * `scripts/demo_e2e.py` termina sem falha na simulação: o aviso é conferido na fila de entregas, porque o motor recusa
   webhook para endereço interno; com `DEMO_WEBHOOK_URL` público, a assinatura também é conferida.

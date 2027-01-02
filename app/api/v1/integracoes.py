@@ -211,6 +211,13 @@ async def _processar(
         )
     if len(pedido.idempotency_key) > Invoice.idempotency_key.type.length:
         raise HTTPException(status_code=HTTP_422, detail="campo evento_id longo demais")
+    try:
+        # O corpo vai inteiro para uma coluna JSON, que não aceita `NaN` nem infinito, em campo nenhum.
+        json.dumps(pedido.origem_payload, allow_nan=False)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=HTTP_422, detail="número inválido no corpo do evento"
+        ) from exc
 
     # Trava por (tenant, chave) antes de consultar: sem isto, dois clientes simultâneos com o mesmo
     # `evento_id` passavam os dois pela consulta e o segundo morria na constraint única (erro para o
@@ -225,16 +232,19 @@ async def _processar(
     )
     anterior = existente.scalars().first()
     # Só no evento novo: com fatura, o conteúdo diferente já é conflito, como sempre.
-    textos = (
-        pedido.tomador_nome,
-        pedido.tomador_documento,
-        pedido.tomador_email,
-        pedido.referencia_externa,
-    )
-    if anterior is None and not all(isinstance(texto, str | None) for texto in textos):
-        raise HTTPException(
-            status_code=HTTP_422, detail="dados do cliente e referência do pedido devem ser texto"
-        )
+    if anterior is None:
+        for campo, texto, coluna in (
+            ("cliente.nome", pedido.tomador_nome, Invoice.tomador_nome),
+            ("cliente.documento", pedido.tomador_documento, Invoice.tomador_documento),
+            ("cliente.email", pedido.tomador_email, Invoice.tomador_email),
+            ("de referência do pedido", pedido.referencia_externa, Invoice.referencia_externa),
+        ):
+            maximo = coluna.type.length
+            if texto is not None and not (isinstance(texto, str) and len(texto) <= maximo):
+                raise HTTPException(
+                    status_code=HTTP_422,
+                    detail=f"campo {campo} deve ser texto de até {maximo} caracteres",
+                )
     if anterior is not None and anterior.status in _PODE_HAVER_NOTA:
         nota_possivel.update(invoice_id=str(anterior.id), status=anterior.status)
     if anterior is not None:

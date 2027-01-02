@@ -7,6 +7,7 @@ Vale para os atalhos de todos os parceiros: toda falha num evento cuja fatura po
 # ruff: noqa: F811 - as fixtures importadas voltam como nome de argumento
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import timedelta
 from typing import Any
@@ -33,6 +34,8 @@ ROTAS = {
     "brizu": ("/v1/integracoes/brizu/atendimentos", "servico"),
     "dz23": ("/v1/integracoes/dz23/vendas", "descricao"),
 }
+
+REFERENCIA = {"brizu": "agendamento_id", "dz23": "pedido_id"}
 
 #: As causas locais: o nome, a falha, o status sem nota (o de sempre) e o status com a nota em dúvida e a reserva vencida.
 CAUSAS: list[tuple[str, Any, int, int]] = [
@@ -252,3 +255,48 @@ async def test_mesmo_evento_que_trocou_para_producao_continua_conflito(cliente, 
     trocado = await _enviar(cliente, tenant, "brizu", _evento("brizu", ambiente="producao"))
 
     assert trocado.status_code == 409 and trocado.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
+
+
+#: Cada campo do pedido com o que não cabe nele. `DESCRICAO` e `REFERENCIA` viram o nome do campo do parceiro.
+FORA_DA_FAIXA: list[dict[str, Any]] = [
+    {"evento_id": "e" * 200},
+    {"evento_id": 7},
+    {"valor": "NaN"},
+    {"valor": float("nan")},
+    {"valor": "Infinity"},
+    {"valor": 1e30},
+    {"valor": "1e999999999"},
+    {"valor": "9999999999999.999"},
+    {"valor": 10**40},
+    {"DESCRICAO": 7},
+    {"DESCRICAO": "d" * 5000},
+    {"competencia": 202701},
+    {"data_competencia": 20270101},
+    {"data_competencia": "9999-12-31"},
+    {"ambiente": ["producao"]},
+    {"cliente": "fulano"},
+    {"cliente": {"nome": "n" * 900}},
+    {"cliente": {"documento": "1" * 40}},
+    {"cliente": {"email": "a" * 300}},
+    {"cliente": {"nome": {"x": 1}}},
+    {"REFERENCIA": "r" * 400},
+    {"extra": float("inf")},
+]
+
+
+@pytest.mark.parametrize("parceiro", sorted(ROTAS))
+async def test_campo_fora_da_faixa_e_recusa_e_nunca_erro_interno(
+    cliente, tenant, sessao_db, parceiro
+) -> None:
+    nomes = {"DESCRICAO": ROTAS[parceiro][1], "REFERENCIA": REFERENCIA[parceiro]}
+    for indice, mudanca in enumerate(FORA_DA_FAIXA):
+        corpo = _evento(parceiro, f"faixa-{indice}")
+        corpo.update({nomes.get(chave, chave): valor for chave, valor in mudanca.items()})
+        # `json.dumps` daqui escreve `NaN` e `Infinity`, que o leitor da API aceita.
+        resposta = await cliente.post(
+            ROTAS[parceiro][0],
+            content=json.dumps(corpo),
+            headers={**cabecalho(tenant), "Content-Type": "application/json"},
+        )
+        assert resposta.status_code == 422, (mudanca.keys(), str(mudanca)[:80], resposta.text[:300])
+    assert await sessao_db.scalar(select(func.count(Invoice.id))) == 0
