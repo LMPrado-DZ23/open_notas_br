@@ -183,7 +183,7 @@ class TestEmpresa:
         primeira = (await _empresa(cliente, dono["cab"])).json()
         vizinho = await criar_consumidor(cliente, "vizinho")
         do_vizinho = await _empresa(cliente, vizinho["cab"])
-        assert do_vizinho.status_code == 409 and primeira["id"] not in do_vizinho.text
+        assert do_vizinho.status_code == 201 and primeira["id"] not in do_vizinho.text
         assert (await _empresa(cliente, dono["cab"], None)).status_code == 409
         assert (await _empresa(cliente, dono["cab"], "outra-chave-1")).status_code == 409
         assert (await _empresa(cliente, dono["cab"], "curta")).status_code == 422

@@ -9,7 +9,8 @@ Três coisas, nesta ordem: **séries existem**, **alertas disparam**, **alguém 
 | `opennotas_http_requisicoes_total{metodo,rota,status}` | counter | middleware de requisição |
 | `opennotas_http_duracao_segundos` | histograma | idem |
 | `opennotas_worker_batimento` | gauge 0/1 | batimento do worker no Redis |
-| `opennotas_circuito_estado{circuito}` | gauge 0/1/2 | circuit breaker por autorizador |
+| `opennotas_circuito_estado{circuito}` | gauge 0/1/2 | circuit breaker por autorizador, comum às empresas |
+| `opennotas_circuito_empresas_paradas{circuito}` | gauge | empresas com o circuito próprio fora de fechado |
 | `opennotas_emissao_total{autorizador,resultado}` | counter | rota de emissão |
 | `opennotas_dlq_itens{status}` | gauge | banco (fila morta) |
 | `opennotas_emissao_pendentes` | gauge | banco (faturas em `processing`) |

@@ -1,17 +1,42 @@
-"""Documentação da API em Markdown e `llms.txt`, gerados do OpenAPI vivo (V7 §10.7).
+"""O contrato publicado: OpenAPI, `llms.txt` e a referência em Markdown (V7 §10.7).
 
 Nada aqui é escrito à mão: rota nova, parâmetro novo ou resumo alterado entram no texto na próxima geração, e
 `scripts/gerar_llms.py --check` reprova o gate quando os arquivos versionados divergem do que a API publica.
-As rotas `GET /llms.txt` e `GET /api.md` servem exatamente estas funções.
+
+Quem gera são os scripts e o CI, a partir do OpenAPI do código. A API só entrega os arquivos versionados (`publicado`), que
+vão na imagem.
 """
 
 from __future__ import annotations
 
+import json
+from functools import cache
+from pathlib import Path
 from typing import Any, Final
+
+RAIZ: Final = Path(__file__).resolve().parent.parent
+OPENAPI: Final = "openapi.json"
+LLMS: Final = "llms.txt"
+REFERENCIA: Final = "docs/API.md"
 
 METODOS: Final = ("get", "post", "put", "patch", "delete")
 #: Parâmetro que toda rota autenticada repete; vai para a seção de autenticação, não para cada tabela.
 CABECALHO_DE_CHAVE: Final = "X-API-Key"
+
+
+@cache
+def publicado(arquivo: str) -> str:
+    """O arquivo versionado, lido uma vez por processo; o OpenAPI sai compacto, sem a indentação do repositório."""
+    texto = (RAIZ / arquivo).read_text(encoding="utf-8")
+    if arquivo == OPENAPI:
+        return json.dumps(json.loads(texto), ensure_ascii=False, separators=(",", ":"))
+    return texto
+
+
+def carregar() -> None:
+    """Lê os três na partida do processo. Arquivo ausente impede a subida, em vez de virar erro no primeiro pedido."""
+    for arquivo in (OPENAPI, LLMS, REFERENCIA):
+        publicado(arquivo)
 
 
 def _operacoes(esquema: dict[str, Any]) -> list[tuple[str, str, dict[str, Any]]]:

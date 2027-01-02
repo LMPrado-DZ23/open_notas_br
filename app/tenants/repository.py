@@ -31,8 +31,10 @@ async def por_id(sessao: AsyncSession, tenant_id: uuid.UUID) -> Tenant | None:
     return await sessao.get(Tenant, tenant_id)
 
 
-async def por_slug(sessao: AsyncSession, slug: str) -> Tenant | None:
-    resultado = await sessao.execute(select(Tenant).where(Tenant.slug == slug))
+async def por_slug(sessao: AsyncSession, consumidor_id: uuid.UUID, slug: str) -> Tenant | None:
+    resultado = await sessao.execute(
+        select(Tenant).where(Tenant.consumidor_id == consumidor_id, Tenant.slug == slug)
+    )
     return resultado.scalar_one_or_none()
 
 

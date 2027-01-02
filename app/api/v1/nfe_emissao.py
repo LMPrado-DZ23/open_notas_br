@@ -981,5 +981,5 @@ async def status_nfe(
             ),
             None,
         ),
-        circuito=str(registro_padrao.obter(chave_circuito).estado),
+        circuito=registro_padrao.estado(chave_circuito, tenant.id),
     )

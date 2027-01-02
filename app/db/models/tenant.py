@@ -45,7 +45,7 @@ class Tenant(Base, MixinId, MixinTimestamps):
 
     __tablename__ = "tenants"
 
-    slug: Mapped[str] = mapped_column(String(80), unique=True, nullable=False)
+    slug: Mapped[str] = mapped_column(String(80), nullable=False)
     #: Consumidor **dono** do tenant (ADR 0015). O `server_default` é o consumidor padrão da migration 0043:
     #: código que insere tenant sem informar o consumidor (deploy em andamento, carga manual) continua válido.
     consumidor_id: Mapped[uuid.UUID] = mapped_column(
@@ -105,6 +105,8 @@ class Tenant(Base, MixinId, MixinTimestamps):
     )
 
     __table_args__ = (
+        # Por consumidor: o slug é o nome que o dono dá à empresa.
+        UniqueConstraint("consumidor_id", "slug", name="uq_tenants_consumidor_slug"),
         # Parcial para a troca do hash não esperar por quem grava linha da empresa (`app/db/empresa_travada.py`).
         Index(
             "uq_tenants_api_key_hash",

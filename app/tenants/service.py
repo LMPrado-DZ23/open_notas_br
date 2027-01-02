@@ -2,7 +2,7 @@
 
 Duas invariantes que este módulo protege:
 
-1. Slug é único globalmente — é o identificador que o parceiro usa na URL.
+1. Slug é único por consumidor: é o nome que o dono dá à empresa.
 2. A API key em claro só existe no instante da criação/rotação. Depois disso, o
    servidor só conhece o hash. Não há "recuperar chave".
 """
@@ -43,7 +43,7 @@ class ErroDeTenant(Exception):
 
 
 class SlugJaExiste(ErroDeTenant):
-    """Já existe tenant com o slug informado."""
+    """O consumidor já tem empresa com o slug informado."""
 
 
 class TenantSuspenso(ErroDeTenant):
@@ -79,7 +79,7 @@ async def criar_tenant(
     existe só para código antigo durante o deploy, e a fase contract da migration o remove. `escopos` e `expira_em` são os
     da chave; `escopos` nulo é chave sem restrição.
     """
-    if await repo.por_slug(sessao, dados.slug) is not None:
+    if await repo.por_slug(sessao, consumidor_id, dados.slug) is not None:
         raise SlugJaExiste(f"já existe tenant com o slug {dados.slug!r}")
 
     chave_completa, prefixo, chave_hash = gerar_api_key()

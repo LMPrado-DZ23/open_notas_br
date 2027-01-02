@@ -42,10 +42,12 @@ class TestState:
 
     def test_state_forjado_recusa(self) -> None:
         original = service.gerar_estado(uuid.uuid4(), _settings())
-        _tenant, carimbo, _ = original.split(".")
+        _tenant, carimbo, sorteio, _ = original.split(".")
 
         with pytest.raises(service.EstadoInvalido) as erro:
-            service.ler_estado(f"{uuid.uuid4()}.{carimbo}.{_assinatura_falsa()}", _settings())
+            service.ler_estado(
+                f"{uuid.uuid4()}.{carimbo}.{sorteio}.{_assinatura_falsa()}", _settings()
+            )
 
         assert "assinatura inválida" in str(erro.value) or "inválido" in str(erro.value)
 
@@ -60,10 +62,10 @@ class TestState:
     def test_carimbo_nao_numerico_recusa(self) -> None:
         tenant = uuid.uuid4()
         settings = _settings()
-        assinatura = service._assinar(f"{tenant}.abc", settings)
+        assinatura = service._assinar(f"{tenant}.abc.s", settings)
 
         with pytest.raises(service.EstadoInvalido) as erro:
-            service.ler_estado(f"{tenant}.abc.{assinatura}", settings)
+            service.ler_estado(f"{tenant}.abc.s.{assinatura}", settings)
 
         assert "carimbo" in str(erro.value)
 
@@ -71,20 +73,20 @@ class TestState:
         tenant = uuid.uuid4()
         settings = _settings()
         antigo = str(int(time.time()) - service.VALIDADE_ESTADO - 60)
-        assinatura = service._assinar(f"{tenant}.{antigo}", settings)
+        assinatura = service._assinar(f"{tenant}.{antigo}.s", settings)
 
         with pytest.raises(service.EstadoInvalido) as erro:
-            service.ler_estado(f"{tenant}.{antigo}.{assinatura}", settings)
+            service.ler_estado(f"{tenant}.{antigo}.s.{assinatura}", settings)
 
         assert "expirado" in str(erro.value)
 
     def test_tenant_invalido_recusa(self) -> None:
         settings = _settings()
         carimbo = str(int(time.time()))
-        assinatura = service._assinar(f"nao-e-uuid.{carimbo}", settings)
+        assinatura = service._assinar(f"nao-e-uuid.{carimbo}.s", settings)
 
         with pytest.raises(service.EstadoInvalido) as erro:
-            service.ler_estado(f"nao-e-uuid.{carimbo}.{assinatura}", settings)
+            service.ler_estado(f"nao-e-uuid.{carimbo}.s.{assinatura}", settings)
 
         assert "tenant" in str(erro.value)
 

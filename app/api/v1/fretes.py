@@ -17,7 +17,7 @@ import asyncio
 import uuid
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -92,6 +92,7 @@ class CotacaoOut(BaseModel):
 )
 async def iniciar_autorizacao(
     tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> AutorizacaoOut:
     if not settings.melhor_envio_client_id or not settings.melhor_envio_redirect_uri:
@@ -102,7 +103,8 @@ async def iniciar_autorizacao(
                 "MELHOR_ENVIO_CLIENT_ID e MELHOR_ENVIO_REDIRECT_URI"
             ),
         )
-    state = frete_service.gerar_estado(tenant.id, settings)
+    state = await frete_service.abrir_pedido(db, tenant, settings)
+    await db.commit()
     url = autorizacao_url(
         client_id=settings.melhor_envio_client_id,
         redirect_uri=settings.melhor_envio_redirect_uri,
@@ -122,12 +124,11 @@ async def iniciar_autorizacao(
     response_model=StatusOut,
     summary="Callback do OAuth: troca o código e guarda o token cifrado",
     responses={
-        400: {"description": "state inválido ou expirado"},
+        400: {"description": "state inválido, expirado ou já usado"},
         502: {"description": "Melhor Envio recusou"},
     },
 )
 async def callback_oauth(
-    request: Request,
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
@@ -146,8 +147,10 @@ async def callback_oauth(
 
     try:
         tenant_id = frete_service.ler_estado(state, settings)
+        chave_hash = await frete_service.consumir_pedido(db, tenant_id, state)
     except frete_service.EstadoInvalido as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    await db.commit()
 
     try:
         # Troca de `code` por token é httpx síncrono: em thread separada o loop do worker não para
@@ -162,7 +165,7 @@ async def callback_oauth(
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
 
     try:
-        await frete_service.exigir_pedido_ainda_valido(db, tenant_id, state)
+        await frete_service.exigir_pedido_ainda_valido(db, tenant_id, chave_hash)
     except frete_service.EstadoInvalido as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     credencial = await frete_service.salvar(

@@ -3810,7 +3810,7 @@
             }
           },
           "400": {
-            "description": "state inválido ou expirado"
+            "description": "state inválido, expirado ou já usado"
           },
           "502": {
             "description": "Melhor Envio recusou"

@@ -23,7 +23,12 @@ from app.core.config import Settings
 from app.frete import service as frete_service
 from fastapi import HTTPException
 
-TENANT = SimpleNamespace(id=uuid.uuid4())
+TENANT = SimpleNamespace(
+    id=uuid.uuid4(),
+    api_key_hash="hash-da-chave",
+    api_key_revogada_em=None,
+    api_key_expira_em=None,
+)
 
 
 class DbFalsa:
@@ -34,13 +39,14 @@ class DbFalsa:
         self.commits += 1
 
     async def get_one(self, *_a: object, **_k: object) -> SimpleNamespace:
-        return SimpleNamespace(acesso_revogado_em=None)
+        return TENANT
 
     async def execute(self, consulta: object) -> ResultadoFalso:
         return ResultadoFalso()
 
-    async def scalar(self, consulta: object):
-        return None
+    async def scalar(self, consulta: object) -> str:
+        """O hash da chave do pedido em aberto (`consumir_pedido`)."""
+        return TENANT.api_key_hash
 
 
 class ResultadoFalso:
@@ -67,7 +73,9 @@ class TestIniciar:
     async def test_sem_configuracao_vira_503(self) -> None:
         with pytest.raises(HTTPException) as erro:
             await rota.iniciar_autorizacao(
-                TENANT, _settings(melhor_envio_client_id="", melhor_envio_redirect_uri="")
+                TENANT,
+                DbFalsa(),
+                _settings(melhor_envio_client_id="", melhor_envio_redirect_uri=""),
             )
 
         assert erro.value.status_code == 503
@@ -76,9 +84,11 @@ class TestIniciar:
     async def test_devolve_url_com_state_e_escopos(self, monkeypatch) -> None:
         monkeypatch.setattr(frete_service, "gerar_estado", lambda tenant_id, conf: "state-assinado")
 
-        saida = await rota.iniciar_autorizacao(TENANT, _settings())
+        db = DbFalsa()
+        saida = await rota.iniciar_autorizacao(TENANT, db, _settings())
 
         assert "state=state-assinado" in saida.url
+        assert db.commits == 1
         assert saida.expira_em_minutos >= 1
         assert saida.escopos
 
@@ -87,7 +97,6 @@ class TestCallback:
     async def test_lojista_recusou_vira_400(self) -> None:
         with pytest.raises(HTTPException) as erro:
             await rota.callback_oauth(
-                None,
                 code=None,
                 state=None,
                 error="access_denied",
@@ -101,7 +110,7 @@ class TestCallback:
     async def test_sem_code_e_state_vira_400(self) -> None:
         with pytest.raises(HTTPException) as erro:
             await rota.callback_oauth(
-                None, code="c", state=None, error=None, db=DbFalsa(), settings=_settings()
+                code="c", state=None, error=None, db=DbFalsa(), settings=_settings()
             )
 
         assert erro.value.status_code == 400
@@ -115,7 +124,7 @@ class TestCallback:
 
         with pytest.raises(HTTPException) as erro:
             await rota.callback_oauth(
-                None, code="c", state="s", error=None, db=DbFalsa(), settings=_settings()
+                code="c", state="s", error=None, db=DbFalsa(), settings=_settings()
             )
 
         assert erro.value.status_code == 400
@@ -131,7 +140,7 @@ class TestCallback:
 
         with pytest.raises(HTTPException) as erro:
             await rota.callback_oauth(
-                None, code="c", state="s", error=None, db=DbFalsa(), settings=_settings()
+                code="c", state="s", error=None, db=DbFalsa(), settings=_settings()
             )
 
         assert erro.value.status_code == 502
@@ -150,12 +159,13 @@ class TestCallback:
         db = DbFalsa()
 
         saida = await rota.callback_oauth(
-            None, code="c", state="s", error=None, db=db, settings=_settings()
+            code="c", state="s", error=None, db=db, settings=_settings()
         )
 
         assert saida.autorizado is True
         assert saida.sandbox is True
-        assert db.commits == 1
+        # O pedido é consumido antes da rede, e a credencial é gravada depois dela.
+        assert db.commits == 2
 
 
 class TestStatus:

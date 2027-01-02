@@ -5698,6 +5698,27 @@ Toda DPS de homologação saía em 1.01, por erro de leitura da página de ender
 
 Testes: `tests/test_nfse_homologacao_102.py`.
 
+## 2026-12-31 — Isolamento entre empresas: inventário, circuito, slug e autorização de frete
+
+**Inventário.** As rotas e os campos que apontam registro vêm do roteador da aplicação e têm decisão declarada por rota. Recurso de outra empresa e
+recurso inexistente respondem igual: status, corpo e cabeçalhos. O que escolhe registro tem teste entre duas empresas, e a declaração é conferida com
+o que a rota consulta no banco (`tests/seguranca_inventario.py`, `tests/seguranca_campos.json`, `tests/seguranca_sonda.py`). Cada ferramenta do MCP tem a
+sua linha na tabela de isolamento.
+
+**Circuito do autorizador.** São dois: o da empresa, que fala dela, e o comum, que fala do autorizador e só abre com falhas independentes entre si. Quem
+responde por uma falha é definido em `app.core.resiliencia.responsaveis`. A classificação de cada resposta está em `app/nfe/transporte.py`. A NFS-e
+nacional continua fora do circuito, como antes.
+
+**Slug da empresa** é único dentro de cada consumidor (migration 0114). O repetido no mesmo consumidor continua 409.
+
+**Autorização de frete.** O `state` é um pedido gravado, com prazo e de uso único; só o hash fica no banco.
+
+**Contrato servido.** `/openapi.json`, `/llms.txt` e `/api.md` entregam os arquivos versionados, lidos na subida. Sem o arquivo, o processo não sobe. O CI
+confere que eles são iguais ao código. `app.openapi()` fica só para os scripts.
+
+Testes: `tests/test_seguranca_bola.py`, `tests/test_mcp_operacional.py`, `tests/test_resiliencia.py`, `tests/test_circuito_consulta_status.py`,
+`tests/test_consumidores.py`, `tests/test_frete_rotas.py`, `tests/test_documentacao.py` e `tests/test_migration_0114.py`.
+
 ## 2027-01-01 — Tributos aproximados da Lei 12.741/2012 (J49)
 
 Fontes: `sources/oficiais/lei-12741/` (Lei 12.741/2012, art. 1º; Decreto 8.264/2014, arts. 2º, 8º e 9º), XSD da DPS 1.01 e
