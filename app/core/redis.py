@@ -55,9 +55,9 @@ async def ping_redis() -> bool:
 
 
 async def fechar_redis() -> None:
-    """Fecha o pool no shutdown (ou ao trocar de event loop)."""
+    """Fecha o pool no shutdown. Cliente de outro event loop só é descartado: as conexões dele não fecham daqui."""
     global _redis, _loop
-    if _redis is not None:
+    if _redis is not None and _loop is asyncio.get_running_loop():
         await _redis.aclose()
     _redis = None
     _loop = None

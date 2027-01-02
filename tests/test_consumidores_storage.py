@@ -159,6 +159,13 @@ _GERACAO = frozenset(
         "POST /v1/bpe-ta",
         "POST /v1/bpe-tm",
         "POST /v1/dce",
+        # Papel de treino: o PDF sai do pedido, e a empresa é a da credencial (`tests/test_contrato_v2_previa.py`).
+        "POST /v2/cte-simplificado/previa",
+        "POST /v2/cte/previa",
+        "POST /v2/cteos/previa",
+        "POST /v2/mdfe/previa",
+        "POST /v2/nfse-nacional/previa",
+        "POST /v2/{modelo}/previa",
     }
 )
 #: ZIP da exportação em lote (ADR 0025): isolado **por solicitante**, não só por tenant — o vinculado enxerga só o
