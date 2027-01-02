@@ -58,6 +58,7 @@ from tests.consumidor_comum import (
     preparar_emissao_nfse,
     vincular,
 )
+from tests.servico_comum import ate_esperar_por
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 #: Teto para o último 401, que espera a gravação que o cliente já tinha em curso: duas das gravações mais lentas do aquecimento,
@@ -880,13 +881,26 @@ class TestCorteDuranteOPedido:
             rota = "/v1/fretes/oauth/callback"
             return (await cliente.get(rota, params={"code": "c", "state": state})).status_code
 
-        antes = frete.gerar_estado(_id(cenario))
+        async def pedir() -> str:
+            tenant = await sessao_db.get_one(Tenant, _id(cenario), populate_existing=True)
+            state = await frete.abrir_pedido(sessao_db, tenant)
+            await sessao_db.commit()
+            return state
+
+        antes = await pedir()
         await _so_cortar(cenario)
         assert await retornar(antes) == 400
         assert await sessao_db.scalar(text("select count(*) from frete_credenciais")) == 0
         agora = time.time()
         monkeypatch.setattr(frete.time, "time", lambda: agora + 2)
-        assert await retornar(frete.gerar_estado(_id(cenario))) == 200
+        assert await retornar(await pedir()) == 400, "a chave cortada não pede mais nada"
+        nova = await cliente.post(
+            f"/v1/consumidor/tenants/{cenario['tenant']['id']}/rotacionar-chave",
+            json={},
+            headers=cenario["dono"]["cab"],
+        )
+        assert nova.status_code == 200, nova.text
+        assert await retornar(await pedir()) == 200
 
     @pytest.mark.parametrize("o_que", ["criar", "trocar"])
     async def test_chave_pedida_pelo_dono_cai_com_o_corte(
@@ -1223,49 +1237,64 @@ class TestCredencialDeConsumidorDuranteOPedido:
         assert (await pedir()).status_code == 401
         assert await _le(cliente, chave) == 200, "a chave entregue na criação não foi trocada"
 
-    async def test_simultaneas_com_as_revogacoes(self, cliente, sessao_db, cenario) -> None:
-        """Pedidos que deixam chave, a revogação da `nbc_` que pede e a do acesso da empresa, tudo junto: ninguém trava ninguém, e
-        depois da resposta da revogação nenhuma chave nova aparece."""
+    @pytest.mark.parametrize("primeiro", ["criação", "revogação"])
+    async def test_simultaneas_com_as_revogacoes(
+        self, cliente, sessao_db, cenario, primeiro
+    ) -> None:
+        """Pedidos que deixam chave, a revogação da `nbc_` que pede e a do acesso da empresa, tudo junto, nas duas ordens: ninguém
+        trava ninguém, e depois da resposta da revogação nenhuma chave nova aparece.
+
+        A ordem vem da fila de uma trava: o primeiro já espera pelo consumidor quando os outros chegam.
+        """
         base = f"/v1/consumidor/tenants/{cenario['tenant']['id']}"
         contar = text(
             "select (select count(*) from chaves_tenant) + (select count(*) from tenants)"
             " + (select count(*) from auditoria_eventos where acao = 'tenant.trocar_chave_pelo_dono')"
         )
         mestra = await _outra_nbc(cliente, cenario["dono"], "mestra")
-        criadas = 0
-        for rodada in range(12):
-            vazada = await _outra_nbc(cliente, cenario["dono"])
-            corpo = {"nome": "nova", "escopos": ["leitura"], "dias_validade": 1}
+        vazada = await _outra_nbc(cliente, cenario["dono"])
+        # Já em uso: o registro do primeiro uso também espera pela trava.
+        for cab in (mestra["cab"], vazada["cab"]):
+            assert (await cliente.get("/v1/consumidor", headers=cab)).status_code == 200
+        antes = await sessao_db.scalar(contar)
+        await sessao_db.commit()
+        corpo = {"nome": "nova", "escopos": ["leitura"], "dias_validade": 1}
 
-            async def revogar(credencial: str = vazada["id"], vez: int = rodada) -> int:
-                await asyncio.sleep(0.01 * (vez % 6))
-                resposta = await cliente.delete(
-                    f"/v1/consumidor/credenciais/{credencial}", headers=mestra["cab"]
-                )
-                assert resposta.status_code == 200, resposta.text
-                async with obter_sessionmaker()() as outra:
-                    return await outra.scalar(contar)
+        async def revogar() -> int:
+            resposta = await cliente.delete(
+                f"/v1/consumidor/credenciais/{vazada['id']}", headers=mestra["cab"]
+            )
+            assert resposta.status_code == 200, resposta.text
+            async with obter_sessionmaker()() as outra:
+                return await outra.scalar(contar)
 
-            visto, *feitos = await asyncio.gather(
-                revogar(),
+        async def criar() -> Any:
+            return await cliente.post(f"{base}/chaves", json=corpo, headers=vazada["cab"])
+
+        async with obter_sessionmaker()() as fila:
+            await service.travar_consumidor(fila, uuid.UUID(cenario["dono"]["id"]))
+            na_frente = asyncio.create_task(criar() if primeiro == "criação" else revogar())
+            await ate_esperar_por(fila, na_frente)
+            resto = asyncio.gather(
+                revogar() if primeiro == "criação" else criar(),
                 _revogar_acesso(cliente, cenario["tenant"]["id"])(),
-                *(
-                    cliente.post(f"{base}/chaves", json=corpo, headers=vazada["cab"])
-                    for _ in range(3)
-                ),
+                criar(),
                 cliente.post(f"{base}/rotacionar-chave", json={}, headers=vazada["cab"]),
                 cliente.post(
                     "/v1/consumidor/tenants",
-                    json={"slug": f"nova-{rodada}", "nome": "Nova"},
+                    json={"slug": "nova-empresa", "nome": "Nova"},
                     headers=vazada["cab"],
                 ),
             )
-            situacoes = [r.status_code for r in feitos]
-            assert set(situacoes) <= {200, 201, 401, 409, 422}, [r.text for r in feitos]
-            criadas += sum(codigo == 201 for codigo in situacoes)
-            assert await sessao_db.scalar(contar) == visto, rodada
-            await sessao_db.commit()
-        assert criadas, "alguma rodada criou antes da revogação"
+            await fila.commit()
+        feito, (segundo, *demais) = await na_frente, await resto
+        criada, visto = (feito, segundo) if primeiro == "criação" else (segundo, feito)
+        situacoes = [criada.status_code, *(r.status_code for r in demais)]
+        assert set(situacoes) <= {200, 201, 401, 409, 422}, situacoes
+        # Depois da revogação, a recusa é dela ou a do acesso da empresa, conforme a que chega antes.
+        assert criada.status_code in ({201} if primeiro == "criação" else {401, 409}), criada.text
+        assert await sessao_db.scalar(contar) == visto
+        assert (visto > antes) if primeiro == "criação" else (visto == antes)
 
 
 ACAO = {"criar": "tenant.chave.criar", "trocar": "tenant.trocar_chave_pelo_dono"}

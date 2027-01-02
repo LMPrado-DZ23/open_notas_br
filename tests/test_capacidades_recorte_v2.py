@@ -27,7 +27,7 @@ from tests.test_fase2_certificado import CNPJ as CNPJ_TESTE
 
 GOIANIA = "5208707"  # aderente ao Emissor Nacional desde 31/12/2025, na planilha
 FORTALEZA = "2304400"  # conveniado, sem Emissor Nacional
-SEM_PAR = "5203500"  # a grafia da planilha não casa com a do IBGE
+SEM_PAR = "5203500"  # sem a tabela de equivalência, a grafia não casa com a do IBGE
 #: Muquém do São Francisco (BA) e Graccho Cardoso (SE): na planilha, sem data de início de vigência.
 SEM_VIGENCIA = ("2922250", "2802601")
 
@@ -150,7 +150,10 @@ async def test_onb_133_credencial_sem_mecanismo_nao_aparece_como_driver(
     )
 
 
-async def test_onb_133_o_que_a_fonte_nao_diz_sai_indefinido(cliente, tenant) -> None:
+async def test_onb_133_o_que_a_fonte_nao_diz_sai_indefinido(cliente, tenant, monkeypatch) -> None:
+    from app.cadastro import municipios
+
+    monkeypatch.setattr(municipios, "_equivalencias", dict)
     sem_par = await _capacidades(cliente, tenant, municipio=SEM_PAR)
     dados = sem_par["nfse_no_municipio"]
     assert dados["emissao"] == "indefinida" and dados["pendencia"].startswith("ADESAO_MUNICIPAL")

@@ -121,6 +121,12 @@ def _corpos(dependant: Any) -> Iterator[Any]:
         yield from _corpos(sub)
 
 
+def anotacoes_do_corpo(corpo: Any) -> list[Any]:
+    """O tipo do corpo. A rota que o recebe como veio valida depois, pelo modelo que a marca `ComoVeio` nomeia."""
+    marcas = [m.modelo for m in corpo.field_info.metadata if isinstance(m, ComoVeio)]
+    return marcas or [corpo.field_info.annotation]
+
+
 def _entradas(rotas: Any) -> tuple[set[type[BaseModel]], set[str]]:
     modelos: set[type[BaseModel]] = set()
     livres: set[str] = set()
@@ -128,9 +134,7 @@ def _entradas(rotas: Any) -> tuple[set[type[BaseModel]], set[str]]:
         dependant = getattr(rota, "dependant", None)
         if dependant is not None:
             for corpo in _corpos(dependant):
-                # A rota que recebe o corpo como veio valida depois, pelo modelo que a marca nomeia.
-                marcas = [m.modelo for m in corpo.field_info.metadata if isinstance(m, ComoVeio)]
-                for anotacao in marcas or [corpo.field_info.annotation]:
+                for anotacao in anotacoes_do_corpo(corpo):
                     _percorrer(anotacao, rota.path, modelos, livres)
     return modelos, livres
 

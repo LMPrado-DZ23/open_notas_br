@@ -2253,7 +2253,7 @@
           "municipios"
         ],
         "summary": "Listar",
-        "description": "Lista paginada com filtros. `total` é o total do filtro, não da página.",
+        "description": "Cidades paginadas e com filtros. `total` é o total do filtro, não da página.\n\n`abrangencia=registradas` (padrão) traz as cidades registradas na instalação; `todas`, todas as da tabela do IBGE,\ncom os campos do registro vazios onde não há. `emissao` filtra pela situação de hoje, sem olhar a empresa: a palavra\nfinal por empresa é `GET /v2/capacidades` e `GET /v2/preflight`.",
         "operationId": "listar_v1_municipios_get",
         "parameters": [
           {
@@ -2325,6 +2325,28 @@
             }
           },
           {
+            "name": "emissao",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "nacional",
+                    "municipal",
+                    "nao_atendida",
+                    "indefinida"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Emissao"
+            }
+          },
+          {
             "name": "limite",
             "in": "query",
             "required": false,
@@ -2342,9 +2364,24 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
+            }
+          },
+          {
+            "name": "abrangencia",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "registradas",
+                "todas"
+              ],
+              "type": "string",
+              "default": "registradas",
+              "title": "Abrangencia"
             }
           }
         ],
@@ -2380,7 +2417,7 @@
           "municipios"
         ],
         "summary": "Obter",
-        "description": "Requisitos de emissão do município, para o cliente se preparar.",
+        "description": "Por onde a cidade emite, o que foi provado nela e o que exige, para o cliente se preparar.\n\n`emissao` é `nacional`, `municipal`, `nao_atendida` ou `indefinida`, sem olhar a empresa: a palavra final por empresa\né `GET /v2/capacidades` e `GET /v2/preflight`.",
         "operationId": "obter_v1_municipios__codigo_ibge__get",
         "parameters": [
           {
@@ -3422,7 +3459,7 @@
           "admin"
         ],
         "summary": "Emite uma API key nova para um tenant que já existe (operação de plataforma)",
-        "description": "A saída de quem não consegue mais trocar a própria chave: vencida, revogada, ou sem o escopo de que precisa.\n\nA anterior deixa de valer na hora e a nova aparece só nesta resposta. O escopo `producao` não basta para emitir em\nprodução: o modelo ainda precisa estar habilitado (`PUT /v1/admin/tenants/{tenant_id}/producao`).",
+        "description": "A saída de quem não consegue mais trocar a própria chave: vencida, revogada, ou sem o escopo de que precisa.\n\nA anterior deixa de valer na hora e a nova aparece só nesta resposta. O escopo `producao` não basta para emitir em\nprodução: o modelo ainda precisa estar habilitado (`PUT /v1/admin/tenants/{tenant_id}/producao`).\n\nA chave de serviço só dá `leitura`, `emissao`, `eventos` e `recebidos`. Se a chave em vigor tem `producao`, ela precisa de\n`confirmar_perda_de_producao`: a empresa para de emitir em produção até a plataforma dar outra chave.",
         "operationId": "emitir_chave_do_tenant_v1_admin_tenants__tenant_id__chave_post",
         "parameters": [
           {
@@ -3484,7 +3521,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TenantKeyRotacionadaOut"
+                  "$ref": "#/components/schemas/ChaveEmitidaOut"
                 }
               }
             }
@@ -3810,7 +3847,7 @@
             }
           },
           "400": {
-            "description": "state inválido ou expirado"
+            "description": "state inválido, expirado ou já usado"
           },
           "502": {
             "description": "Melhor Envio recusou"
@@ -4106,6 +4143,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -5094,6 +5132,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -6355,6 +6394,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -6423,7 +6463,7 @@
           "consumidores"
         ],
         "summary": "Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)",
-        "description": "Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor.",
+        "description": "Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor. Com a chave de serviço, só os escopos que ela pode dar.",
         "operationId": "emitir_credencial_admin_v1_admin_consumidores__consumidor_id__credenciais_post",
         "parameters": [
           {
@@ -6506,13 +6546,123 @@
         }
       }
     },
+    "/v1/admin/consumidores/{consumidor_id}/credenciais/substituir": {
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Encerra todas as credenciais de um consumidor e emite a que as substitui (operação de plataforma)",
+        "description": "Para credencial vazada. Uma transação: ou caem todas e sai a nova, ou nada muda. Quando a resposta chega, nenhum pedido com credencial encerrada é aceito, e o que ela deixou aparece em `chaves`, `vinculos_deixados` e `webhooks_deixados`. Nenhuma chave de empresa cai sem `revogar_chaves_criadas`, e a principal nunca cai aqui: troque-a em `POST /v1/admin/tenants/{tenant_id}/chave`. Repetir a mesma `Idempotency-Key` com o mesmo corpo responde `200` com outra credencial, se a emitida nunca foi usada; usada, encerrada ou vencida, é `409 CREDENCIAL_JA_EM_USO`.",
+        "operationId": "substituir_credenciais_v1_admin_consumidores__consumidor_id__credenciais_substituir_post",
+        "parameters": [
+          {
+            "name": "consumidor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Consumidor Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubstituirCredenciaisIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredenciaisSubstituidasOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Repetição: a credencial perdida foi trocada por esta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredenciaisSubstituidasOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
     "/v1/admin/consumidores/{consumidor_id}": {
       "patch": {
         "tags": [
           "consumidores"
         ],
         "summary": "Suspende/reativa o consumidor e define a cota dele (operação de plataforma)",
-        "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa, e para os lotes que ele deixou na fila (`lotes_interrompidos`): a linha em curso termina, as outras não são emitidas. Reativar religa as chaves, não os lotes. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração.",
+        "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa, e para os lotes que ele deixou na fila (`lotes_interrompidos`): a linha em curso termina, as outras não são emitidas. Reativar religa as chaves, não os lotes. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração. Com a chave de serviço, só a situação muda, e o que a plataforma suspendeu só ela reativa (`409 SUSPENSO_PELA_PLATAFORMA`).",
         "operationId": "ajustar_consumidor_v1_admin_consumidores__consumidor_id__patch",
         "parameters": [
           {
@@ -6824,6 +6974,812 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ChaveAdicionalOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/uso/documentos": {
+      "get": {
+        "tags": [
+          "uso"
+        ],
+        "summary": "Documentos da empresa por mês, modelo, direção, ambiente e estado",
+        "operationId": "uso_da_empresa_v1_me_uso_documentos_get",
+        "parameters": [
+          {
+            "name": "de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^2[0-9]{3}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Primeiro mês, AAAA-MM; padrão: o mesmo de `ate`",
+              "title": "De"
+            },
+            "description": "Primeiro mês, AAAA-MM; padrão: o mesmo de `ate`"
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^2[0-9]{3}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Último mês, inclusive; padrão: o mês corrente em Brasília",
+              "title": "Ate"
+            },
+            "description": "Último mês, inclusive; padrão: o mês corrente em Brasília"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsoDaEmpresaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/uso/documentos": {
+      "get": {
+        "tags": [
+          "uso"
+        ],
+        "summary": "Documentos por mês das empresas do consumidor (dono ou vinculado com leitura)",
+        "operationId": "uso_das_empresas_v1_consumidor_uso_documentos_get",
+        "parameters": [
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Empresas por página",
+              "default": 50,
+              "title": "Limite"
+            },
+            "description": "Empresas por página"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`proximo_cursor` da página anterior",
+              "title": "Cursor"
+            },
+            "description": "`proximo_cursor` da página anterior"
+          },
+          {
+            "name": "de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^2[0-9]{3}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Primeiro mês, AAAA-MM; padrão: o mesmo de `ate`",
+              "title": "De"
+            },
+            "description": "Primeiro mês, AAAA-MM; padrão: o mesmo de `ate`"
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^2[0-9]{3}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Último mês, inclusive; padrão: o mês corrente em Brasília",
+              "title": "Ate"
+            },
+            "description": "Último mês, inclusive; padrão: o mês corrente em Brasília"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsoDasEmpresasOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/tenants/{tenant_id}/uso/documentos": {
+      "get": {
+        "tags": [
+          "uso"
+        ],
+        "summary": "Documentos por mês de uma empresa do consumidor (dono ou vinculado com leitura)",
+        "operationId": "uso_de_uma_empresa_v1_consumidor_tenants__tenant_id__uso_documentos_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^2[0-9]{3}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Primeiro mês, AAAA-MM; padrão: o mesmo de `ate`",
+              "title": "De"
+            },
+            "description": "Primeiro mês, AAAA-MM; padrão: o mesmo de `ate`"
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^2[0-9]{3}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Último mês, inclusive; padrão: o mês corrente em Brasília",
+              "title": "Ate"
+            },
+            "description": "Último mês, inclusive; padrão: o mês corrente em Brasília"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsoDaEmpresaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/servicos": {
+      "post": {
+        "tags": [
+          "servicos"
+        ],
+        "summary": "Cria um serviço e a primeira chave dele (pessoa SUPER_ADMIN com MFA)",
+        "operationId": "criar_servico_v1_admin_servicos_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServicoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicoCriadoOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já existe serviço com este nome"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "servicos"
+        ],
+        "summary": "Serviços e chaves deles, sem segredo (pessoa SUPER_ADMIN com MFA)",
+        "operationId": "listar_servicos_v1_admin_servicos_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServicoOut"
+                  },
+                  "title": "Response Listar Servicos V1 Admin Servicos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/servicos/{servico_id}/chaves": {
+      "post": {
+        "tags": [
+          "servicos"
+        ],
+        "summary": "Emite outra chave do serviço, sem tocar na que existe (pessoa SUPER_ADMIN com MFA)",
+        "description": "As duas têm o mesmo alcance. Com duas em vigor, `409 CHAVES_LIMITE`: revogue uma antes.",
+        "operationId": "emitir_chave_de_servico_v1_admin_servicos__servico_id__chaves_post",
+        "parameters": [
+          {
+            "name": "servico_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Servico Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChaveDeServicoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaveDeServicoEmitidaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v1/admin/servicos/{servico_id}/chaves/{chave_id}": {
+      "delete": {
+        "tags": [
+          "servicos"
+        ],
+        "summary": "Revoga uma chave do serviço na hora (pessoa SUPER_ADMIN com MFA)",
+        "description": "O pedido em curso com ela termina antes ou recebe `401`. Consumidores, empresas e a outra chave do serviço não mudam. Repetir não muda nada.",
+        "operationId": "revogar_chave_de_servico_v1_admin_servicos__servico_id__chaves__chave_id__delete",
+        "parameters": [
+          {
+            "name": "servico_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Servico Id"
+            }
+          },
+          {
+            "name": "chave_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Chave Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaveDeServicoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/servicos/{servico_id}/consumidores": {
+      "post": {
+        "tags": [
+          "servicos"
+        ],
+        "summary": "Passa ao serviço consumidores que já existem (pessoa SUPER_ADMIN com MFA)",
+        "description": "Todos ou nenhum. Id inexistente é `404`. Consumidor de outro serviço, ou o padrão do motor, é `409 CONSUMIDOR_NAO_ADOTAVEL`, com os ids em `recusados`.",
+        "operationId": "adotar_consumidores_v1_admin_servicos__servico_id__consumidores_post",
+        "parameters": [
+          {
+            "name": "servico_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Servico Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdocaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdocaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v1/admin/servicos/{servico_id}/consumidores/{consumidor_id}": {
+      "delete": {
+        "tags": [
+          "servicos"
+        ],
+        "summary": "Tira um consumidor do alcance do serviço (pessoa SUPER_ADMIN com MFA)",
+        "operationId": "soltar_consumidor_v1_admin_servicos__servico_id__consumidores__consumidor_id__delete",
+        "parameters": [
+          {
+            "name": "servico_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Servico Id"
+            }
+          },
+          {
+            "name": "consumidor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Consumidor Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumidorSoltoOut"
                 }
               }
             }
@@ -7814,6 +8770,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -8738,6 +9695,7 @@
               "anyOf": [
                 {
                   "type": "integer",
+                  "maximum": 999999999999999,
                   "minimum": 1
                 },
                 {
@@ -8953,6 +9911,7 @@
               "anyOf": [
                 {
                   "type": "integer",
+                  "maximum": 999999999999999,
                   "minimum": 1
                 },
                 {
@@ -9129,6 +10088,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999999999,
               "minimum": 1,
               "title": "Numero Inicial"
             }
@@ -9139,6 +10099,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999999999,
               "minimum": 1,
               "title": "Numero Final"
             }
@@ -9419,6 +10380,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9999,
+              "minimum": 1,
               "title": "Ano"
             }
           },
@@ -17047,6 +18010,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -17313,6 +18277,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -17711,11 +18676,17 @@
           "200": {
             "description": "Evento já processado (idempotente)"
           },
+          "403": {
+            "description": "Com `ambiente=producao`: `AMBIENTE_PRODUCAO_NAO_HABILITADO` ou `ESCOPO_INSUFICIENTE` (chave sem `producao`); recusado antes de qualquer envio"
+          },
           "409": {
-            "description": "`IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento"
+            "description": "`IDEMPOTENCIA_CONFLITO` (o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento), `IDEMPOTENCIA_EM_ANDAMENTO` (o envio deste evento ainda espera resposta; nada é reenviado) ou outra falha num evento cuja nota já existe. Com a nota gravada ou em dúvida: `invoice_id` e `pode_ter_sido_processada`"
           },
           "422": {
-            "description": "Payload inválido"
+            "description": "Payload inválido ou recusa certa: nenhuma nota existe. Com `invoice_id` quando a fatura existe"
+          },
+          "504": {
+            "description": "Desfecho desconhecido (`AUTORIZADOR_TIMEOUT`, ou o código da falha que impediu a consulta), com `invoice_id` e `pode_ter_sido_processada`; reenvie o mesmo `evento_id` ou reconcilie, nunca emita outra nota"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
@@ -17776,11 +18747,17 @@
           "200": {
             "description": "Evento já processado (idempotente)"
           },
+          "403": {
+            "description": "Com `ambiente=producao`: `AMBIENTE_PRODUCAO_NAO_HABILITADO` ou `ESCOPO_INSUFICIENTE` (chave sem `producao`); recusado antes de qualquer envio"
+          },
           "409": {
-            "description": "`IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento"
+            "description": "`IDEMPOTENCIA_CONFLITO` (o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento), `IDEMPOTENCIA_EM_ANDAMENTO` (o envio deste evento ainda espera resposta; nada é reenviado) ou outra falha num evento cuja nota já existe. Com a nota gravada ou em dúvida: `invoice_id` e `pode_ter_sido_processada`"
           },
           "422": {
-            "description": "Payload inválido"
+            "description": "Payload inválido ou recusa certa: nenhuma nota existe. Com `invoice_id` quando a fatura existe"
+          },
+          "504": {
+            "description": "Desfecho desconhecido (`AUTORIZADOR_TIMEOUT`, ou o código da falha que impediu a consulta), com `invoice_id` e `pode_ter_sido_processada`; reenvie o mesmo `evento_id` ou reconcilie, nunca emita outra nota"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
@@ -23776,6 +24753,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -24530,6 +25508,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -25002,6 +25982,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -25638,6 +26620,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -26247,6 +27231,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -26881,6 +27867,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -27512,6 +28500,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -28143,6 +29133,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -28774,6 +29766,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -29620,6 +30614,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -30218,6 +31214,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -31730,6 +32728,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -32449,6 +33449,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -33168,6 +34170,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -33819,6 +34823,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -34573,6 +35579,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -37084,6 +38092,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 999999999,
+              "minimum": 0,
               "title": "Sequencia"
             }
           },
@@ -37578,6 +38588,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
@@ -37727,6 +38738,11 @@
             "title": "Lotes Interrompidos",
             "description": "Lotes pedidos pelo acesso cortado que estavam na fila ou em curso: as linhas ainda não emitidas não serão"
           },
+          "producao_retirada": {
+            "type": "boolean",
+            "title": "Producao Retirada",
+            "description": "Caiu chave que valia e tinha `producao`: a empresa parou de emitir em produção"
+          },
           "registro_pendente": {
             "type": "boolean",
             "title": "Registro Pendente",
@@ -37740,6 +38756,7 @@
           "vinculos_encerrados",
           "vinculos_ativos",
           "lotes_interrompidos",
+          "producao_retirada",
           "registro_pendente"
         ],
         "title": "AcessoRevogadoOut"
@@ -37923,6 +38940,58 @@
           "cFabricante"
         ],
         "title": "AdiIn"
+      },
+      "AdocaoIn": {
+        "properties": {
+          "consumidor_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Consumidor Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "consumidor_ids"
+        ],
+        "title": "AdocaoIn"
+      },
+      "AdocaoOut": {
+        "properties": {
+          "servico_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Servico Id"
+          },
+          "adotados": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Adotados"
+          },
+          "ja_eram": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Ja Eram"
+          }
+        },
+        "type": "object",
+        "required": [
+          "servico_id",
+          "adotados",
+          "ja_eram"
+        ],
+        "title": "AdocaoOut"
       },
       "AereoIn": {
         "properties": {
@@ -40860,7 +41929,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "chave": {
             "type": "string",
@@ -42048,7 +43117,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "chave": {
             "type": "string",
@@ -49092,6 +50161,256 @@
         ],
         "title": "ChaveAdicionalOut"
       },
+      "ChaveDeServicoEmitidaOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "prefixo": {
+            "type": "string",
+            "title": "Prefixo"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "revogada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revogada Em"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "chave": {
+            "type": "string",
+            "title": "Chave",
+            "description": "Chave em claro (`X-Admin-Key`). Guarde agora: o servidor guarda só o hash e não a exibe de novo."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "prefixo",
+          "expira_em",
+          "revogada_em",
+          "created_at",
+          "chave"
+        ],
+        "title": "ChaveDeServicoEmitidaOut"
+      },
+      "ChaveDeServicoIn": {
+        "properties": {
+          "dias_validade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Validade",
+            "description": "Obrigatório; `null` = sem prazo"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dias_validade"
+        ],
+        "title": "ChaveDeServicoIn"
+      },
+      "ChaveDeServicoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "prefixo": {
+            "type": "string",
+            "title": "Prefixo"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "revogada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revogada Em"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "prefixo",
+          "expira_em",
+          "revogada_em",
+          "created_at"
+        ],
+        "title": "ChaveDeServicoOut"
+      },
+      "ChaveDeixadaOut": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "principal",
+              "adicional",
+              "anterior",
+              "vinculo"
+            ],
+            "title": "Tipo",
+            "description": "`anterior`: principal trocada, em sobreposição. `vinculo`: a chave do consumidor em empresa de outro dono"
+          },
+          "chave_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Id",
+            "description": "Nulo na principal; no vínculo, o id do vínculo"
+          },
+          "prefixo": {
+            "type": "string",
+            "title": "Prefixo"
+          },
+          "origem": {
+            "type": "string",
+            "enum": [
+              "credencial_encerrada",
+              "desconhecida"
+            ],
+            "title": "Origem",
+            "description": "`credencial_encerrada`: veio de credencial já encerrada, ou de chave que ela emitiu. `desconhecida`: anterior ao registro de origem"
+          },
+          "revogada": {
+            "type": "boolean",
+            "title": "Revogada",
+            "description": "Cortada por este pedido"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "tipo",
+          "chave_id",
+          "prefixo",
+          "origem",
+          "revogada"
+        ],
+        "title": "ChaveDeixadaOut",
+        "description": "Chave de empresa que valia quando as credenciais foram encerradas."
+      },
+      "ChaveEmitidaOut": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "api_key": {
+            "type": "string",
+            "title": "Api Key"
+          },
+          "api_key_prefix": {
+            "type": "string",
+            "title": "Api Key Prefix"
+          },
+          "api_key_expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key Expira Em"
+          },
+          "api_key_escopos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key Escopos"
+          },
+          "producao_retirada": {
+            "type": "boolean",
+            "title": "Producao Retirada",
+            "description": "A chave que deixou de valer tinha `producao`, e a nova não tem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "api_key",
+          "api_key_prefix",
+          "producao_retirada"
+        ],
+        "title": "ChaveEmitidaOut"
+      },
       "ChavePrincipalOut": {
         "properties": {
           "prefixo": {
@@ -53563,6 +54882,26 @@
         ],
         "title": "ConsumidorOut"
       },
+      "ConsumidorSoltoOut": {
+        "properties": {
+          "servico_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Servico Id"
+          },
+          "consumidor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Consumidor Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "servico_id",
+          "consumidor_id"
+        ],
+        "title": "ConsumidorSoltoOut"
+      },
       "ConsumoNFAgIn": {
         "properties": {
           "CompetFat": {
@@ -53681,6 +55020,63 @@
           "vFat_dec"
         ],
         "title": "ConsumoNFGasIn"
+      },
+      "ContagemOut": {
+        "properties": {
+          "mes": {
+            "type": "string",
+            "title": "Mes",
+            "description": "AAAA-MM, no fuso de Brasília"
+          },
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "direcao": {
+            "type": "string",
+            "enum": [
+              "emitida",
+              "recebida"
+            ],
+            "title": "Direcao"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "autorizada",
+              "cancelada",
+              "denegada",
+              "rejeitada",
+              "em_duvida",
+              "pendente",
+              "erro"
+            ],
+            "title": "Estado"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mes",
+          "modelo",
+          "direcao",
+          "ambiente",
+          "estado",
+          "total"
+        ],
+        "title": "ContagemOut"
       },
       "ContainerIn": {
         "properties": {
@@ -54739,6 +56135,84 @@
           "cCredPres"
         ],
         "title": "CredPresOperIn"
+      },
+      "CredenciaisSubstituidasOut": {
+        "properties": {
+          "consumidor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Consumidor Id"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "description": "Repetição: outra credencial no lugar da que ninguém usou. As listas são as da primeira vez"
+          },
+          "credencial": {
+            "$ref": "#/components/schemas/CredencialConsumidorEmitidaOut"
+          },
+          "credenciais_encerradas": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Credenciais Encerradas"
+          },
+          "credenciais_poupadas": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Credenciais Poupadas"
+          },
+          "chaves": {
+            "items": {
+              "$ref": "#/components/schemas/ChaveDeixadaOut"
+            },
+            "type": "array",
+            "title": "Chaves"
+          },
+          "vinculos_deixados": {
+            "items": {
+              "$ref": "#/components/schemas/VinculoDeixadoOut"
+            },
+            "type": "array",
+            "title": "Vinculos Deixados",
+            "description": "Seguem valendo: confira e revogue em `DELETE /v1/me/vinculos/{vinculo_id}`, com a chave da empresa"
+          },
+          "total_vinculos_deixados": {
+            "type": "integer",
+            "title": "Total Vinculos Deixados"
+          },
+          "webhooks_deixados": {
+            "items": {
+              "$ref": "#/components/schemas/WebhookDeixadoOut"
+            },
+            "type": "array",
+            "title": "Webhooks Deixados",
+            "description": "Seguem recebendo avisos: confira o endereço e configure de novo, com `rotacionar_segredo`"
+          },
+          "total_webhooks_deixados": {
+            "type": "integer",
+            "title": "Total Webhooks Deixados"
+          }
+        },
+        "type": "object",
+        "required": [
+          "consumidor_id",
+          "ja_existia",
+          "credencial",
+          "credenciais_encerradas",
+          "credenciais_poupadas",
+          "chaves",
+          "vinculos_deixados",
+          "total_vinculos_deixados",
+          "webhooks_deixados",
+          "total_webhooks_deixados"
+        ],
+        "title": "CredenciaisSubstituidasOut"
       },
       "CredencialConsumidorEmitidaOut": {
         "properties": {
@@ -60819,6 +62293,26 @@
               }
             ],
             "title": "Serie"
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id",
+            "description": "só na NFS-e: o id das rotas `/v1/emissoes/{invoice_id}` (PDF, substituição, cancelamento)"
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. Na NFS-e, `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`, como em `/v1/emissoes`"
           }
         },
         "type": "object",
@@ -60849,7 +62343,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "chave": {
             "type": "string",
@@ -61471,7 +62965,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "modelo": {
             "type": "string",
@@ -61623,6 +63117,19 @@
               }
             ]
           },
+          "recusada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recusada Em",
+            "description": "quando a autoridade recusou a nota; só no estado `rejeitado`"
+          },
           "rps": {
             "anyOf": [
               {
@@ -61656,7 +63163,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "modelo": {
             "type": "string",
@@ -61815,6 +63322,19 @@
                 "type": "null"
               }
             ]
+          },
+          "recusada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recusada Em",
+            "description": "quando a autoridade recusou a nota; só no estado `rejeitado`"
           }
         },
         "type": "object",
@@ -62111,7 +63631,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "modelo": {
             "type": "string",
@@ -62840,6 +64360,27 @@
             "description": "True quando a idempotency_key já tinha sido processada.",
             "default": false
           },
+          "recusada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recusada Em",
+            "description": "Quando a autoridade recusou a nota; só em `rejected`, na consulta e na listagem."
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados (Lei 12.741/2012) em 0,00 porque o pedido não os informou"
+          },
           "xml_autorizado": {
             "anyOf": [
               {
@@ -63170,6 +64711,27 @@
             "title": "Ja Existia",
             "description": "True quando a idempotency_key já tinha sido processada.",
             "default": false
+          },
+          "recusada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recusada Em",
+            "description": "Quando a autoridade recusou a nota; só em `rejected`, na consulta e na listagem."
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados (Lei 12.741/2012) em 0,00 porque o pedido não os informou"
           }
         },
         "type": "object",
@@ -64911,6 +66473,12 @@
               }
             ],
             "title": "Escopos"
+          },
+          "confirmar_perda_de_producao": {
+            "type": "boolean",
+            "title": "Confirmar Perda De Producao",
+            "description": "Só a chave de serviço precisa: sem ele, a troca que tiraria `producao` de chave em vigor é `409 PRODUCAO_SERIA_PERDIDA`",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -64920,7 +66488,7 @@
           "escopos"
         ],
         "title": "EmitirChaveIn",
-        "description": "Chave nova emitida pela plataforma para um tenant que já existe. Pode ampliar o que a atual tem.\n\nOs dois campos são obrigatórios, para ninguém dar acesso amplo por esquecimento: `null` em `escopos` é chave sem\nrestrição, e em `dias_validade`, sem prazo. Lista vazia é \"nenhum escopo\"."
+        "description": "Chave nova emitida pela plataforma para um tenant que já existe. Pode ampliar o que a atual tem.\n\nOs dois campos são obrigatórios, para ninguém dar acesso amplo por esquecimento: `null` em `escopos` é chave sem\nrestrição, e em `dias_validade`, sem prazo. Lista vazia é \"nenhum escopo\".\n\nCom a chave de serviço, `escopos` é lista, sem `producao`."
       },
       "EmitirComprovante": {
         "properties": {
@@ -64966,6 +66534,51 @@
         ],
         "title": "EmitirRelatorioSitfis",
         "description": "`RELATORIOSITFIS92`: o relatório do protocolo. Sem efeito na Receita (o mesmo protocolo devolve o mesmo\nrelatório): vai pela consulta; 202 e 204 dizem para esperar `tempoEspera`."
+      },
+      "EmpresaComUsoOut": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "relacao": {
+            "$ref": "#/components/schemas/Relacao"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ContagemOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          },
+          "ultimo_emitido_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Emitido Em",
+            "description": "Emissão do último documento de produção autorizado ou cancelado, de qualquer período"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "nome",
+          "relacao",
+          "itens",
+          "ultimo_emitido_em"
+        ],
+        "title": "EmpresaComUsoOut"
       },
       "EmpresaDefis": {
         "properties": {
@@ -68517,7 +70130,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "chave": {
             "type": "string",
@@ -69603,6 +71216,11 @@
               }
             ],
             "title": "Chave"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente",
+            "description": "em que a nota saiu: `homologacao` (sem efeito fiscal) ou `producao`"
           }
         },
         "type": "object",
@@ -69612,7 +71230,8 @@
           "idempotency_key",
           "status",
           "ja_existia",
-          "invoice_id"
+          "invoice_id",
+          "ambiente"
         ],
         "title": "EventoParceiroOut",
         "description": "Resultado da integração."
@@ -93298,7 +94917,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "chave": {
             "type": "string",
@@ -93715,7 +95334,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "chave": {
             "type": "string",
@@ -93970,7 +95589,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "chave": {
             "type": "string",
@@ -94225,7 +95844,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: NF-e, NFC-e ou NFS-e nacional emitida de 01/01 a 28/02/2027 (na NFS-e, com essa competência) em que o total (vNFTot ou vTotNF) soma IBS ou CBS, que ainda não são cobrados. `CBS_ZERO_SEM_REGRA`: NFAg ou NFGás de 2027 em diante com CBS zero em cClassTrib de alíquota padrão, que o autorizador pode rejeitar (326). `SIMPLES_SEM_GTRIBSN`: NFCom ou BP-e do Simples sem regime regular com item sem o grupo IBSCBS, e portanto sem o gTribSN. `SIMPLES_REGRA_ADIADA`: NFCom, BP-e, CT-e ou CT-e OS em produção, até 28/02/2027, com o grupo do Simples fora de uma regra que passa a rejeitar o documento em 01/03/2027. `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`: NFS-e nacional de ME/EPP ou de não optante que saiu com os tributos aproximados em 0,00 porque o pedido não os informou. `ALERTA_SEFAZ_<cMsg>` (ou `ALERTA_SEFAZ`, sem código): alerta que a SEFAZ mandou com a autorização (cStat 120) ou com a rejeição da NF-e ou da NFC-e, com o texto dela em `mensagem`. `OUTRA_NOTA_SEM_RESPOSTA`: NF-e ou NFC-e que saiu no fim do prazo da contingência sem a resposta sobre outra tentativa da mesma venda, que pode estar autorizada e precisar ser cancelada"
           },
           "chave": {
             "type": "string",
@@ -99160,6 +100779,17 @@
       },
       "PedidoV2NumeradoIn": {
         "properties": {
+          "vTotTribPorEsfera": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VTotTribIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "federal, estadual e municipal do valor aproximado dos tributos (Lei 12.741/2012; Decreto 8.264/2014, art. 2º), calculados por quem emite. Saem escritos no infCpl; a soma tem de ser igual a total.vTotTrib_cents"
+          },
           "entrega": {
             "anyOf": [
               {
@@ -107560,6 +109190,35 @@
         ],
         "title": "ServMunicipalIn"
       },
+      "ServicoCriadoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "chave": {
+            "$ref": "#/components/schemas/ChaveDeServicoEmitidaOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "created_at",
+          "chave"
+        ],
+        "title": "ServicoCriadoOut"
+      },
       "ServicoEpecOut": {
         "properties": {
           "servico": {
@@ -107602,6 +109261,79 @@
           "pendencias"
         ],
         "title": "ServicoEpecOut"
+      },
+      "ServicoIn": {
+        "properties": {
+          "dias_validade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Validade",
+            "description": "Obrigatório; `null` = sem prazo"
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Nome",
+            "examples": [
+              "painel"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dias_validade",
+          "nome"
+        ],
+        "title": "ServicoIn"
+      },
+      "ServicoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "consumidores": {
+            "type": "integer",
+            "title": "Consumidores",
+            "description": "Quantos consumidores o serviço administra"
+          },
+          "chaves": {
+            "items": {
+              "$ref": "#/components/schemas/ChaveDeServicoOut"
+            },
+            "type": "array",
+            "title": "Chaves"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "created_at",
+          "consumidores",
+          "chaves"
+        ],
+        "title": "ServicoOut"
       },
       "SimplesIn": {
         "properties": {
@@ -109183,6 +110915,64 @@
         ],
         "title": "SubstituicaoV2In",
         "description": "A NFS-e nova e o motivo da troca; o ambiente e o município são os da nota substituída."
+      },
+      "SubstituirCredenciaisIn": {
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Nome"
+          },
+          "escopos": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "leitura",
+                "tenants",
+                "vinculos",
+                "credenciais",
+                "webhooks",
+                "chaves"
+              ]
+            },
+            "type": "array",
+            "title": "Escopos"
+          },
+          "dias_validade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Validade"
+          },
+          "poupar_integracao": {
+            "type": "boolean",
+            "title": "Poupar Integracao",
+            "description": "Mantém a credencial que não tem `credenciais` **e** foi emitida pela plataforma ou por chave de serviço. A emitida por outra credencial do consumidor cai sempre, e a de origem desconhecida também",
+            "default": false
+          },
+          "revogar_chaves_criadas": {
+            "type": "boolean",
+            "title": "Revogar Chaves Criadas",
+            "description": "Corta também as chaves de empresa de `origem: credencial_encerrada`, menos a principal. Sem ele, elas só aparecem",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nome",
+          "escopos"
+        ],
+        "title": "SubstituirCredenciaisIn",
+        "description": "A credencial nova e o que fazer com o resto."
       },
       "SuspensaoMit": {
         "properties": {
@@ -113529,7 +115319,7 @@
                 "type": "null"
               }
             ],
-            "description": "tributos aproximados (Lei 12.741/2012). Sem ele, a DPS de ME/EPP e de não optante sai com os percentuais por esfera em 0,00 (a nota informa carga tributária zero ao consumidor) e a do MEI, com `indTotTrib` 0"
+            "description": "tributos aproximados (Lei 12.741/2012). Sem ele, a DPS de ME/EPP e de não optante sai com os percentuais por esfera em 0,00 (a nota informa carga tributária zero ao consumidor, e a resposta traz o aviso `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`) e a do MEI, com `indTotTrib` 0 (Decreto 8.264/2014, art. 8º)"
           }
         },
         "additionalProperties": false,
@@ -113563,7 +115353,7 @@
                 "type": "null"
               }
             ],
-            "description": "tributos aproximados (Lei 12.741/2012). Sem ele, a DPS de ME/EPP e de não optante sai com os percentuais por esfera em 0,00 (a nota informa carga tributária zero ao consumidor) e a do MEI, com `indTotTrib` 0"
+            "description": "tributos aproximados (Lei 12.741/2012). Sem ele, a DPS de ME/EPP e de não optante sai com os percentuais por esfera em 0,00 (a nota informa carga tributária zero ao consumidor, e a resposta traz o aviso `TRIBUTOS_APROXIMADOS_NAO_INFORMADOS`) e a do MEI, com `indTotTrib` 0 (Decreto 8.264/2014, art. 8º)"
           }
         },
         "additionalProperties": false,
@@ -114962,6 +116752,94 @@
         "title": "UsoCertificadoOut",
         "description": "Uma linha de auditoria de uso. Sem mensagem de erro, sem segredo, sem XML."
       },
+      "UsoDaEmpresaOut": {
+        "properties": {
+          "de": {
+            "type": "string",
+            "title": "De"
+          },
+          "ate": {
+            "type": "string",
+            "title": "Ate"
+          },
+          "fuso": {
+            "type": "string",
+            "title": "Fuso",
+            "default": "America/Sao_Paulo"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ContagemOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          },
+          "ultimo_emitido_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Emitido Em",
+            "description": "Emissão do último documento de produção autorizado ou cancelado, de qualquer período"
+          }
+        },
+        "type": "object",
+        "required": [
+          "de",
+          "ate",
+          "itens",
+          "ultimo_emitido_em"
+        ],
+        "title": "UsoDaEmpresaOut"
+      },
+      "UsoDasEmpresasOut": {
+        "properties": {
+          "de": {
+            "type": "string",
+            "title": "De"
+          },
+          "ate": {
+            "type": "string",
+            "title": "Ate"
+          },
+          "fuso": {
+            "type": "string",
+            "title": "Fuso",
+            "default": "America/Sao_Paulo"
+          },
+          "empresas": {
+            "items": {
+              "$ref": "#/components/schemas/EmpresaComUsoOut"
+            },
+            "type": "array",
+            "title": "Empresas"
+          },
+          "proximo_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proximo Cursor",
+            "description": "cursor opaco; ausente quando não há mais empresas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "de",
+          "ate",
+          "empresas"
+        ],
+        "title": "UsoDasEmpresasOut"
+      },
       "UsoItemOut": {
         "properties": {
           "dia": {
@@ -115151,7 +117029,8 @@
           "vTotTribEst_cents",
           "vTotTribMun_cents"
         ],
-        "title": "VTotTribIn"
+        "title": "VTotTribIn",
+        "description": "Valor aproximado dos tributos por ente (Lei 12.741/2012): quem calcula é o cliente."
       },
       "ValePedTag": {
         "properties": {
@@ -116705,6 +118584,37 @@
         ],
         "title": "VinculoCredencialOut"
       },
+      "VinculoDeixadoOut": {
+        "properties": {
+          "vinculo_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Vinculo Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "origem": {
+            "type": "string",
+            "enum": [
+              "credencial_encerrada",
+              "desconhecida"
+            ],
+            "title": "Origem",
+            "description": "`credencial_encerrada`: veio de credencial já encerrada, ou de chave que ela emitiu. `desconhecida`: anterior ao registro de origem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vinculo_id",
+          "tenant_id",
+          "origem"
+        ],
+        "title": "VinculoDeixadoOut",
+        "description": "Autorização a outro consumidor, ainda de pé, em empresa deste."
+      },
       "VinculoIn": {
         "properties": {
           "consumidor": {
@@ -117282,6 +119192,48 @@
           "tem_segredo"
         ],
         "title": "WebhookConfigOut"
+      },
+      "WebhookDeixadoOut": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "consumidor",
+              "empresa"
+            ],
+            "title": "Tipo"
+          },
+          "tenant_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenant Id",
+            "description": "Nulo no do consumidor"
+          },
+          "origem": {
+            "type": "string",
+            "enum": [
+              "credencial_encerrada",
+              "desconhecida"
+            ],
+            "title": "Origem",
+            "description": "`credencial_encerrada`: veio de credencial já encerrada, ou de chave que ela emitiu. `desconhecida`: anterior ao registro de origem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tipo",
+          "tenant_id",
+          "origem"
+        ],
+        "title": "WebhookDeixadoOut",
+        "description": "Webhook configurado, sem o endereço nem o segredo."
       },
       "app__api__v1__emissoes__CancelamentoIn": {
         "properties": {
@@ -119848,6 +121800,10 @@
     {
       "name": "consumidores",
       "description": "Multiconsumidor (ADR 0015): consumidor → tenant → empresa → estabelecimento, credenciais de consumidor, vínculos autorizados pelo tenant, relatório de uso e trilha por consumidor."
+    },
+    {
+      "name": "servicos",
+      "description": "Chaves de serviço (`nbs_`): sistema que administra consumidores pela plataforma."
     }
   ]
 }

@@ -35,6 +35,7 @@ from typing import Any
 
 import pytest
 from app.api.v1 import emissoes
+from app.core.catalogo_erros import CodigoErro
 from app.core.config import Settings, get_settings
 from app.danfse import service as danfse_service
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
@@ -792,7 +793,7 @@ class TestMapeamentoDeErros:
         monkeypatch.setattr(emissoes.emissao_service, "emitir", levantar)
         sessao = SessaoFalsa()
 
-        with pytest.raises(emissoes.HTTPException) as erro:
+        with pytest.raises((emissoes.HTTPException, emissoes.ErroDeCliente)) as erro:
             await emissoes.emitir(
                 entrada(idempotency_key="idem-00000006"),
                 idempotency_key="idem-00000006",
@@ -801,8 +802,12 @@ class TestMapeamentoDeErros:
                 settings=settings_mock(),
             )
 
-        assert erro.value.status_code == status_esperado
-        assert trecho in str(erro.value.detail)
+        if isinstance(excecao, emissao_service.CertificadoAusente):
+            assert erro.value.codigo is CodigoErro.CERTIFICADO_AUSENTE
+            assert trecho in str(erro.value)
+        else:
+            assert erro.value.status_code == status_esperado
+            assert trecho in str(erro.value.detail)
         # Ambiguação é estado a corrigir: descarta a transação. Os demais preservam o evento
         # de erro que o serviço registrou antes de levantar.
         assert sessao.commits == commits
@@ -960,7 +965,8 @@ class TestConsultaEListagem:
         primeira = fatura(idempotency_key="lista-0001")
         segunda = fatura(idempotency_key="lista-0002", status=StatusFatura.REJEITADA)
         chaves = [(f.id, f.idempotency_key) for f in (primeira, segunda)]
-        sessao = SessaoFalsa([primeira, segunda], chaves, documento_da(primeira), None)
+        # A consulta vazia depois das chaves é a das datas de recusa.
+        sessao = SessaoFalsa([primeira, segunda], chaves, [], documento_da(primeira), None)
 
         saida = await emissoes.listar_emissoes(
             limite=50, deslocamento=0, tenant=tenant_falso(primeira.tenant_id), db=sessao

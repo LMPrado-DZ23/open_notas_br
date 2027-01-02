@@ -24,7 +24,7 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
-from app.api.admin_operador import exigir_operador_da_plataforma
+from app.api.admin_operador import Operador, exigir_operador_ou_servico
 from app.api.deps import registrar_tenant_autenticado, tenant_atual
 from app.api.v1 import consumidores
 from app.api.v1.integra_contador import _Contexto
@@ -105,6 +105,7 @@ def caminho(rota: str) -> str:
     return (
         rota.replace("{referencia}", "a" * 32)
         .replace("{invoice_id}", str(uuid.UUID(int=1)))
+        .replace("{consumidor_id}", str(uuid.UUID(int=1)))
         .replace("{chave}", "43261211222333000181550010000000421234567890")
     )
 
@@ -181,7 +182,7 @@ async def http(monkeypatch: pytest.MonkeyPatch) -> Any:
         {
             tenant_atual: autenticado,
             get_session: lambda: sessao,
-            exigir_operador_da_plataforma: lambda: "operador",
+            exigir_operador_ou_servico: lambda: Operador("operador", "operador"),
             consumidores._tenants: lambda: types.SimpleNamespace(
                 consumidor=achado, credencial=achado
             ),

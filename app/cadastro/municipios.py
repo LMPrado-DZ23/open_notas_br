@@ -24,6 +24,8 @@ from app.danfse import localidades
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
 ARQUIVO: Final = RAIZ / "data" / "municipios-nfse.json"
+#: Pares em que a planilha grafa o nome de um jeito e o IBGE de outro, com o motivo de cada um.
+EQUIVALENCIAS: Final = RAIZ / "data" / "nfse-municipios-equivalencia.json"
 
 
 class MunicipioDesconhecido(ValueError):
@@ -118,16 +120,25 @@ def _por_nome() -> Mapping[tuple[str, str], Municipio]:
     return MappingProxyType({(m.uf, _sem_acento(m.nome)): m for m in _municipios()})
 
 
-def por_ibge(codigo: str) -> Municipio | None:
-    """Município da planilha de adesão pelo código IBGE (nome do IBGE sem acento = nome da planilha).
+@lru_cache(maxsize=1)
+def _equivalencias() -> Mapping[str, str]:
+    """Código IBGE → nome na planilha, para os nomes que não casam sozinhos."""
+    pares = json.loads(EQUIVALENCIAS.read_text(encoding="utf-8"))["pares"]
+    return MappingProxyType({par["codigo_ibge"]: par["nome_planilha"] for par in pares})
 
-    `None` quando o código não existe no IBGE ou quando a grafia da planilha diverge da do IBGE (16 casos na
-    planilha de 24/11/2026): sem par seguro, a adesão fica sem confirmação — não se escolhe um município parecido.
+
+def por_ibge(codigo: str) -> Municipio | None:
+    """Município da planilha de adesão pelo código IBGE.
+
+    Casa o nome do IBGE sem acento com o da planilha, ou o par declarado em `data/nfse-municipios-equivalencia.json`.
+    `None` quando o código não existe no IBGE ou não há par seguro: a adesão fica sem confirmação — não se escolhe um
+    município parecido.
     """
     localidade = localidades.municipio(codigo)
     if localidade is None:
         return None
     nome, uf = localidade
+    nome = _equivalencias().get(codigo.strip(), nome)
     return _por_nome().get((uf, _sem_acento(nome)))
 
 

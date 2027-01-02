@@ -2,7 +2,8 @@
 
 O que se prova:
 
-- as duas rotas públicas servem exatamente o que `app.documentacao` gera do OpenAPI;
+- as rotas públicas entregam os arquivos versionados, iguais ao que `app.documentacao` gera do OpenAPI do código;
+- as rotas entregam o arquivo lido na partida;
 - toda rota do OpenAPI aparece nos dois textos (nenhuma lista à mão) e rota fora do esquema não aparece;
 - os arquivos versionados (`llms.txt`, `docs/API.md`) conferem com a API e o `--check` reprova o defasado;
 - a conversão de tipos, parâmetros e corpo cobre os formatos do OpenAPI.
@@ -10,9 +11,14 @@ O que se prova:
 
 from __future__ import annotations
 
+import asyncio
+
+import fastapi.applications
 import pytest
 from app import documentacao
-from app.main import criar_app
+from app.main import criar_app, lifespan
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
 from scripts import gerar_llms
 
 METODOS = ("get", "post", "put", "patch", "delete")
@@ -25,6 +31,101 @@ def _rotas() -> list[str]:
         for metodo in item
         if metodo in METODOS
     ]
+
+
+PUBLICADAS = ("/openapi.json", "/llms.txt", "/api.md")
+
+
+@pytest.fixture
+def sem_gerador(monkeypatch):
+    """Processo recém-subido em que gerar o esquema é erro."""
+
+    def gerar(**_: object) -> dict[str, object]:
+        raise AssertionError("esquema gerado fora dos scripts")
+
+    monkeypatch.setattr(fastapi.applications, "get_openapi", gerar)
+    documentacao.publicado.cache_clear()
+    return criar_app()
+
+
+def _http(app, **transporte) -> AsyncClient:
+    return AsyncClient(transport=ASGITransport(app=app, **transporte), base_url="http://test")
+
+
+class TestArquivoLidoNaPartida:
+    async def test_primeiras_leituras_juntas_entregam_o_arquivo(self, sem_gerador) -> None:
+        async with _http(sem_gerador) as http:
+            respostas = await asyncio.gather(*(http.get(c) for c in PUBLICADAS * 3))
+        assert {r.status_code for r in respostas} == {200}
+        assert documentacao.publicado.cache_info().misses == len(PUBLICADAS)
+
+    @pytest.mark.parametrize("caminho", PUBLICADAS)
+    async def test_health_responde_durante_a_primeira_leitura(self, sem_gerador, caminho) -> None:
+        """A entrega não depende de outro pedido."""
+        entregando, liberado = asyncio.Event(), asyncio.Event()
+        enviados: list[dict] = []
+
+        async def enviar(mensagem: dict) -> None:
+            enviados.append(mensagem)
+            entregando.set()
+            await liberado.wait()
+
+        async def receber() -> dict:
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        escopo = {
+            "type": "http",
+            "method": "GET",
+            "path": caminho,
+            "raw_path": caminho.encode(),
+            "query_string": b"",
+            "headers": [],
+        }
+        leitura = asyncio.create_task(sem_gerador(escopo, receber, enviar))
+        await entregando.wait()
+        async with _http(sem_gerador) as http:
+            assert (await http.get("/health/live")).status_code == 200
+        assert not leitura.done()
+        liberado.set()
+        await leitura
+        assert enviados[0]["status"] == 200
+
+    async def test_a_partida_ja_deixa_o_contrato_lido(self, monkeypatch) -> None:
+        # O encerramento fecha o cliente do processo: o que outro teste abriu é de outro laço.
+        monkeypatch.setattr("app.core.redis._redis", None)
+        documentacao.publicado.cache_clear()
+        async with lifespan(FastAPI()):
+            assert documentacao.publicado.cache_info().currsize == len(PUBLICADAS)
+
+    async def test_sem_o_arquivo_o_processo_nao_sobe(self, monkeypatch, tmp_path) -> None:
+        monkeypatch.setattr(documentacao, "RAIZ", tmp_path)
+        documentacao.publicado.cache_clear()
+        with pytest.raises(FileNotFoundError):
+            async with lifespan(FastAPI()):
+                pass
+
+
+class TestOpenApiEntregue:
+    async def test_e_o_contrato_do_codigo(self, cliente) -> None:
+        resposta = await cliente.get("/openapi.json")
+        assert resposta.headers["content-type"] == "application/json"
+        assert resposta.json() == criar_app().openapi()
+
+    async def test_atras_de_proxy_aponta_o_prefixo(self) -> None:
+        async with _http(criar_app(), root_path="/fiscal/") as http:
+            contrato = (await http.get("/openapi.json")).json()
+            paginas = [(await http.get(p)).text for p in ("/docs", "/redoc")]
+        assert contrato.pop("servers") == [{"url": "/fiscal"}]
+        assert contrato == criar_app().openapi()
+        assert all("/fiscal/openapi.json" in pagina for pagina in paginas)
+
+    async def test_paginas_leem_o_contrato_da_mesma_origem(self, cliente) -> None:
+        for pagina in ("/docs", "/redoc"):
+            resposta = await cliente.get(pagina)
+            assert resposta.status_code == 200
+            assert "/openapi.json" in resposta.text and "open_notas_br" in resposta.text
+        for caminho in ("/openapi.json", "/docs", "/redoc"):
+            assert (await cliente.head(caminho)).status_code == 200
 
 
 class TestRotas:

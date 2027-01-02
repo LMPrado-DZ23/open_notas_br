@@ -72,6 +72,14 @@ class Estrito(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class VTotTribIn(Estrito):
+    """Valor aproximado dos tributos por ente (Lei 12.741/2012): quem calcula é o cliente."""
+
+    vTotTribFed_cents: Centavos
+    vTotTribEst_cents: Centavos
+    vTotTribMun_cents: Centavos
+
+
 def arredonda_par(valor: Decimal) -> int:
     """ABNT NBR 5891: arredondamento para o inteiro mais próximo, empate para o par."""
     return int(valor.quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
@@ -104,6 +112,7 @@ __all__ = [
     "Ppm",
     "PpmMva",
     "Texto",
+    "VTotTribIn",
     "arredonda_par",
     "encerrar_leitura_de_texto",
     "lendo_texto",

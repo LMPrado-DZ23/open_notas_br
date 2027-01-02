@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """497 rotas públicas do contrato, uma por método."""
+    """500 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -838,6 +838,21 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def get_v1_consumidor_tenants_por_tenant_id_uso_documentos(
+        self,
+        tenant_id: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/consumidor/tenants/{tenant_id}/uso/documentos` — Documentos por mês de uma empresa do consumidor (dono ou vinculado com leitura)"""
+        return self._chamar(
+            "GET",
+            f"/v1/consumidor/tenants/{_p(tenant_id)}/uso/documentos",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
     def get_v1_consumidor_uso(
         self,
         *,
@@ -848,6 +863,20 @@ class Rotas:
         return self._chamar(
             "GET",
             "/v1/consumidor/uso",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_consumidor_uso_documentos(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/consumidor/uso/documentos` — Documentos por mês das empresas do consumidor (dono ou vinculado com leitura)"""
+        return self._chamar(
+            "GET",
+            "/v1/consumidor/uso/documentos",
             consulta=consulta,
             cabecalhos=cabecalhos,
         )
@@ -2193,6 +2222,20 @@ class Rotas:
             "POST",
             "/v1/me/rotacionar-chave",
             corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_me_uso_documentos(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/me/uso/documentos` — Documentos da empresa por mês, modelo, direção, ambiente e estado"""
+        return self._chamar(
+            "GET",
+            "/v1/me/uso/documentos",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 

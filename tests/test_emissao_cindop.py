@@ -282,6 +282,7 @@ class TestIntegracaoDeParceiro:
                 tenant,
                 db,  # type: ignore[arg-type]
                 settings_mock(),
+                {},
             )
 
         assert erro.value.codigo is CodigoErro.NFSE_CINDOP_INVALIDO

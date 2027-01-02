@@ -2,7 +2,7 @@
 
 Duas invariantes que este módulo protege:
 
-1. Slug é único globalmente — é o identificador que o parceiro usa na URL.
+1. Slug é único por consumidor: é o nome que o dono dá à empresa.
 2. A API key em claro só existe no instante da criação/rotação. Depois disso, o
    servidor só conhece o hash. Não há "recuperar chave".
 """
@@ -43,7 +43,7 @@ class ErroDeTenant(Exception):
 
 
 class SlugJaExiste(ErroDeTenant):
-    """Já existe tenant com o slug informado."""
+    """O consumidor já tem empresa com o slug informado."""
 
 
 class TenantSuspenso(ErroDeTenant):
@@ -69,6 +69,7 @@ async def criar_tenant(
     consumidor_id: uuid.UUID = CONSUMIDOR_PADRAO_ID,
     escopos: list[str] | None = None,
     expira_em: datetime | None = None,
+    origem: str | None = None,
 ) -> tuple[Tenant, str, str | None]:
     """Cria tenant, API key e segredo de webhook.
 
@@ -77,9 +78,9 @@ async def criar_tenant(
 
     `consumidor_id` é o consumidor **dono** (ADR 0015). Gravado sempre de forma explícita: o `DEFAULT` da coluna
     existe só para código antigo durante o deploy, e a fase contract da migration o remove. `escopos` e `expira_em` são os
-    da chave; `escopos` nulo é chave sem restrição.
+    da chave; `escopos` nulo é chave sem restrição. `origem`: o que a emite (`app.consumidores.origem`).
     """
-    if await repo.por_slug(sessao, dados.slug) is not None:
+    if await repo.por_slug(sessao, consumidor_id, dados.slug) is not None:
         raise SlugJaExiste(f"já existe tenant com o slug {dados.slug!r}")
 
     chave_completa, prefixo, chave_hash = gerar_api_key()
@@ -94,7 +95,9 @@ async def criar_tenant(
         api_key_hash=chave_hash,
         api_key_escopos=escopos,
         api_key_expira_em=expira_em,
+        api_key_origem=origem,
         webhook_url=dados.webhook_url,
+        webhook_origem=origem if dados.webhook_url else None,
     )
 
     try:
@@ -157,6 +160,7 @@ async def rotacionar_chave(
     *,
     dias_validade: int | None = None,
     escopos: list[str] | None = None,
+    origem: str | None = None,
 ) -> tuple[Tenant, str]:
     """Gera nova API key e invalida a anterior. Sem limite: quem pede com a própria chave usa `rotacionar_pela_chave`,
     a plataforma usa `emitir_chave` e o consumidor dono, `trocar_pelo_dono`.
@@ -174,17 +178,25 @@ async def rotacionar_chave(
         tenant,
         expira_em=datetime.now(UTC) + timedelta(days=dias_validade) if dias_validade else None,
         escopos=escopos,
+        origem=origem,
     )
 
 
 async def _gravar_chave_nova(
-    sessao: AsyncSession, tenant: Tenant, *, expira_em: datetime | None, escopos: list[str] | None
+    sessao: AsyncSession,
+    tenant: Tenant,
+    *,
+    expira_em: datetime | None,
+    escopos: list[str] | None,
+    origem: str | None = None,
 ) -> tuple[Tenant, str]:
-    """Com a empresa travada. A revogação que ainda não entrou na trilha entra antes da chave que a sucede."""
+    """Com a empresa travada. A revogação que ainda não entrou na trilha entra antes da chave que a sucede. Sem `origem`, fica a da
+    atual: é a própria chave que se troca, ou a criação que se repete."""
     await revogacao.registrar_anotadas(sessao, tenant)
     chave_completa, prefixo, chave_hash = gerar_api_key()
     tenant.api_key_prefix = prefixo
     tenant.api_key_hash = chave_hash
+    tenant.api_key_origem = origem or tenant.api_key_origem
     tenant.api_key_rotacionada_em = datetime.now(UTC)
     tenant.api_key_revogada_em = None
     tenant.api_key_expira_em = expira_em
@@ -266,6 +278,14 @@ def limitar_a_credencial(
     return expira_em
 
 
+async def travar(sessao: AsyncSession, tenant_id: uuid.UUID) -> Tenant:
+    """`travar_empresa` para quem recebe o id do pedido: inexistente é `ErroDeTenant`."""
+    try:
+        return await travar_empresa(sessao, tenant_id)
+    except NoResultFound as exc:
+        raise ErroDeTenant(f"tenant {tenant_id} não encontrado") from exc
+
+
 async def emitir_chave(
     sessao: AsyncSession,
     tenant_id: uuid.UUID,
@@ -273,20 +293,29 @@ async def emitir_chave(
     ator: str,
     dias_validade: int | None,
     escopos: list[str] | None,
-) -> tuple[Tenant, str]:
+    origem: str | None = None,
+    reconferir: Reconferir | None = None,
+    confirmar_perda_de_producao: bool = True,
+) -> TrocaFeita:
     """Chave nova para um tenant que já existe, por quem está **acima** da chave: pode ampliar escopo e prazo.
 
     Não limita nem confere quem pede: isso é da rota. A anterior deixa de valer no commit, inclusive se estava vencida ou
     revogada. A trilha leva `ator`, os dois prefixos, os escopos e o prazo. Tenant inexistente: `ErroDeTenant`.
+
+    `reconferir` é de quem pede com chave de serviço: o pedido que esperava enquanto a plataforma cortava o acesso cai com ele.
+    Sem `confirmar_perda_de_producao`, a troca que tiraria `producao` em vigor é `PRODUCAO_SERIA_PERDIDA`.
     """
     # A trava põe em fila a rotação do próprio tenant, que relê a linha e recusa: a chave que vale é a daqui.
-    try:
-        atual = await travar_empresa(sessao, tenant_id)
-    except NoResultFound as exc:
-        raise ErroDeTenant(f"tenant {tenant_id} não encontrado") from exc
+    if reconferir is None:
+        atual = await travar(sessao, tenant_id)
+    else:
+        atual = await revogacao.travar_para_chave_nova(sessao, tenant_id, reconferir)
+    perde = "producao" not in (escopos or ()) and await chaves.producao_em_vigor(sessao, atual)
+    if perde and not confirmar_perda_de_producao:
+        raise ErroDeCliente(CodigoErro.PRODUCAO_SERIA_PERDIDA)
     antes = ChaveAntes.de(atual)
     tenant, chave = await rotacionar_chave(
-        sessao, tenant_id, dias_validade=dias_validade, escopos=escopos
+        sessao, tenant_id, dias_validade=dias_validade, escopos=escopos, origem=origem
     )
     await registrar_troca_de_chave(
         sessao,
@@ -296,7 +325,7 @@ async def emitir_chave(
         ator=ator,
         antes=antes,
     )
-    return tenant, chave
+    return TrocaFeita(tenant, chave, None, producao_retirada=perde)
 
 
 async def repor_chave_da_criacao(
@@ -336,7 +365,8 @@ class TrocaPeloDono:
 
 @dataclass(frozen=True, slots=True)
 class TrocaFeita:
-    """`anterior_ate` nulo: a anterior já não vale. `producao_retirada`: a anterior tinha `producao` e a nova não."""
+    """`anterior_ate` nulo: a anterior já não vale. `producao_retirada`: a anterior tinha `producao` e a nova não; na emissão pela
+    administração, só se ela ainda valia."""
 
     tenant: Tenant
     chave: str
@@ -352,6 +382,7 @@ async def trocar_pelo_dono(
     ator: str,
     expira_da_credencial: datetime | None,
     reconferir: Reconferir | None = None,
+    origem: str | None = None,
 ) -> TrocaFeita:
     """Chave principal nova pedida pelo consumidor dono, sem a atual. A rota já conferiu que ele é o dono.
 
@@ -390,6 +421,7 @@ async def trocar_pelo_dono(
         tenant,
         expira_em=expira_em,
         escopos=escopos,
+        origem=origem,
     )
     await registrar_troca_de_chave(
         sessao,
@@ -492,10 +524,7 @@ async def revogar_chaves(
     (`revogacao`). Repetir não muda a principal já revogada.
     """
     # Com trava: a troca ou a criação em curso termina antes, e a chave que ela deixou é encerrada aqui.
-    try:
-        tenant = await travar_empresa(sessao, tenant_id)
-    except NoResultFound as exc:
-        raise ErroDeTenant(f"tenant {tenant_id} não encontrado") from exc
+    tenant = await travar(sessao, tenant_id)
 
     tenant.acesso_revogado_em = datetime.now(UTC)
     encerradas = await chaves.encerrar_todas(sessao, tenant, ator=ator)

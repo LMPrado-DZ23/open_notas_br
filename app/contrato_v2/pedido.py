@@ -87,6 +87,7 @@ from app.core.ambiente import ambiente_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.core.identificadores import Cnpj, CnpjOuCpf
+from app.danfe.formatos import frase_das_esferas, moeda
 from app.db.models.enums import AmbienteFiscal
 from app.nfe import compra_gov as compra_governamental
 from app.nfe import leiaute
@@ -990,6 +991,39 @@ def _ret_trib(pedido: PedidoV2In, erros: _Coletor) -> dict[str, object]:
     return {tag: valor for tag, valor in informado.items() if valor}
 
 
+#: `infCpl` do XSD do leiaute 4.00 (PL 010i): até 5000 caracteres.
+_LIMITE_DO_INF_CPL = 5000
+
+
+def _inf_cpl(pedido: PedidoV2In, erros: _Coletor) -> str | None:
+    """`infCpl` do pedido, com as três partes dos tributos quando o cliente as informa (Decreto 8.264/2014, art. 2º,
+    parágrafo único). O motor não calcula nenhuma: só confere que a soma é o total da nota."""
+    partes = pedido.vTotTribPorEsfera
+    if partes is None:
+        return pedido.infCpl
+    valores = (partes.vTotTribFed_cents, partes.vTotTribEst_cents, partes.vTotTribMun_cents)
+    total = pedido.total.vTotTrib_cents
+    if sum(valores) != total:
+        erros.add(
+            CodigoErro.TOTAL_DIVERGENTE,
+            tag="vTotTribPorEsfera",
+            regra="federal + estadual + municipal deve ser igual a total.vTotTrib_cents, o vTotTrib da nota",
+            esperado=total,
+            recebido=sum(valores),
+        )
+    texto = frase_das_esferas(*(moeda(Decimal(valor).scaleb(-2)) for valor in valores))
+    completo = " ".join(filter(None, (pedido.infCpl, texto)))
+    if len(completo) > _LIMITE_DO_INF_CPL:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            tag="infAdic/infCpl",
+            regra="infCpl tem até 5000 caracteres (XSD leiaute 4.00), já com o texto dos tributos aproximados",
+            esperado=f"infCpl com até {_LIMITE_DO_INF_CPL - len(texto) - 1} caracteres",
+            recebido=len(pedido.infCpl or ""),
+        )
+    return completo
+
+
 def id_dest_efetivo(pedido: PedidoV2In) -> str:
     if pedido.idDest is not None:
         return pedido.idDest
@@ -1183,7 +1217,11 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
     erros = _Coletor()
     eh_nfce = modelo_codigo == "65"
     if eh_nfce and pedido.nfce is None:
-        erros.add(CodigoErro.PEDIDO_INVALIDO, campo="nfce", esperado="obrigatório no modelo 65")
+        erros.add(
+            CodigoErro.PEDIDO_INVALIDO,
+            campo="nfce",
+            esperado="obrigatório no modelo 65 (`{}` usa as URLs oficiais da UF)",
+        )
     if not eh_nfce and pedido.nfce is not None and pedido.tpImp != "6":
         erros.add(CodigoErro.PEDIDO_INVALIDO, campo="nfce", esperado="ausente no modelo 55")
     if pedido.cenario_simulacao is not None and pedido.ambiente != "simulacao":
@@ -1423,6 +1461,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
                 ncm=item.NCM,
                 bem_usado=item.indBemMovelUsado,
             )
+    inf_cpl = _inf_cpl(pedido, erros)
     erros.levantar()
 
     itens = [
@@ -1464,7 +1503,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         "itens": itens,
         "natureza_operacao": pedido.natOp,
         "serie": pedido.serie,
-        "informacoes_adicionais": pedido.infCpl,
+        "informacoes_adicionais": inf_cpl,
         "conteudo": conteudo,
     }
     convertido: PedidoNfeIn

@@ -33,7 +33,8 @@ from opentelemetry.trace import Span
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.api import documentacao, mcp
+from app import documentacao as contrato_publicado
+from app.api import documentacao, mcp, porta_do_servico
 from app.api.v1 import bpe as bpe_v1
 from app.api.v1 import bpe_variantes as bpe_variantes_v1
 from app.api.v1 import capacidades, health, rejeicoes
@@ -97,6 +98,10 @@ TAGS_METADATA = [
             "Multiconsumidor (ADR 0015): consumidor → tenant → empresa → estabelecimento, credenciais de "
             "consumidor, vínculos autorizados pelo tenant, relatório de uso e trilha por consumidor."
         ),
+    },
+    {
+        "name": "servicos",
+        "description": "Chaves de serviço (`nbs_`): sistema que administra consumidores pela plataforma.",
     },
 ]
 
@@ -274,6 +279,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         )
 
     _verificar_integridade_dos_schemas(settings)
+    contrato_publicado.carregar()
     rastreamento.ligar(settings)
 
     logger.info(
@@ -305,6 +311,8 @@ def criar_app() -> FastAPI:
         openapi_tags=TAGS_METADATA,
         license_info={"name": "MIT"},
         lifespan=lifespan,
+        # `app.api.documentacao` entrega o arquivo versionado no lugar das rotas nativas.
+        openapi_url=None,
         # A telemetria nativa do FastAPI grava `url.path` e `url.query` (a chave de acesso e o CNPJ vão no caminho) e, no
         # log, o valor recusado na validação. Fica desligada, inclusive pela variável de ambiente dela; os spans deste
         # serviço são os de `app.core.rastreamento`.
@@ -312,6 +320,7 @@ def criar_app() -> FastAPI:
         # Antes de qualquer dependência de rota: texto que o XML e o PostgreSQL recusam não passa da entrada.
         dependencies=[Depends(exigir_texto_limpo)],
     )
+    # O gerador do contrato: só os scripts e o CI o chamam, para gravar e conferir o arquivo versionado.
     gerar_openapi = app.openapi
     app.openapi = lambda: avisos_do_impresso.declarar_no_openapi(  # type: ignore[method-assign]
         declarar_413(declarar_envio(gerar_openapi()))
@@ -342,6 +351,8 @@ def criar_app() -> FastAPI:
         expose_headers=["X-Request-ID", avisos_do_impresso.CABECALHO],
     )
 
+    # Antes de qualquer rota de `/v1/admin`.
+    porta_do_servico.instalar(app)
     # Health no root (usado pelo healthcheck do container) e também sob /v1.
     app.include_router(health.router)
     # BP-e antes do agregado do v1: rota genérica de lá nunca captura `/v1/bpe/...`.
@@ -421,6 +432,10 @@ def criar_app() -> FastAPI:
         corpo += "# TYPE opennotas_circuito_estado gauge\n"
         for nome, estado in sorted(registro_padrao.estados().items()):
             corpo += f'opennotas_circuito_estado{{circuito="{nome}"}} {CODIGO_DO_ESTADO[Estado(estado)]}\n'
+        corpo += "# HELP opennotas_circuito_empresas_paradas Empresas com o circuito próprio fora de fechado.\n"
+        corpo += "# TYPE opennotas_circuito_empresas_paradas gauge\n"
+        for nome, quantas in sorted(registro_padrao.empresas_paradas().items()):
+            corpo += f'opennotas_circuito_empresas_paradas{{circuito="{nome}"}} {quantas}\n'
 
         # Estado do banco: DLQ por status e faturas em voo. Duas agregações baratas, com cache de
         # 5 s para o scrape de 15 s não virar carga no banco.

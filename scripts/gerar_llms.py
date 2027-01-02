@@ -1,7 +1,7 @@
 """Gera `llms.txt` e `docs/API.md` do OpenAPI vivo (V7 §10.7).
 
-São os mesmos textos que `GET /llms.txt` e `GET /api.md` servem (`app.documentacao`); o arquivo versionado
-existe para quem lê o repositório sem subir a API, e o `--check` reprova o gate quando ele diverge da API.
+`GET /llms.txt` e `GET /api.md` entregam estes arquivos (`app.documentacao`), e o `--check` reprova o gate quando algum
+diverge do código.
 
 Uso::
 
@@ -19,7 +19,10 @@ from app import documentacao
 from app.main import criar_app
 
 RAIZ = Path(__file__).resolve().parent.parent
-SAIDAS = {"llms.txt": documentacao.llms_txt, "docs/API.md": documentacao.markdown_da_api}
+SAIDAS = {
+    documentacao.LLMS: documentacao.llms_txt,
+    documentacao.REFERENCIA: documentacao.markdown_da_api,
+}
 
 
 def principal(argv: list[str]) -> int:

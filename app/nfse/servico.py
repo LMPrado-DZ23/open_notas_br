@@ -377,10 +377,60 @@ async def _notificar_autorizacao(
     *,
     extra: dict[str, Any] | None = None,
 ) -> None:
-    """Registra o evento de webhook da nota autorizada (`extra`: campos a mais do payload, como `substitui`).
+    """Registra o evento de webhook da nota autorizada (`extra`: campos a mais do payload, como `substitui`)."""
+    await avisar_desfecho(
+        sessao,
+        tenant,
+        invoice,
+        "nfse.autorizada",
+        {
+            "chave": documento.chave,
+            "valor": str(invoice.valor_servico),
+            "competencia": invoice.competencia,
+            "idempotency_key": invoice.idempotency_key,
+            "tipo_documento": documento.tipo_documento.value,
+            **(extra or {}),
+        },
+    )
+
+
+#: Posta pelas rotas de evento do `/v2` na sessão: lá o aviso do estado sai depois do `evento.registrado`, por elas.
+AVISO_PELO_V2 = "aviso_do_cancelamento_pelo_v2"
+
+
+async def avisar_cancelamento(
+    sessao: AsyncSession, tenant: Tenant, invoice: Invoice, documento: FiscalDocument
+) -> None:
+    """`nfse.cancelada`, na transação que grava o cancelamento. A substituída avisa `nfse.substituida`, e só."""
+    if sessao.info.get(AVISO_PELO_V2):
+        return
+    await avisar_desfecho(
+        sessao,
+        tenant,
+        invoice,
+        "nfse.cancelada",
+        {
+            "chave": documento.chave,
+            "idempotency_key": invoice.idempotency_key,
+            "tipo_documento": documento.tipo_documento.value,
+        },
+    )
+
+
+async def avisar_desfecho(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice: Invoice,
+    tipo_evento: str,
+    campos: dict[str, Any],
+    *,
+    recusa: dict[str, Any] | None = None,
+) -> None:
+    """Um aviso por fato da NFS-e, na transação do desfecho. Nota do `/v2` avisa `documento.estado_alterado` (ONB-060/126),
+    sem valor nem competência; as outras, o `tipo_evento` com `invoice_id` e `campos`.
 
     Isolado e tolerante a falha de propósito: webhook é notificação, não parte da
-    transação fiscal. Se a criação do registro falhar, a nota continua autorizada
+    transação fiscal. Se a criação do registro falhar, o desfecho continua gravado
     e o erro vai para o log — o inverso seria perder nota porque o cliente tem
     endpoint mal configurado.
     """
@@ -388,22 +438,13 @@ async def _notificar_autorizacao(
     from app.webhooks import service as webhook_service
 
     try:
-        if await acompanhar_fatura(sessao, tenant, invoice):
-            # ONB-060/126: um aviso só, o do contrato v2, sem valor nem competência.
+        if await acompanhar_fatura(sessao, tenant, invoice, recusa):
             return
         await webhook_service.enfileirar(
             sessao,
             tenant,
-            tipo_evento="nfse.autorizada",
-            payload={
-                "invoice_id": str(invoice.id),
-                "chave": documento.chave,
-                "valor": str(invoice.valor_servico),
-                "competencia": invoice.competencia,
-                "idempotency_key": invoice.idempotency_key,
-                "tipo_documento": documento.tipo_documento.value,
-                **(extra or {}),
-            },
+            tipo_evento=tipo_evento,
+            payload={"invoice_id": str(invoice.id), **campos},
             consumidor_origem=invoice.consumidor_id,
         )
     except Exception as exc:
@@ -1518,6 +1559,21 @@ async def _registrar_falha(
         resposta=erro.as_dict(),
         requisicao=None if numero_dps is None else {"numero_dps": numero_dps},
     )
+    if erro.tipo is TipoErroFiscal.REJEICAO:
+        tenant = await sessao.get(Tenant, invoice.tenant_id)
+        if tenant is not None:  # a chave estrangeira garante; sem a linha não há a quem avisar
+            await avisar_desfecho(
+                sessao,
+                tenant,
+                invoice,
+                "nfse.rejeitada",
+                {
+                    "idempotency_key": invoice.idempotency_key,
+                    "tipo_documento": TipoDocumento.NFSE.value,
+                    "codigos": erro.codigos,
+                },
+                recusa=erro.as_dict(),
+            )
 
 
 async def _registrar_evento(

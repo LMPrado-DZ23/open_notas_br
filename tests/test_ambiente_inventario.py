@@ -160,6 +160,12 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/tenants/schemas.py", "ambiente: AmbienteFiscal = AmbienteFiscal.HOMOLOGACAO"): (
         "padrão público da configuração fiscal do tenant"
     ),
+    ("app/integrations/base.py", "ambiente: AmbienteFiscal = AmbienteFiscal.HOMOLOGACAO"): (
+        "padrão público do evento de parceiro; produção exige pedido explícito, modelo habilitado e escopo"
+    ),
+    ("app/nfse/factory.py", "ambiente: AmbienteFiscal = AmbienteFiscal.HOMOLOGACAO"): (
+        "só alimenta o dublê sem rede; o transporte real sai da configuração do tenant"
+    ),
     # Persistência: padrão de coluna. O código que grava informa o ambiente; tirar o padrão exige migração do
     # `server_default` e fica para um lote próprio.
     ("app/db/models/invoice.py", "ambiente: Mapped[str] = mapped_column(String(1)"): (

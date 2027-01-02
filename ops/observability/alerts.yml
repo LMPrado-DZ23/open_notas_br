@@ -8,6 +8,7 @@
 #   opennotas_http_requisicoes_total      counter por metodo/rota/status
 #   opennotas_http_duracao_segundos       histograma por metodo/rota/status
 #   opennotas_circuito_estado             gauge por circuito (0 fechado, 1 meio-aberto, 2 aberto)
+#   opennotas_circuito_empresas_paradas   gauge por circuito (empresas com o circuito próprio fora de fechado)
 #   opennotas_dlq_itens                   gauge por status da fila morta
 #   opennotas_emissao_pendentes           gauge de faturas em processamento
 #   opennotas_emissao_total               counter por autorizador/resultado
@@ -57,6 +58,19 @@ groups:
           acao: >-
             O autorizador está recusando. As requisições já recebem 503 com Retry-After. Verificar
             status do provedor e não reiniciar o circuito à mão antes de confirmar recuperação.
+
+      - alert: EmpresaSemAutorizador
+        expr: opennotas_circuito_empresas_paradas > 0
+        for: 10m
+        labels:
+          severity: warning
+          componente: sefin
+        annotations:
+          summary: "Empresa parada no circuito próprio há 10 minutos (ver label circuito)"
+          runbook: "docs/runbooks/autorizador-indisponivel.md"
+          acao: >-
+            Se o circuito comum está fechado, conferir o certificado da empresa que falha e o status do
+            provedor.
 
   - name: opennotas-fila
     rules:

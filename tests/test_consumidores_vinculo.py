@@ -968,6 +968,8 @@ _ADMINISTRACAO = [
     "PUT /v1/me/logos/{documento}",
     "GET /v1/me/logos/{documento}",
     "DELETE /v1/me/logos/{documento}",
+    # Contagem de documentos: o vinculado com leitura usa `/v1/consumidor/uso/documentos`.
+    "GET /v1/me/uso/documentos",
     "PUT /v1/me/regras-documento",
     "GET /v1/me/regras-documento",
     # Integra Contador (ADR 0042): credencial do contrato com o Serpro e atos perante a Receita em nome do

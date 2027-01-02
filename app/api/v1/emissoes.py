@@ -12,6 +12,8 @@ tenant (`obter_transporte_municipal`). DANFSe e eventos do leiaute nacional não
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import (
@@ -30,6 +32,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.api.limites import Deslocamento
 from app.cadastro.logos import logo_do_emitente
 from app.certificates.service import CertificadoAmbiguo
 from app.contrato_v2 import marca_simulada
@@ -54,7 +57,7 @@ from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfse import cancelamento as cancelamento_service
-from app.nfse import danfse_adn, tentativa
+from app.nfse import danfse_adn, recusa, tentativa
 from app.nfse import eventos as eventos_service
 from app.nfse import servico as emissao_service
 from app.nfse import substituicao as substituicao_service
@@ -90,6 +93,7 @@ from app.nfse.servico import (
     IndicadorOperacaoRecusado,
     RepresentacaoNaoAutorizada,
 )
+from app.tributario.aviso_total_dfe import aviso_sem_tributos
 
 HTTP_409 = 409
 HTTP_422 = 422
@@ -133,7 +137,11 @@ def _documento_out(documento: FiscalDocument | None) -> DocumentoOut | None:
 
 
 def _emissao_out(
-    invoice: Invoice, documento: FiscalDocument | None, *, ja_existia: bool
+    invoice: Invoice,
+    documento: FiscalDocument | None,
+    *,
+    ja_existia: bool,
+    recusada_em: datetime | None = None,
 ) -> EmissaoOut:
     return EmissaoOut(
         invoice_id=invoice.id,
@@ -144,7 +152,27 @@ def _emissao_out(
         chave=documento.chave if documento else None,
         erro=invoice.erro,
         ja_existia=ja_existia,
+        recusada_em=recusada_em,
+        avisos=aviso_sem_tributos(documento.xml_autorizado if documento else None, invoice.payload),
     )
+
+
+async def _recusas(
+    db: AsyncSession, tenant_id: uuid.UUID, faturas: Sequence[Invoice]
+) -> dict[uuid.UUID, datetime]:
+    """A data da recusa das faturas que estão recusadas; a que voltou a ser enviada não a mostra."""
+    return await recusa.datas_de_recusa(
+        db, tenant_id, [f.id for f in faturas if f.status is StatusFatura.REJEITADA]
+    )
+
+
+async def _ja_existente(
+    db: AsyncSession, fatura: Invoice, documento: FiscalDocument | None
+) -> JSONResponse:
+    """A resposta do POST repetido: 200, no mesmo formato da consulta."""
+    recusadas = await _recusas(db, fatura.tenant_id, [fatura])
+    corpo = _emissao_out(fatura, documento, ja_existia=True, recusada_em=recusadas.get(fatura.id))
+    return JSONResponse(status_code=200, content=corpo.model_dump(mode="json"))
 
 
 def _payload_comparavel(payload: dict) -> dict:
@@ -177,10 +205,13 @@ def _recusar_payload_divergente(existente: Invoice, dados: BaseModel) -> None:
         return
     raise HTTPException(
         status_code=HTTP_409,
-        detail=(
-            "esta `Idempotency-Key` já foi usada com um corpo diferente. "
-            "Reenvio idêntico devolve a emissão original; para um documento novo, use outra chave."
-        ),
+        detail={
+            "codigo": CodigoErro.IDEMPOTENCIA_CONFLITO.value,
+            "mensagem": (
+                "esta `Idempotency-Key` já foi usada com um corpo diferente. "
+                "Reenvio idêntico devolve a emissão original; para um documento novo, use outra chave."
+            ),
+        },
     )
 
 
@@ -346,17 +377,11 @@ async def emitir_nfse(
     if existente is not None and (anterior is None or anterior.recente):
         documento = await _documento_da_fatura(db, existente)
         if existente.status is StatusFatura.AUTORIZADA and documento is not None:
-            corpo = _emissao_out(existente, documento, ja_existia=True)
-            return JSONResponse(  # type: ignore[return-value]
-                status_code=200, content=corpo.model_dump(mode="json")
-            )
+            return await _ja_existente(db, existente, documento)  # type: ignore[return-value]
         # Fatura existe mas não está autorizada: reprocessar seria duplicar tentativa sem o
         # parceiro saber. Devolve o estado atual — com **200**, porque nada foi criado agora
         # (herdar o 201 da rota anunciava "criado" para uma fatura que já existia).
-        return JSONResponse(  # type: ignore[return-value]
-            status_code=200,
-            content=_emissao_out(existente, documento, ja_existia=True).model_dump(mode="json"),
-        )
+        return await _ja_existente(db, existente, documento)  # type: ignore[return-value]
     if existente is not None:
         # Tentativa vencida sem desfecho: o serviço consulta e só reenvia o que o autorizador não conhece.
         saida = await _transmitir(
@@ -411,12 +436,7 @@ async def emitir_nfse(
             raise HTTPException(
                 status_code=HTTP_409, detail="conflito de idempotência ao criar a fatura"
             ) from None
-        return JSONResponse(  # type: ignore[return-value]
-            status_code=200,
-            content=_emissao_out(
-                existente, await _documento_da_fatura(db, existente), ja_existia=True
-            ).model_dump(mode="json"),
-        )
+        return await _ja_existente(db, existente, await _documento_da_fatura(db, existente))  # type: ignore[return-value]
 
     # Laudo do cálculo na MESMA transação da fatura. Commitado à parte, uma emissão
     # que falhasse depois deixaria laudo de um cálculo que nunca virou nota — prova
@@ -514,7 +534,11 @@ async def _transmitir(
             c_ind_op=exc.c_ind_op,
             data_referencia=exc.data.isoformat(),
         ) from exc
-    except (ConfiguracaoFiscalAusente, CertificadoAusente, ErroDeEmissao) as exc:
+    except CertificadoAusente as exc:
+        await _encerrar_falha_local(db, confirmar=confirmar_falha_local)
+        registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
+        raise ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE, detalhe=str(exc)) from exc
+    except (ConfiguracaoFiscalAusente, ErroDeEmissao) as exc:
         await _encerrar_falha_local(db, confirmar=confirmar_falha_local)
         registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
@@ -537,7 +561,8 @@ async def _transmitir(
 async def _detalhe(db: AsyncSession, invoice: Invoice) -> EmissaoDetalheOut:
     """A emissão com o XML autorizado e, se houver, as duas pontas da substituição."""
     documento = await _documento_da_fatura(db, invoice)
-    base = _emissao_out(invoice, documento, ja_existia=False)
+    recusadas = await _recusas(db, invoice.tenant_id, [invoice])
+    base = _emissao_out(invoice, documento, ja_existia=False, recusada_em=recusadas.get(invoice.id))
     vinculo = await substituicao_service.vinculo(db, invoice)
     return EmissaoDetalheOut(
         **base.model_dump(),
@@ -612,7 +637,16 @@ async def reconciliar_emissao(
     except emissao_service.ReconciliacaoInvalida as exc:
         await db.rollback()
         raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
-    except (emissao_service.CertificadoAusente, emissao_service.ConfiguracaoFiscalAusente) as exc:
+    except emissao_service.CertificadoAusente as exc:
+        await db.rollback()
+        # Só fatura sem desfecho chega à consulta: a nota pode existir.
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe=str(exc),
+            invoice_id=str(invoice_id),
+            pode_ter_sido_processada=True,
+        ) from exc
+    except emissao_service.ConfiguracaoFiscalAusente as exc:
         await db.rollback()
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
@@ -626,7 +660,7 @@ async def reconciliar_emissao(
 )
 async def listar_emissoes(
     limite: int = Query(default=50, ge=1, le=200),
-    deslocamento: int = Query(default=0, ge=0),
+    deslocamento: Deslocamento = 0,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> list[EmissaoOut]:
@@ -640,9 +674,15 @@ async def listar_emissoes(
     saida: list[EmissaoOut] = []
     faturas = resultado.scalars().all()
     await marca_simulada.anotar(db, tenant.id, faturas=[f.id for f in faturas])
+    recusadas = await _recusas(db, tenant.id, faturas)
     for invoice in faturas:
         saida.append(
-            _emissao_out(invoice, await _documento_da_fatura(db, invoice), ja_existia=False)
+            _emissao_out(
+                invoice,
+                await _documento_da_fatura(db, invoice),
+                ja_existia=False,
+                recusada_em=recusadas.get(invoice.id),
+            )
         )
     return saida
 
@@ -896,6 +936,9 @@ async def cancelar_emissao(
     except cancelamento_service.DocumentoNaoAutorizado as exc:
         await db.rollback()
         raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
+    except cancelamento_service.CertificadoAusenteNoCancelamento as exc:
+        await db.rollback()
+        raise ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE, detalhe=str(exc)) from exc
     except cancelamento_service.MotivoInvalido as exc:
         await db.rollback()
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc

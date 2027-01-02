@@ -104,6 +104,7 @@ class Vez:
     importacao_id: uuid.UUID
     tenant_id: uuid.UUID
     consumidor_id: uuid.UUID | None
+    dono_id: uuid.UUID | None
     vinculo_id: uuid.UUID | None
     #: Prefixo da chave da empresa que confirmou (com vínculo, o que vale é o vínculo).
     solicitante: str
@@ -190,6 +191,9 @@ async def pegar_proxima(db: AsyncSession, settings: Settings) -> Vez | None:
             importacao_id=importacao.id,
             tenant_id=importacao.tenant_id,
             consumidor_id=importacao.consumidor_id,
+            dono_id=await db.scalar(
+                select(Tenant.consumidor_id).where(Tenant.id == importacao.tenant_id)
+            ),
             vinculo_id=importacao.vinculo_id,
             solicitante=importacao.solicitante,
             confirmada_em=importacao.confirmada_em,
@@ -482,7 +486,7 @@ async def processar(
     transporte: FabricaDeTransporte,
 ) -> str:
     """Emite a linha e grava o desfecho. Devolve a situação em que ela ficou."""
-    with contexto_consumidor.usando(vez.consumidor_id, vez.tenant_id):
+    with contexto_consumidor.usando(vez.consumidor_id, vez.tenant_id, vez.dono_id):
         try:
             async with fabrica() as db:
                 desfecho = await _tentar(db, vez, settings, cota, transporte)

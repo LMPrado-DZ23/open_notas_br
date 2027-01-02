@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
+from functools import partial
 from typing import Final, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,8 +40,9 @@ from app.nfse.abrasf204.roteamento import (
 from app.nfse.servico import rota_da_configuracao
 
 Emissao = Literal["nacional", "municipal_com_driver", "municipal_sem_driver", "indefinida"]
+DATA_ADESAO: Final = date(2026, 11, 24)
 FONTE_ADESAO: Final = (
-    "data/municipios-nfse.json (planilha gov.br de municípios aderentes, 24/11/2026)"
+    f"data/municipios-nfse.json (planilha gov.br de municípios aderentes, {DATA_ADESAO:%d/%m/%Y})"
 )
 #: Nome do contrato v2 (ONB-080) para os códigos da rota municipal que ele define; os outros seguem com o seu.
 _NO_CONTRATO: Final = {
@@ -140,6 +142,13 @@ async def registro_utilizavel(
 ) -> MunicipioNFSe:
     """O registro do município que a emissão aceita neste ambiente, ou a mesma recusa dela (`ErroRotaMunicipal`)."""
     registro = await sessao.get(MunicipioNFSe, codigo, populate_existing=True)
+    return conferir_registro(codigo, registro, ambiente)
+
+
+def conferir_registro(
+    codigo: str, registro: MunicipioNFSe | None, ambiente: AmbienteFiscal
+) -> MunicipioNFSe:
+    """A conferência de `registro_utilizavel` sobre uma linha já lida."""
     if registro is None:
         raise ErroRotaMunicipal(
             CodigoRotaMunicipal.MUNICIPIO_SEM_REGISTRO,
@@ -153,12 +162,12 @@ async def registro_utilizavel(
     return registro
 
 
-async def _municipal(
-    sessao: AsyncSession, codigo: str, ambiente: AmbienteFiscal
+def _municipal(
+    codigo: str, registro: MunicipioNFSe | None, ambiente: AmbienteFiscal
 ) -> tuple[Emissao, str, str | None, str | None, CodigoErro | None]:
     """`(emissao, base, fonte, pendencia, codigo)` pelo registro do município."""
     try:
-        registro = await registro_utilizavel(sessao, codigo, ambiente)
+        registro = conferir_registro(codigo, registro, ambiente)
     except ErroRotaMunicipal as exc:
         return (
             "municipal_sem_driver",
@@ -176,47 +185,34 @@ async def _municipal(
     )
 
 
-async def atendimento(
-    sessao: AsyncSession,
-    *,
+def _montar(
     codigo_ibge: str,
+    nome: str,
+    uf: str,
+    emissao: Emissao,
+    base: str,
+    fonte: str | None = None,
+    pendencia: str | None = None,
+    codigo: CodigoErro | None = None,
+) -> Atendimento:
+    return Atendimento(codigo_ibge, nome, uf, emissao, base, fonte, pendencia, codigo)
+
+
+def pela_adesao(
+    codigo_ibge: str,
+    registro: MunicipioNFSe | None,
+    *,
     ambiente: AmbienteFiscal,
     quando: date,
-    config: TenantFiscalConfig | None,
 ) -> Atendimento | None:
-    """`None` quando o código não existe na tabela do IBGE."""
+    """A situação da cidade sem a configuração de nenhuma empresa, pela planilha de adesão e pelo `registro` dela.
+
+    `None` quando o código não existe na tabela do IBGE.
+    """
     localidade = localidades.municipio(codigo_ibge)
     if localidade is None:
         return None
-    nome, uf = localidade
-
-    def saida(
-        emissao: Emissao,
-        base: str,
-        fonte: str | None = None,
-        pendencia: str | None = None,
-        codigo: CodigoErro | None = None,
-    ) -> Atendimento:
-        return Atendimento(codigo_ibge, nome, uf, emissao, base, fonte, pendencia, codigo)
-
-    if config is not None:
-        # O regime declarado para a data; sem declaração, o atual, como o preflight: é informação, não emissão, e a
-        # emissão recusa a data sem regime conhecido (`regime_na_competencia`).
-        regime = regimes.conhecido(config, quando, hoje_em_brasilia()) or regimes.atual(config)
-        decisao = rota_da_configuracao(config, competencia.mes(quando), regime)
-        if decisao.confirmado and decisao.rota == "nacional":
-            return saida("nacional", decisao.motivo, config.aderente_fonte)
-        if decisao.confirmado:
-            emissao, base, fonte, pendencia, codigo = await _municipal(
-                sessao, codigo_ibge, ambiente
-            )
-            return saida(
-                emissao,
-                f"{decisao.motivo}; {base}",
-                fonte or config.aderente_fonte,
-                pendencia,
-                codigo,
-            )
+    saida = partial(_montar, codigo_ibge, *localidade)
 
     # Sem par confirmado, só a produção recusa a emissão por isso; fora dela o nacional segue (`decidir_rota`).
     indefinida = CodigoErro.NFSE_ROTA_INDEFINIDA if ambiente is AmbienteFiscal.PRODUCAO else None
@@ -258,7 +254,7 @@ async def atendimento(
             confirmar if ambiente is AmbienteFiscal.PRODUCAO else None,
             CodigoErro.NFSE_ROTA_INDEFINIDA if ambiente is AmbienteFiscal.PRODUCAO else None,
         )
-    emissao, base, fonte, pendencia, codigo = await _municipal(sessao, codigo_ibge, ambiente)
+    emissao, base, fonte, pendencia, codigo = _municipal(codigo_ibge, registro, ambiente)
     return saida(
         emissao,
         f"município sem Emissor Nacional na planilha de adesão ({adesao.status_convenio}); {base}",
@@ -268,13 +264,51 @@ async def atendimento(
     )
 
 
+async def atendimento(
+    sessao: AsyncSession,
+    *,
+    codigo_ibge: str,
+    ambiente: AmbienteFiscal,
+    quando: date,
+    config: TenantFiscalConfig | None,
+) -> Atendimento | None:
+    """`None` quando o código não existe na tabela do IBGE."""
+    localidade = localidades.municipio(codigo_ibge)
+    if localidade is None:
+        return None
+    registro = await sessao.get(MunicipioNFSe, codigo_ibge, populate_existing=True)
+    saida = partial(_montar, codigo_ibge, *localidade)
+
+    if config is not None:
+        # O regime declarado para a data; sem declaração, o atual, como o preflight: é informação, não emissão, e a
+        # emissão recusa a data sem regime conhecido (`regime_na_competencia`).
+        regime = regimes.conhecido(config, quando, hoje_em_brasilia()) or regimes.atual(config)
+        decisao = rota_da_configuracao(config, competencia.mes(quando), regime)
+        if decisao.confirmado and decisao.rota == "nacional":
+            return saida("nacional", decisao.motivo, config.aderente_fonte)
+        if decisao.confirmado:
+            emissao, base, fonte, pendencia, codigo = _municipal(codigo_ibge, registro, ambiente)
+            return saida(
+                emissao,
+                f"{decisao.motivo}; {base}",
+                fonte or config.aderente_fonte,
+                pendencia,
+                codigo,
+            )
+
+    return pela_adesao(codigo_ibge, registro, ambiente=ambiente, quando=quando)
+
+
 __all__ = [
+    "DATA_ADESAO",
     "FONTE_ADESAO",
     "Atendimento",
     "Emissao",
     "atendimento",
     "codigo_do_contrato",
+    "conferir_registro",
     "exigir_rota",
+    "pela_adesao",
     "recusa_do_contrato",
     "registro_utilizavel",
 ]

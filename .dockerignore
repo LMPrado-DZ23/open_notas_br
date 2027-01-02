@@ -1,7 +1,7 @@
 # Lista de PERMISSÃO: o contexto de build começa vazio e só entra o que o runtime lê.
 #
 # Por quê: a lista antiga era de proibição e deixava passar `.claude/` (worktrees de agentes, centenas de
-# MB), `sources/` (+200 MiB de PDF e ZIP oficiais), `clients/`, `ops/`, `examples/`, `openapi.json`, etc.
+# MB), `sources/` (+200 MiB de PDF e ZIP oficiais), `clients/`, `ops/`, `examples/`, etc.
 # E faltava o que o código lê: `data/` e as tabelas do Simples. Regras do Docker (diferem do .gitignore):
 #   - padrão é ancorado na raiz: `*.md` só pega a raiz, `**/*.md` pega em qualquer nível;
 #   - vale o ÚLTIMO padrão que casa, então os bloqueios de segredo ficam no fim;
@@ -28,6 +28,11 @@
 !sources/oficiais/lc123/simples-*.json
 !sources/oficiais/simples-completo-2026-12-17/simples-*.json
 !sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/ACcompactado.zip
+
+# O contrato publicado (`app.documentacao`)
+!openapi.json
+!llms.txt
+!docs/API.md
 
 # Em `data/` mas fora do runtime: fontes de terceiros usadas só pelos conversores, e exemplos.
 data/fontes

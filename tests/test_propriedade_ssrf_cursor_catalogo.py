@@ -26,7 +26,6 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
-from app.api.v1.nfe_documentos import _codificar, _decodificar
 from app.contrato_v2.numeracao import (
     CAMPOS_OPCIONAIS,
     CAMPOS_OPCIONAIS_DO_EMITENTE,
@@ -36,6 +35,7 @@ from app.contrato_v2.numeracao import (
 )
 from app.contrato_v2.pedido import hash_canonico
 from app.core import rejeicoes
+from app.core.cursor import codificar, decodificar
 from app.core.idempotencia import identificador
 from app.recebidos.repositorio import CursorInvalido, codificar_cursor, decodificar_cursor
 from app.webhooks import service
@@ -150,7 +150,7 @@ class TestCursores:
     def test_cursor_de_documentos_volta_ao_mesmo_ponto(
         self, criado: datetime, identificador_: uuid.UUID
     ) -> None:
-        assert _decodificar(_codificar(criado, identificador_)) == (criado, identificador_)
+        assert decodificar(codificar(criado, identificador_)) == (criado, identificador_)
 
     @given(st.text(max_size=80))
     @example(
@@ -166,7 +166,7 @@ class TestCursores:
     def test_cursor_de_documentos_qualquer_texto_so_da_valueerror(self, texto: str) -> None:
         """Cursor sem fuso ou fora da faixa em UTC é forjado: antes passava daqui e o banco estourava (500)."""
         try:
-            criado, _ = _decodificar(texto)
+            criado, _ = decodificar(texto)
         except ValueError:
             return
         assert criado.tzinfo is UTC

@@ -288,6 +288,26 @@ class TestIdempotencia:
         assert segunda.json()["invoice_id"] == primeira.json()["invoice_id"]
         assert len(_dps_enviadas(sefin)) == enviadas
 
+    async def test_reenvio_de_substituicao_recusada_traz_a_data_da_recusa(
+        self, cliente, tenant, sefin, monkeypatch
+    ) -> None:
+        original = await _original(cliente, tenant)
+
+        def recusar(dps_assinada):
+            raise ErroSefin(TipoErroFiscal.REJEICAO, "a SEFIN recusou", [MensagemSefin("E1", "x")])
+
+        monkeypatch.setattr(sefin, "emitir", recusar)
+        primeira = await _substituir(cliente, tenant, original)
+        assert primeira.status_code == 502, primeira.text
+
+        segunda = await _substituir(cliente, tenant, original)
+
+        assert (segunda.status_code, segunda.json()["status"]) == (200, "rejected"), segunda.text
+        consulta = await cliente.get(
+            f"/v1/emissoes/{segunda.json()['invoice_id']}", headers=cabecalho(tenant)
+        )
+        assert segunda.json()["recusada_em"] == consulta.json()["recusada_em"] is not None
+
     @pytest.mark.parametrize("mudanca", [{"valor": "11.00"}, {"codigo_cancelamento": "05"}])
     async def test_mesma_chave_com_outro_corpo_e_409(self, cliente, tenant, sefin, mudanca) -> None:
         original = await _original(cliente, tenant)

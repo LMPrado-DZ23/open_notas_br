@@ -48,6 +48,11 @@ class TestOpenApiVersionado:
             "openapi.json divergiu nos schemas. Regenere (mesmo comando de cima)."
         )
 
+    def test_o_documento_inteiro_esta_sincronizado(self) -> None:
+        """O arquivo é o que `GET /openapi.json` entrega: título, versão e áreas também têm de ser os do código."""
+        versionado = json.loads((RAIZ / "openapi.json").read_text(encoding="utf-8"))
+        assert versionado == criar_app().openapi()
+
     def test_cobre_todas_as_rotas(self) -> None:
         versionado = json.loads((RAIZ / "openapi.json").read_text(encoding="utf-8"))
         rotas_app = set(criar_app().openapi()["paths"])

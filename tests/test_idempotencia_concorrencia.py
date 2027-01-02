@@ -215,6 +215,7 @@ class TestPayloadDivergente:
 
         assert segunda.status_code == 409, segunda.text
         assert "corpo diferente" in segunda.json()["detail"]
+        assert segunda.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
 
         # E a fatura original continua sendo a única, com o valor original.
         total = (

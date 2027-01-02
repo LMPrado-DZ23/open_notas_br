@@ -33,6 +33,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.api.limites import Sequencia
 from app.api.v1 import transportes_consulta
 from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v1.transportes_tomador import CancelamentoDesacordoIn, DesacordoIn
@@ -739,7 +740,7 @@ async def listar_eventos(
 async def xml_evento(
     chave: ChaveRecebida,
     tipo: str,
-    sequencia: int,
+    sequencia: Sequencia,
     tenant: Annotated[Tenant, Depends(tenant_atual)],
     db: Annotated[AsyncSession, Depends(get_session)],
     ambiente: AmbienteDaChave = None,

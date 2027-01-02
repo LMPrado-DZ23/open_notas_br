@@ -212,7 +212,10 @@ class TestDLQ:
         import pkgutil
 
         import app.api
-        from app.api.admin_operador import exigir_operador_da_plataforma
+        from app.api.admin_operador import (
+            exigir_operador_da_plataforma,
+            exigir_operador_ou_servico,
+        )
         from fastapi import APIRouter
         from fastapi.routing import APIRoute
 
@@ -230,7 +233,13 @@ class TestDLQ:
         )
         for rota in rotas_da_dlq:
             dependencias = {dep.call for dep in rota.dependant.dependencies}
-            assert exigir_operador_da_plataforma in dependencias, rota.path
+            if exigir_operador_ou_servico in dependencias:
+                # Aberta também à chave de serviço: pode morar no mesmo módulo, mas não usa a DLQ.
+                funcao = rota.endpoint
+                usados = [funcao.__globals__.get(nome) for nome in funcao.__code__.co_names]
+                assert dlq_service not in usados, rota.path
+            else:
+                assert exigir_operador_da_plataforma in dependencias, rota.path
             assert rota.path.startswith("/admin/"), rota.path
 
     async def test_rota_de_replay_da_plataforma_isola_tenant_e_consumidor(

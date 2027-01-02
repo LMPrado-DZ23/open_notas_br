@@ -16,6 +16,7 @@ Tudo por HTTP, contra PostgreSQL real.
 from __future__ import annotations
 
 import hashlib
+import uuid
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -475,6 +476,26 @@ class TestHierarquia:
             "/v1/consumidor/tenants", json={"slug": tenant["slug"], "nome": "Repetido"}, headers=cab
         )
         assert slug_repetido.status_code == 409
+
+    async def test_slug_e_unico_dentro_do_consumidor(self, cliente, admin) -> None:
+        """O nome é do dono da empresa: cada consumidor tem os seus."""
+        do_primeiro = await criar_tenant(cliente, await criar_consumidor(cliente))
+        segundo = await criar_consumidor(cliente)
+        respostas = [
+            await cliente.post(
+                "/v1/consumidor/tenants",
+                json={"slug": slug, "nome": "Empresa"},
+                headers=segundo["cab"],
+            )
+            for slug in (do_primeiro["slug"], f"livre-{uuid.uuid4().hex[:8]}")
+        ]
+        assert [r.status_code for r in respostas] == [201, 201], respostas[0].text
+        assert respostas[0].json().keys() == respostas[1].json().keys()
+        assert respostas[0].json()["slug"] == do_primeiro["slug"]
+        lista = await cliente.get(
+            "/v1/consumidor/tenants", params={"slug": do_primeiro["slug"]}, headers=segundo["cab"]
+        )
+        assert do_primeiro["id"] not in lista.text and respostas[0].json()["id"] in lista.text
 
     async def test_recurso_inexistente_e_404(self, cliente, admin) -> None:
         consumidor = await criar_consumidor(cliente)

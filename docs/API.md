@@ -1032,6 +1032,24 @@ Corpo: `application/json`: CredencialConsumidorIn
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
+### `POST /v1/admin/consumidores/{consumidor_id}/credenciais/substituir`
+
+Encerra todas as credenciais de um consumidor e emite a que as substitui (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `consumidor_id` | path | sim | string |  |
+| `Idempotency-Key` | header | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: SubstituirCredenciaisIn
+
+- `201`: Successful Response
+- `200`: Repetição: a credencial perdida foi trocada por esta
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
 ### `PATCH /v1/admin/consumidores/{consumidor_id}`
 
 Suspende/reativa o consumidor e define a cota dele (operação de plataforma)
@@ -3744,7 +3762,7 @@ Callback do OAuth: troca o código e guarda o token cifrado
 | `error` | query | não | string |  |
 
 - `200`: Successful Response
-- `400`: state inválido ou expirado
+- `400`: state inválido, expirado ou já usado
 - `502`: Melhor Envio recusou
 - `422`: Validation Error
 
@@ -4142,8 +4160,10 @@ Corpo: `application/json`: object
 
 - `201`: Successful Response
 - `200`: Evento já processado (idempotente)
-- `409`: `IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento
-- `422`: Payload inválido
+- `403`: Com `ambiente=producao`: `AMBIENTE_PRODUCAO_NAO_HABILITADO` ou `ESCOPO_INSUFICIENTE` (chave sem `producao`); recusado antes de qualquer envio
+- `409`: `IDEMPOTENCIA_CONFLITO` (o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento), `IDEMPOTENCIA_EM_ANDAMENTO` (o envio deste evento ainda espera resposta; nada é reenviado) ou outra falha num evento cuja nota já existe. Com a nota gravada ou em dúvida: `invoice_id` e `pode_ter_sido_processada`
+- `422`: Payload inválido ou recusa certa: nenhuma nota existe. Com `invoice_id` quando a fatura existe
+- `504`: Desfecho desconhecido (`AUTORIZADOR_TIMEOUT`, ou o código da falha que impediu a consulta), com `invoice_id` e `pode_ter_sido_processada`; reenvie o mesmo `evento_id` ou reconcilie, nunca emita outra nota
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/integracoes/brizu/atendimentos`
@@ -4154,8 +4174,10 @@ Corpo: `application/json`: object
 
 - `201`: Successful Response
 - `200`: Evento já processado (idempotente)
-- `409`: `IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento
-- `422`: Payload inválido
+- `403`: Com `ambiente=producao`: `AMBIENTE_PRODUCAO_NAO_HABILITADO` ou `ESCOPO_INSUFICIENTE` (chave sem `producao`); recusado antes de qualquer envio
+- `409`: `IDEMPOTENCIA_CONFLITO` (o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento), `IDEMPOTENCIA_EM_ANDAMENTO` (o envio deste evento ainda espera resposta; nada é reenviado) ou outra falha num evento cuja nota já existe. Com a nota gravada ou em dúvida: `invoice_id` e `pode_ter_sido_processada`
+- `422`: Payload inválido ou recusa certa: nenhuma nota existe. Com `invoice_id` quando a fatura existe
+- `504`: Desfecho desconhecido (`AUTORIZADOR_TIMEOUT`, ou o código da falha que impediu a consulta), com `invoice_id` e `pode_ter_sido_processada`; reenvie o mesmo `evento_id` ou reconcilie, nunca emita outra nota
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ## logos
@@ -4349,8 +4371,10 @@ Listar
 | `nome` | query | não | string |  |
 | `provedor` | query | não | ProvedorNFSe |  |
 | `homologado` | query | não | boolean |  |
+| `emissao` | query | não | nacional\|municipal\|nao_atendida\|indefinida |  |
 | `limite` | query | não | integer |  |
 | `deslocamento` | query | não | integer |  |
+| `abrangencia` | query | não | registradas\|todas |  |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -5563,6 +5587,96 @@ Apaga um CSRT (revogado na SEFAZ); idempotente
 - `204`: Successful Response
 - `422`: Validation Error
 
+## servicos
+
+### `POST /v1/admin/servicos`
+
+Cria um serviço e a primeira chave dele (pessoa SUPER_ADMIN com MFA)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: ServicoIn
+
+- `201`: Successful Response
+- `409`: Já existe serviço com este nome
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `GET /v1/admin/servicos`
+
+Serviços e chaves deles, sem segredo (pessoa SUPER_ADMIN com MFA)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/admin/servicos/{servico_id}/chaves`
+
+Emite outra chave do serviço, sem tocar na que existe (pessoa SUPER_ADMIN com MFA)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `servico_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: ChaveDeServicoIn
+
+- `201`: Successful Response
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `DELETE /v1/admin/servicos/{servico_id}/chaves/{chave_id}`
+
+Revoga uma chave do serviço na hora (pessoa SUPER_ADMIN com MFA)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `servico_id` | path | sim | string |  |
+| `chave_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/admin/servicos/{servico_id}/consumidores`
+
+Passa ao serviço consumidores que já existem (pessoa SUPER_ADMIN com MFA)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `servico_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: AdocaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `DELETE /v1/admin/servicos/{servico_id}/consumidores/{consumidor_id}`
+
+Tira um consumidor do alcance do serviço (pessoa SUPER_ADMIN com MFA)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `servico_id` | path | sim | string |  |
+| `consumidor_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ## tabelas
 
 ### `GET /v1/tabelas/ncm`
@@ -6516,6 +6630,47 @@ Corpo: `application/json`: TributosDaDevolucaoIn
 - `422`: PEDIDO_INVALIDO: formato ou chave de acesso inválida
 - `503`: CALCULO_OCUPADO: a empresa já tem um cálculo grande em andamento e três em espera; repetir após `Retry-After`
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+## uso
+
+### `GET /v1/me/uso/documentos`
+
+Documentos da empresa por mês, modelo, direção, ambiente e estado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `de` | query | não | string | Primeiro mês, AAAA-MM; padrão: o mesmo de `ate` |
+| `ate` | query | não | string | Último mês, inclusive; padrão: o mês corrente em Brasília |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/uso/documentos`
+
+Documentos por mês das empresas do consumidor (dono ou vinculado com leitura)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `limite` | query | não | integer | Empresas por página |
+| `cursor` | query | não | string | `proximo_cursor` da página anterior |
+| `de` | query | não | string | Primeiro mês, AAAA-MM; padrão: o mesmo de `ate` |
+| `ate` | query | não | string | Último mês, inclusive; padrão: o mês corrente em Brasília |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/tenants/{tenant_id}/uso/documentos`
+
+Documentos por mês de uma empresa do consumidor (dono ou vinculado com leitura)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `de` | query | não | string | Primeiro mês, AAAA-MM; padrão: o mesmo de `ate` |
+| `ate` | query | não | string | Último mês, inclusive; padrão: o mês corrente em Brasília |
+
+- `200`: Successful Response
+- `422`: Validation Error
 
 ## vendas
 

@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_operador import exigir_operador_da_plataforma
 from app.api.deps import resposta_com_segredo
+from app.consumidores.origem import PLATAFORMA
 from app.consumidores.schemas import (
     ChaveAdicionalCriadaOut,
     ChaveAdicionalIn,
@@ -54,6 +55,7 @@ async def criar(
     *,
     ator: str,
     expira_da_credencial: datetime | None,
+    origem: str,
     reconferir: Reconferir | None = None,
 ) -> ChaveAdicionalCriadaOut:
     pedido = (
@@ -66,6 +68,7 @@ async def criar(
         escopos=dados.escopos,
         expira_em=limitar_a_credencial(None, expira_da_credencial, escopos=(), expira_em=pedido),
         ator=ator,
+        origem=origem,
         reconferir=reconferir,
     )
     await db.commit()
@@ -75,10 +78,15 @@ async def criar(
 
 
 async def revogar(
-    db: AsyncSession, tenant: Tenant, chave_id: uuid.UUID, *, ator: str
+    db: AsyncSession,
+    tenant: Tenant,
+    chave_id: uuid.UUID,
+    *,
+    ator: str,
+    reconferir: Reconferir | None = None,
 ) -> ChaveAdicionalOut:
     try:
-        chave = await chaves.revogar(db, tenant.id, chave_id, ator=ator)
+        chave = await chaves.revogar(db, tenant.id, chave_id, ator=ator, reconferir=reconferir)
     except chaves.ChaveNaoEncontrada as exc:
         raise HTTPException(status_code=404, detail="chave não encontrada") from exc
     await db.commit()
@@ -118,7 +126,7 @@ async def criar_pela_plataforma(
     tenant: Tenant = Depends(_qualquer_tenant),
     db: AsyncSession = Depends(get_session),
 ) -> ChaveAdicionalCriadaOut:
-    return await criar(db, tenant, dados, ator=ator, expira_da_credencial=None)
+    return await criar(db, tenant, dados, ator=ator, expira_da_credencial=None, origem=PLATAFORMA)
 
 
 @router.delete(

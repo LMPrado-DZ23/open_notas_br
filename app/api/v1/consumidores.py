@@ -19,12 +19,18 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.admin_operador import exigir_operador_da_plataforma
+from app.api.admin_operador import (
+    Operador,
+    exigir_operador_da_plataforma,
+    exigir_operador_ou_servico,
+)
 from app.api.deps import resposta_com_segredo
+from app.api.limites import Deslocamento
 from app.api.v1 import chaves_da_empresa as saida_de_chaves
 from app.batches import service as lotes
-from app.consumidores import criacao, service
+from app.consumidores import criacao, encerramento, origem, service
 from app.consumidores.deps import exigir_escopo_consumidor, reconferencia_do_consumidor
+from app.consumidores.escopos import ESCOPOS_QUE_O_SERVICO_DA
 from app.consumidores.schemas import (
     ChaveAdicionalCriadaOut,
     ChaveAdicionalIn,
@@ -36,6 +42,7 @@ from app.consumidores.schemas import (
     ConsumidorCreate,
     ConsumidorCriadoOut,
     ConsumidorOut,
+    CredenciaisSubstituidasOut,
     CredencialConsumidorEmitidaOut,
     CredencialConsumidorIn,
     CredencialConsumidorOut,
@@ -46,6 +53,7 @@ from app.consumidores.schemas import (
     EventoAuditoriaOut,
     PaginaConsumidores,
     RelatorioUsoOut,
+    SubstituirCredenciaisIn,
     TenantDoConsumidorCriadoOut,
     TenantDoConsumidorIn,
     TenantDoConsumidorOut,
@@ -58,10 +66,16 @@ from app.consumidores.service import AcessoConsumidor, Relacao
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.empresa_travada import Reconferir
-from app.db.models.consumidor import StatusConsumidor, VinculoConsumidor
+from app.db.models.consumidor import (
+    AutorDaSuspensao,
+    Consumidor,
+    StatusConsumidor,
+    VinculoConsumidor,
+)
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
+from app.servicos import service as servicos
 from app.tenants import service as tenant_service
 from app.tenants.service import SlugJaExiste
 from app.webhooks import service as webhook_service
@@ -134,8 +148,38 @@ def _credencial_emitida(credencial: object, chave: str) -> CredencialConsumidorE
 
 
 # ---------------------------------------------------------------------------
-# Plataforma
+# Plataforma e chave de serviço
 # ---------------------------------------------------------------------------
+
+
+async def _consumidor_administrado(
+    db: AsyncSession, operador: Operador, consumidor_id: uuid.UUID
+) -> Consumidor:
+    """Travado, dentro do alcance de quem pede, com a credencial de quem pede conferida de novo."""
+    try:
+        consumidor = await service.travar_consumidor(
+            db, consumidor_id, servico_id=operador.servico_id
+        )
+    except service.ErroConsumidor as exc:
+        raise _http(exc) from exc
+    await operador.reconferir()
+    return consumidor
+
+
+def _mudar_situacao(consumidor: Consumidor, nova: StatusConsumidor, operador: Operador) -> None:
+    """Com o consumidor travado. A suspensão guarda quem a fez: a da plataforma, ou de autor desconhecido, o serviço não desfaz nem
+    assume."""
+    suspenso = consumidor.status == StatusConsumidor.SUSPENSO
+    do_servico = operador.servico_id is not None
+    if nova is StatusConsumidor.ATIVO:
+        if do_servico and suspenso and consumidor.suspenso_por != AutorDaSuspensao.CHAVE_DE_SERVICO:
+            raise ErroDeCliente(CodigoErro.SUSPENSO_PELA_PLATAFORMA)
+        consumidor.suspenso_por = None
+    elif not do_servico:
+        consumidor.suspenso_por = AutorDaSuspensao.PLATAFORMA.value
+    elif not suspenso:
+        consumidor.suspenso_por = AutorDaSuspensao.CHAVE_DE_SERVICO.value
+    consumidor.status = nova.value
 
 
 @router_admin.post(
@@ -153,16 +197,40 @@ async def criar_consumidor(
     idempotency_key: str | None = Header(
         default=None, alias="Idempotency-Key", min_length=8, max_length=120
     ),
-    ator: str = Depends(exigir_operador_da_plataforma),
+    operador: Operador = Depends(exigir_operador_ou_servico),
     db: AsyncSession = Depends(get_session),
 ) -> ConsumidorCriadoOut:
+    escopos = dados.escopos
+    if operador.servico_id is not None:
+        if "escopos" not in dados.model_fields_set:
+            escopos = list(ESCOPOS_QUE_O_SERVICO_DA)
+        servicos.exigir_escopos(escopos, ESCOPOS_QUE_O_SERVICO_DA)
     pedido = (
-        criacao.Pedido.de(None, idempotency_key, "/v1/admin/consumidores", dados, pedida_por=ator)
+        criacao.Pedido.de(
+            None,
+            # A de um serviço não acha a criação da plataforma nem a de outro: o separador não cabe em cabeçalho.
+            f"servico\0{operador.servico_id}\0{idempotency_key}"
+            if operador.servico_id
+            else idempotency_key,
+            "/v1/admin/consumidores",
+            dados,
+            pedida_por=operador.pedida_por,
+        )
         if idempotency_key
         else None
     )
     if pedido and (feita := await pedido.anterior(db)):
-        consumidor, reposta = await criacao.repetir_consumidor(db, feita, ator=ator)
+        try:
+            consumidor, reposta = await criacao.repetir_consumidor(
+                db,
+                feita,
+                pedida_por=operador.pedida_por,
+                ator=operador.ator,
+                servico_id=operador.servico_id,
+                reconferir=operador.reconferir,
+            )
+        except service.ErroConsumidor as exc:
+            raise _http(exc) from exc
         await db.commit()
         resposta.status_code = status.HTTP_200_OK
         return ConsumidorCriadoOut(
@@ -170,9 +238,15 @@ async def criar_consumidor(
             ja_existia=True,
             credencial=_credencial_emitida(*reposta) if reposta else None,
         )
+    await operador.reconferir()
     try:
         consumidor, credencial, chave = await service.criar_consumidor(
-            db, slug=dados.slug, nome=dados.nome, escopos=dados.escopos
+            db,
+            slug=dados.slug,
+            nome=dados.nome,
+            escopos=escopos,
+            origem=operador.origem,
+            servico_id=operador.servico_id,
         )
     except service.ErroConsumidor as exc:
         raise _http(exc) from exc
@@ -181,7 +255,7 @@ async def criar_consumidor(
         acao="consumidor.criar",
         recurso_tipo="consumidor",
         recurso_id=str(consumidor.id),
-        ator=ator,
+        ator=operador.ator,
         resultado="criado",
         consumidor_id=consumidor.id,
         detalhe={"prefixo_novo": credencial.prefixo, "escopos": ", ".join(credencial.escopos)},
@@ -203,7 +277,7 @@ async def criar_consumidor(
 async def listar_consumidores(
     slug: str | None = Query(default=None, min_length=2, max_length=64),
     limite: int = Query(default=50, ge=1, le=LIMITE_PAGINA),
-    deslocamento: int = Query(default=0, ge=0),
+    deslocamento: Deslocamento = 0,
     _ator: str = Depends(exigir_operador_da_plataforma),
     db: AsyncSession = Depends(get_session),
 ) -> PaginaConsumidores:
@@ -223,33 +297,85 @@ async def listar_consumidores(
     response_model=CredencialConsumidorEmitidaOut,
     status_code=status.HTTP_201_CREATED,
     summary="Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)",
-    description="Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor.",
+    description=(
+        "Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor. Com a chave de serviço, só os escopos "
+        "que ela pode dar."
+    ),
     dependencies=[Depends(resposta_com_segredo)],
 )
 async def emitir_credencial_admin(
     consumidor_id: uuid.UUID,
     dados: CredencialConsumidorIn,
-    ator: str = Depends(exigir_operador_da_plataforma),
+    operador: Operador = Depends(exigir_operador_ou_servico),
     db: AsyncSession = Depends(get_session),
 ) -> CredencialConsumidorEmitidaOut:
-    try:
-        consumidor = await service.obter_consumidor(db, consumidor_id)
-    except service.ErroConsumidor as exc:
-        raise _http(exc) from exc
+    consumidor = await _consumidor_administrado(db, operador, consumidor_id)
+    if operador.servico_id is not None:
+        servicos.exigir_escopos(dados.escopos, ESCOPOS_QUE_O_SERVICO_DA)
     credencial, chave = await service.emitir_credencial(
-        db, consumidor.id, nome=dados.nome, escopos=dados.escopos, dias_validade=dados.dias_validade
+        db,
+        consumidor.id,
+        nome=dados.nome,
+        escopos=dados.escopos,
+        dias_validade=dados.dias_validade,
+        origem=operador.origem,
     )
     await auditoria.registrar(
         db,
         acao="consumidor.credencial.emitir",
         recurso_tipo="credencial_consumidor",
         recurso_id=str(credencial.id),
-        ator=ator,
+        ator=operador.ator,
         resultado="emitida",
         consumidor_id=consumidor.id,
     )
     await db.commit()
     return _credencial_emitida(credencial, chave)
+
+
+@router_admin.post(
+    "/{consumidor_id}/credenciais/substituir",
+    response_model=CredenciaisSubstituidasOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Encerra todas as credenciais de um consumidor e emite a que as substitui (operação de plataforma)",
+    description=(
+        "Para credencial vazada. Uma transação: ou caem todas e sai a nova, ou nada muda. Quando a resposta chega, nenhum pedido "
+        "com credencial encerrada é aceito, e o que ela deixou aparece em `chaves`, `vinculos_deixados` e `webhooks_deixados`. Nenhuma chave de empresa cai sem "
+        "`revogar_chaves_criadas`, e a principal nunca cai aqui: troque-a em `POST /v1/admin/tenants/{tenant_id}/chave`. "
+        "Repetir a mesma `Idempotency-Key` com o mesmo corpo responde `200` com outra credencial, se a emitida nunca foi "
+        "usada; usada, encerrada ou vencida, é `409 CREDENCIAL_JA_EM_USO`."
+    ),
+    responses={
+        200: {
+            "model": CredenciaisSubstituidasOut,
+            "description": "Repetição: a credencial perdida foi trocada por esta",
+        }
+    },
+    dependencies=[Depends(resposta_com_segredo)],
+)
+async def substituir_credenciais(
+    consumidor_id: uuid.UUID,
+    dados: SubstituirCredenciaisIn,
+    resposta: Response,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=120),
+    operador: Operador = Depends(exigir_operador_ou_servico),
+    db: AsyncSession = Depends(get_session),
+) -> CredenciaisSubstituidasOut:
+    await _consumidor_administrado(db, operador, consumidor_id)
+    if operador.servico_id is not None:
+        servicos.exigir_escopos(dados.escopos, ESCOPOS_QUE_O_SERVICO_DA)
+    troca = await encerramento.substituir(
+        db, consumidor_id, dados, chave=idempotency_key, ator=operador.ator, origem=operador.origem
+    )
+    await db.commit()
+    if troca.ja_existia:
+        resposta.status_code = status.HTTP_200_OK
+    return CredenciaisSubstituidasOut(
+        consumidor_id=consumidor_id,
+        ja_existia=troca.ja_existia,
+        credencial=_credencial_emitida(troca.credencial, troca.chave),
+        **troca.resultado,
+    )
 
 
 @router_admin.patch(
@@ -260,22 +386,28 @@ async def emitir_credencial_admin(
         "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as "
         "credenciais de vínculo que ele usa, e para os lotes que ele deixou na fila (`lotes_interrompidos`): a linha em curso "
         "termina, as outras não são emitidas. Reativar religa as chaves, não os lotes. A cota (`limite_requisicoes_por_minuto`) vale para "
-        "o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração."
+        "o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração. Com a chave de serviço, só a "
+        "situação muda, e o que a plataforma suspendeu só ela reativa (`409 SUSPENSO_PELA_PLATAFORMA`)."
     ),
 )
 async def ajustar_consumidor(
     consumidor_id: uuid.UUID,
     dados: ConsumidorAjusteIn,
-    ator: str = Depends(exigir_operador_da_plataforma),
+    operador: Operador = Depends(exigir_operador_ou_servico),
     db: AsyncSession = Depends(get_session),
 ) -> ConsumidorAjustadoOut:
-    try:
-        consumidor = await service.obter_consumidor(db, consumidor_id, travar=True)
-    except service.ErroConsumidor as exc:
-        raise _http(exc) from exc
+    consumidor = await _consumidor_administrado(db, operador, consumidor_id)
+    if (
+        operador.servico_id is not None
+        and "limite_requisicoes_por_minuto" in dados.model_fields_set
+    ):
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe="a cota do consumidor é definida pela plataforma; a chave de serviço só muda a situação",
+        )
     status_anterior, limite_anterior = consumidor.status, consumidor.limite_requisicoes_por_minuto
     if dados.status is not None:
-        consumidor.status = dados.status
+        _mudar_situacao(consumidor, StatusConsumidor(dados.status), operador)
     if "limite_requisicoes_por_minuto" in dados.model_fields_set:
         consumidor.limite_requisicoes_por_minuto = dados.limite_requisicoes_por_minuto
     interrompidos = 0
@@ -288,7 +420,7 @@ async def ajustar_consumidor(
         acao="consumidor.ajustar",
         recurso_tipo="consumidor",
         recurso_id=str(consumidor.id),
-        ator=ator,
+        ator=operador.ator,
         resultado=consumidor.status,
         consumidor_id=consumidor.id,
         detalhe={
@@ -364,6 +496,7 @@ async def emitir_credencial(
         nome=dados.nome,
         escopos=dados.escopos,
         dias_validade=dados.dias_validade,
+        origem=origem.da_credencial(acesso.credencial.id),
     )
     credencial.expira_em = expira_em
     await auditoria.registrar(
@@ -386,8 +519,10 @@ async def emitir_credencial(
 async def revogar_credencial(
     credencial_id: uuid.UUID,
     acesso: AcessoConsumidor = Depends(_credenciais),
+    reconferir: Reconferir = Depends(reconferencia_do_consumidor),
     db: AsyncSession = Depends(get_session),
 ) -> CredencialConsumidorOut:
+    await reconferir()
     try:
         credencial = await service.revogar_credencial(db, acesso.consumidor.id, credencial_id)
     except service.ErroConsumidor as exc:
@@ -437,7 +572,11 @@ async def configurar_webhook(
 ) -> WebhookConfigOut:
     try:
         segredo = await webhook_service.configurar_endpoint(
-            db, acesso.consumidor, dados.url, rotacionar=dados.rotacionar_segredo
+            db,
+            acesso.consumidor,
+            dados.url,
+            origem=origem.da_credencial(acesso.credencial.id),
+            rotacionar=dados.rotacionar_segredo,
         )
     except webhook_service.ErroWebhook as exc:
         await db.rollback()
@@ -477,8 +616,11 @@ async def ver_webhook(acesso: AcessoConsumidor = Depends(_leitura)) -> WebhookCo
     summary="Confirma que o receptor já usa o segredo novo: o anterior deixa de valer",
 )
 async def confirmar_rotacao_webhook(
-    acesso: AcessoConsumidor = Depends(_webhooks), db: AsyncSession = Depends(get_session)
+    acesso: AcessoConsumidor = Depends(_webhooks),
+    reconferir: Reconferir = Depends(reconferencia_do_consumidor),
+    db: AsyncSession = Depends(get_session),
 ) -> WebhookConfigOut:
+    await reconferir()
     confirmada = webhook_service.confirmar_rotacao(acesso.consumidor)
     # Descartar o segredo anterior encerra a janela de rotação antes das 72 h: ato sobre credencial, vai para a trilha.
     await auditoria.registrar(
@@ -625,7 +767,7 @@ async def listar_tenants(
     limite: int | None = Query(
         default=None, ge=1, le=LIMITE_PAGINA, description="Sem o campo, todos"
     ),
-    deslocamento: int = Query(default=0, ge=0),
+    deslocamento: Deslocamento = 0,
     acesso: AcessoConsumidor = Depends(_leitura),
     db: AsyncSession = Depends(get_session),
 ) -> list[TenantDoConsumidorOut]:
@@ -701,6 +843,7 @@ async def criar_chave_da_empresa(
         dados,
         ator=acesso.credencial.prefixo,
         expira_da_credencial=acesso.credencial.expira_em,
+        origem=origem.da_credencial(acesso.credencial.id),
         reconferir=reconferir,
     )
 
@@ -714,10 +857,13 @@ async def revogar_chave_da_empresa(
     tenant_id: uuid.UUID,
     chave_id: uuid.UUID,
     acesso: AcessoConsumidor = Depends(_chaves),
+    reconferir: Reconferir = Depends(reconferencia_do_consumidor),
     db: AsyncSession = Depends(get_session),
 ) -> ChaveAdicionalOut:
     tenant = await _empresa_do_dono(db, acesso, tenant_id)
-    return await saida_de_chaves.revogar(db, tenant, chave_id, ator=acesso.credencial.prefixo)
+    return await saida_de_chaves.revogar(
+        db, tenant, chave_id, ator=acesso.credencial.prefixo, reconferir=reconferir
+    )
 
 
 @router.post(
@@ -750,6 +896,7 @@ async def trocar_chave_da_empresa(
         ),
         ator=acesso.credencial.prefixo,
         expira_da_credencial=acesso.credencial.expira_em,
+        origem=origem.da_credencial(acesso.credencial.id),
         reconferir=reconferir,
     )
     await db.commit()
@@ -774,11 +921,17 @@ async def criar_empresa(
     tenant_id: uuid.UUID,
     dados: EmpresaIn,
     acesso: AcessoConsumidor = Depends(_tenants),
+    reconferir: Reconferir = Depends(reconferencia_do_consumidor),
     db: AsyncSession = Depends(get_session),
 ) -> EmpresaOut:
     try:
         empresa = await service.criar_empresa(
-            db, acesso.consumidor.id, tenant_id, cnpj_raiz=dados.cnpj_raiz, nome=dados.nome
+            db,
+            acesso.consumidor.id,
+            tenant_id,
+            cnpj_raiz=dados.cnpj_raiz,
+            nome=dados.nome,
+            reconferir=reconferir,
         )
     except service.ErroConsumidor as exc:
         raise _http(exc) from exc
@@ -837,6 +990,7 @@ async def criar_estabelecimento(
     empresa_id: uuid.UUID,
     dados: EstabelecimentoIn,
     acesso: AcessoConsumidor = Depends(_tenants),
+    reconferir: Reconferir = Depends(reconferencia_do_consumidor),
     db: AsyncSession = Depends(get_session),
 ) -> EstabelecimentoOut:
     try:
@@ -848,6 +1002,7 @@ async def criar_estabelecimento(
             cnpj=dados.cnpj,
             nome=dados.nome,
             uf=dados.uf,
+            reconferir=reconferir,
         )
     except service.ErroConsumidor as exc:
         raise _http(exc) from exc
@@ -950,7 +1105,11 @@ async def emitir_credencial_de_vinculo(
 ) -> VinculoCredencialOut:
     try:
         vinculo, chave = await service.emitir_credencial_de_vinculo(
-            db, acesso.consumidor.id, vinculo_id, reconferir=reconferir
+            db,
+            acesso.consumidor.id,
+            vinculo_id,
+            reconferir=reconferir,
+            origem=origem.da_credencial(acesso.credencial.id),
         )
     except service.ErroConsumidor as exc:
         raise _http(exc) from exc

@@ -6,6 +6,8 @@ Decisões que valem registro:
   tempo, assinados com a chave-mestra. Assim o callback sabe a qual loja pertence o
   `code` **sem** guardar sessão, e um `state` forjado não passa. Sem isso, o código
   de autorização de uma loja poderia ser trocado pela conta de outra.
+- **O pedido de autorização é gravado.** Ficam só os hashes, e o primeiro retorno o consome; pedido
+  novo da mesma loja substitui o anterior, e trocar ou revogar a chave que o pediu o encerra.
 - **A renovação acontece no serviço, não no cliente.** O cliente HTTP não guarda
   token; quem persiste é este módulo, e ele renova antes de entregar o cliente. Um
   token vencido nunca chega numa operação de compra.
@@ -20,17 +22,20 @@ import base64
 import hashlib
 import hmac
 import logging
+import secrets
 import time
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.crypto import Cofre, aad_do_tenant
 from app.db.empresa_travada import travar_empresa
-from app.db.models.frete import FreteCredencial
+from app.db.models.frete import FreteAutorizacao, FreteCredencial
+from app.db.models.tenant import Tenant
 from app.frete.client import MelhorEnvioClient
 from app.frete.oauth import (
     ErroDeAutorizacao,
@@ -39,6 +44,7 @@ from app.frete.oauth import (
     renovar,
     trocar_codigo,
 )
+from app.tenants.chaves import principal_em_vigor
 
 logger = logging.getLogger(__name__)
 
@@ -72,9 +78,9 @@ def _assinar(payload: str, settings: Settings) -> str:
 
 
 def gerar_estado(tenant_id: uuid.UUID, settings: Settings | None = None) -> str:
-    """`state` assinado: `<tenant>.<timestamp>.<assinatura>`."""
+    """`state` assinado: `<tenant>.<timestamp>.<sorteio>.<assinatura>`. O sorteio separa dois pedidos do mesmo segundo."""
     conf = settings or get_settings()
-    payload = f"{tenant_id}.{int(time.time())}"
+    payload = f"{tenant_id}.{int(time.time())}.{secrets.token_urlsafe(16)}"
     return f"{payload}.{_assinar(payload, conf)}"
 
 
@@ -82,11 +88,11 @@ def ler_estado(state: str, settings: Settings | None = None) -> uuid.UUID:
     """Valida o `state` e devolve o tenant. Levanta se algo não confere."""
     conf = settings or get_settings()
     partes = (state or "").split(".")
-    if len(partes) != 3:
+    if len(partes) != 4:
         raise EstadoInvalido("state malformado")
-    tenant_bruto, carimbo, assinatura = partes
+    tenant_bruto, carimbo, sorteio, assinatura = partes
 
-    esperado = _assinar(f"{tenant_bruto}.{carimbo}", conf)
+    esperado = _assinar(f"{tenant_bruto}.{carimbo}.{sorteio}", conf)
     if not hmac.compare_digest(assinatura, esperado):
         raise EstadoInvalido("state com assinatura inválida")
 
@@ -104,15 +110,51 @@ def ler_estado(state: str, settings: Settings | None = None) -> uuid.UUID:
         raise EstadoInvalido("state sem tenant válido") from exc
 
 
-async def exigir_pedido_ainda_valido(
-    sessao: AsyncSession, tenant_id: uuid.UUID, state: str
-) -> None:
-    """Trava a empresa e recusa o `state` pedido antes de a plataforma cortar o acesso dela: quem o pediu já não entra.
+def _hash_do_estado(state: str) -> str:
+    return hashlib.sha256(state.encode()).hexdigest()
 
-    `state` já conferido por `ler_estado`.
+
+async def abrir_pedido(
+    sessao: AsyncSession, tenant: Tenant, settings: Settings | None = None
+) -> str:
+    """`state` novo para a loja, gravado como o pedido em aberto no lugar do anterior. Quem chama faz o commit."""
+    state = gerar_estado(tenant.id, settings)
+    pedido = {"estado_hash": _hash_do_estado(state), "chave_hash": tenant.api_key_hash}
+    await sessao.execute(
+        insert(FreteAutorizacao)
+        .values(tenant_id=tenant.id, **pedido)
+        .on_conflict_do_update(index_elements=[FreteAutorizacao.tenant_id], set_=pedido)
+    )
+    return state
+
+
+async def consumir_pedido(sessao: AsyncSession, tenant_id: uuid.UUID, state: str) -> str:
+    """Encerra o pedido em aberto deste `state` (já conferido por `ler_estado`) e devolve o hash da chave que o fez.
+
+    O `DELETE` encerra o pedido. Quem chama faz o commit antes da rede.
     """
-    corte = (await travar_empresa(sessao, tenant_id)).acesso_revogado_em
-    if corte is not None and corte.timestamp() >= int(state.split(".")[1]):
+    chave_hash = await sessao.scalar(
+        delete(FreteAutorizacao)
+        .where(
+            FreteAutorizacao.tenant_id == tenant_id,
+            FreteAutorizacao.estado_hash == _hash_do_estado(state),
+        )
+        .returning(FreteAutorizacao.chave_hash)
+    )
+    if chave_hash is None:
+        raise EstadoInvalido("state já usado ou trocado por outro pedido: refaça a autorização")
+    return chave_hash
+
+
+async def exigir_pedido_ainda_valido(
+    sessao: AsyncSession, tenant_id: uuid.UUID, chave_hash: str
+) -> None:
+    """Trava a empresa e recusa o pedido se a chave que o fez não vale mais, por troca, prazo ou corte da plataforma.
+
+    `chave_hash` é o que `consumir_pedido` devolveu. O corte troca o hash da principal, e só ela alcança a rota que pede.
+    """
+    tenant = await travar_empresa(sessao, tenant_id)
+    if tenant.api_key_hash != chave_hash or not principal_em_vigor(tenant):
         raise EstadoInvalido(
             "o acesso que pediu esta autorização foi revogado: refaça a autorização"
         )

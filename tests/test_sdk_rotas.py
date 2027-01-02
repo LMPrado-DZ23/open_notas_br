@@ -148,6 +148,14 @@ class TestChamadaDeRota:
             cliente.rotas.get_v2_vendas_por_referencia("x")
         assert (erro.value.status, erro.value.codigo) == (404, "RECURSO_NAO_ENCONTRADO")
 
+    def test_abrangencia_dos_municipios_vai_na_consulta(self) -> None:
+        cliente, transporte = self._cliente(
+            Resposta(200, b"{}", {"content-type": "application/json"})
+        )
+        cliente.rotas.get_v1_municipios(consulta={"abrangencia": "todas", "uf": "GO"})
+
+        assert urlsplit(transporte.chamadas[0]["url"]).query == "abrangencia=todas&uf=GO"
+
     def test_cabecalho_explicito_vence_e_consulta_aceita_lista(self) -> None:
         cliente, transporte = self._cliente(
             Resposta(200, b"[]", {"content-type": "application/json"})

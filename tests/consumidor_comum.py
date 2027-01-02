@@ -173,6 +173,7 @@ ROTAS_MULTICONSUMIDOR: dict[str, Ataque] = {
     ),
     "GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos/{estabelecimento_id}": Ataque(),
     "GET /v1/consumidor/tenants/{tenant_id}/chaves": Ataque(),
+    "GET /v1/consumidor/tenants/{tenant_id}/uso/documentos": Ataque(),
     "POST /v1/consumidor/tenants/{tenant_id}/chaves": Ataque(
         json={"nome": "invasora", "escopos": ["leitura"], "dias_validade": None}
     ),

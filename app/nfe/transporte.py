@@ -10,19 +10,48 @@ devolve respostas reais do leiaute; em produção, o transporte HTTP real entra 
 from __future__ import annotations
 
 import copy
+import ssl
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
 from lxml import etree
 
 from app.core import rastreamento
+from app.core.circuit import FalhaDaEmpresa
 from app.core.rede_real import exigir_rede_real
 from app.core.servicos_soap import ServicoSoap
-from app.nfe.soap import ErroSOAP, desenvelopar, envelopar, extrair_falha
+from app.nfe.soap import (
+    ErroSOAP,
+    culpa_de_quem_enviou,
+    desenvelopar,
+    e_soap,
+    envelopar,
+    extrair_falha,
+)
 
 
 class ErroTransporte(Exception):
     """Falha de transporte: timeout, conexão, 5xx. **Transitória**."""
+
+
+class ErroTransporteDaEmpresa(ErroTransporte, FalhaDaEmpresa):
+    """O autorizador atendeu e recusou a conexão ou o pedido desta empresa: certificado no TLS, 4xx fora do SOAP, ou 5xx
+    cujo Fault aponta o remetente. Para quem chama é a mesma falha transitória; no circuito, conta só para a empresa."""
+
+
+def _falha_de_conexao(mensagem: str, exc: BaseException) -> ErroTransporte:
+    """A falha de rede, separando a recusa no TLS (certificado do cliente) da queda do serviço.
+
+    O certificado do **servidor** que não confere é defeito dele, igual para todas as empresas: conta como queda.
+    """
+    causa: BaseException | None = exc
+    while causa is not None:
+        if isinstance(causa, ssl.SSLError):
+            if isinstance(causa, ssl.SSLCertVerificationError):
+                break
+            return ErroTransporteDaEmpresa(mensagem)
+        causa = causa.__cause__ or causa.__context__
+    return ErroTransporte(mensagem)
 
 
 class ErroSefazDefinitivo(Exception):
@@ -184,7 +213,7 @@ class ClienteSefaz:
                 url=url, corpo=envelope, timeout_s=timeout_s or self._timeout
             )
         except (TimeoutError, OSError, ConnectionError) as exc:
-            raise ErroTransporte(str(exc)) from exc
+            raise _falha_de_conexao(str(exc), exc) from exc
 
         falha = extrair_falha(bruto)
         if falha is not None:
@@ -211,26 +240,19 @@ class TransporteHTTP:
     aqui é o **contrato do pedido** — método, `Content-Type`, `SOAPAction` e corpo — e a
     tradução de status para erro transitório.
 
-    O certificado é injetado como caminho de arquivo PKCS#12 convertido em PEM temporário
-    pelo chamador; este módulo não lê PFX nem conhece senha (R4).
+    O certificado chega no `ssl_context` que o cofre monta (`CertificadoA1.ssl_context()`);
+    este módulo não lê PFX, não conhece senha (R4) nem recebe chave em arquivo.
     """
 
     def __init__(
         self,
         *,
-        cert_pem: str | None = None,
-        key_pem: str | None = None,
         cliente: Any = None,
         soap_action: str = "",
         soap_versao: str = "1.2",
         ssl_context: Any = None,
     ) -> None:
         # `cliente` permite injetar um `httpx.AsyncClient` já configurado (teste).
-        # `cert_pem`/`key_pem` são **caminhos** de arquivo PEM temporários: o `httpx` recebe
-        # `cert=(certfile, keyfile)`. `ssl_context` é a alternativa já montada (o cofre de
-        # certificados expõe `CertificadoA1.ssl_context()`), e evita que a camada de API
-        # escreva PEM em disco por conta própria.
-        self._cert = (cert_pem, key_pem) if cert_pem and key_pem else None
         self._ssl_context = ssl_context
         self._cliente = cliente
         # Os endpoints `.asmx` do SVRS/SEFAZ-SP exigem a `action` do serviço; sem ela respondem
@@ -285,21 +307,26 @@ class TransporteHTTP:
                 # Com `ssl_context` pronto, o próprio contexto já carrega o certificado de cliente
                 # (mTLS) e as raízes de confiança: `verify` recebe o contexto, não o default.
                 verificar = self._ssl_context if self._ssl_context is not None else True
-                async with httpx.AsyncClient(
-                    timeout=timeout_s, cert=self._cert, verify=verificar
-                ) as cliente:
+                async with httpx.AsyncClient(timeout=timeout_s, verify=verificar) as cliente:
                     resposta = await cliente.post(url, content=corpo, headers=cabecalhos)
         except httpx.TransportError as exc:
             # Timeout, conexão recusada e falha de handshake TLS do `httpx` **não** são `OSError`: sem esta
             # tradução escapavam do `ClienteSefaz` e a rota respondia 500 em vez de `AUTORIZADOR_INACESSIVEL`.
             # Só o tipo vai na mensagem: o texto da exceção não acrescenta nada ao cliente da API.
-            raise ErroTransporte(
-                f"falha de conexão com o autorizador ({type(exc).__name__})"
+            raise _falha_de_conexao(
+                f"falha de conexão com o autorizador ({type(exc).__name__})", exc
             ) from exc
 
         if resposta.status_code >= 500:
             # 5xx é transitório: o serviço pode voltar. 4xx de gateway também, mas 4xx de
             # contrato é erro nosso — devolvemos o corpo para o erro ficar diagnosticável.
-            raise ErroTransporte(f"HTTP {resposta.status_code}")
+            tipo = (
+                ErroTransporteDaEmpresa
+                if culpa_de_quem_enviou(resposta.content)
+                else ErroTransporte
+            )
+            raise tipo(f"HTTP {resposta.status_code}")
+        if resposta.status_code >= 400 and not e_soap(resposta.content):
+            raise ErroTransporteDaEmpresa(f"resposta inesperada: HTTP {resposta.status_code}")
 
         return resposta.content

@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.api.limites import Sequencia
 from app.api.v1 import emissoes, nfe_emissao, nfse_municipal
 from app.api.v2 import nfse
 from app.api.v2.documentos import HTTP_201, registro_obrigatorio, verificar_cota
@@ -487,7 +488,7 @@ async def listar_eventos_nfse_municipal_v2(
 async def xml_evento_nfse_municipal_v2(
     referencia: str,
     tipo: str,
-    sequencia: int,
+    sequencia: Sequencia,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:

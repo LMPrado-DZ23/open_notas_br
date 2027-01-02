@@ -20,6 +20,7 @@ from app.core.config import Settings, get_settings
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.tenant import Tenant
 from app.rbac.deps import sujeito_atual
+from app.servicos import service as servicos
 from app.worker import dlq as dlq_service
 from sqlalchemy import select
 
@@ -39,6 +40,10 @@ transporte_manifestacao = manifestacao.transporte_manifestacao
 
 #: Ator fixo permitido: não há pessoa nem chave por trás, quem age é o motor. Fora daqui, o autor vem da credencial.
 DO_MOTOR = {
+    (
+        "app/api/admin_operador.py",
+        "servico",
+    ): "recusa de chave de serviço que não se reconhece: não há autor",
     ("app/certificates/service.py", "sistema:cofre"): "conferência feita ao usar o certificado",
     ("app/contingencia/regularizacao_nfce.py", "worker:regularizacao-nfce"): "tarefa do worker",
     ("app/contingencia/regularizacao_v2.py", "worker:regularizacao-v2"): "tarefa do worker",
@@ -182,16 +187,36 @@ ACOES: dict[tuple[str, str], tuple[dict[str, Any] | None, str]] = {
         {"nome": "autor", "escopos": ["leitura"]},
         "consumidor.credencial.emitir",
     ),
+    ("POST", "/v1/admin/consumidores/{consumidor_id}/credenciais/substituir"): (
+        {"nome": "autor", "escopos": ["leitura"]},
+        "consumidor.credenciais.substituir",
+    ),
     ("PATCH", "/v1/admin/consumidores/{consumidor_id}"): (
         {"limite_requisicoes_por_minuto": 50},
         "consumidor.ajustar",
     ),
     ("POST", "/v1/tenants"): ({"slug": "autor", "nome": "Autor"}, "tenant.criar"),
 }
+SERVICO = "/v1/admin/servicos/{servico_id}"
+#: As que a chave estática não faz. `consumidor_ids` é preenchido no teste.
+ACOES_SO_DE_PESSOA: dict[tuple[str, str], tuple[dict[str, Any] | None, str]] = {
+    ("POST", "/v1/admin/servicos"): ({"nome": "autor", "dias_validade": None}, "servico.criar"),
+    ("POST", f"{SERVICO}/chaves"): ({"dias_validade": None}, "servico.chave.emitir"),
+    ("DELETE", f"{SERVICO}/chaves/{{chave_servico_id}}"): (None, "servico.chave.revogar"),
+    ("POST", f"{SERVICO}/consumidores"): ({"consumidor_ids": []}, "servico.consumidores"),
+    ("DELETE", f"{SERVICO}/consumidores/{{administrado_id}}"): (None, "servico.consumidores"),
+}
 
 
 def test_toda_acao_de_plataforma_tem_caso() -> None:
-    assert set(ACOES) == {
+    de_pessoa = {
+        (
+            metodo,
+            caminho.replace("chave_servico_id", "chave_id").replace("administrado", "consumidor"),
+        )
+        for metodo, caminho in ACOES_SO_DE_PESSOA
+    }
+    assert set(ACOES) | de_pessoa == {
         (metodo, f"/v1{caminho}") for metodo, caminho in _rotas_de_plataforma() if metodo != "GET"
     }
 
@@ -210,14 +235,24 @@ async def _autores(sessao_db, acao: str) -> list[str | None]:
     )
 
 
-@pytest.mark.parametrize("quem", ["pessoa", "chave_estatica"])
-@pytest.mark.parametrize("rota", sorted(ACOES), ids=lambda rota: " ".join(rota))
+@pytest.mark.parametrize(
+    ("rota", "quem"),
+    [(rota, quem) for rota in sorted(ACOES) for quem in ("pessoa", "chave_estatica")]
+    + [(rota, "pessoa") for rota in sorted(ACOES_SO_DE_PESSOA)],
+    ids=lambda valor: valor if isinstance(valor, str) else " ".join(valor),
+)
 async def test_a_acao_de_plataforma_grava_quem_agiu(
     cliente, sessao_db, tenant_pronto, plataforma, rota, quem
 ) -> None:
     metodo, caminho = rota
-    corpo, acao = ACOES[rota]
-    consumidor = await criar_consumidor(cliente)
+    corpo, acao = (ACOES | ACOES_SO_DE_PESSOA)[rota]
+    consumidor, administrado = [await criar_consumidor(cliente) for _ in range(2)]
+    if corpo and "consumidor_ids" in corpo:
+        corpo = {"consumidor_ids": [consumidor["id"]]}
+    servico, chave_servico, _ = await servicos.criar(
+        sessao_db, nome="existente", dias_validade=None, ator="preparo"
+    )
+    await servicos.adotar(sessao_db, servico.id, [uuid.UUID(administrado["id"])], ator="preparo")
     alvo = await sessao_db.scalar(
         select(Tenant).where(Tenant.id == uuid.UUID(tenant_pronto["tenant"]["id"]))
     )
@@ -239,10 +274,13 @@ async def test_a_acao_de_plataforma_grava_quem_agiu(
             tenant_id=alvo.id,
             consumidor_id=consumidor["id"],
             chave_id=adicional.json()["id"],
+            servico_id=servico.id,
+            chave_servico_id=chave_servico.id,
+            administrado_id=administrado["id"],
         ),
         params={"tenant_id": str(alvo.id)} if "{item_id}" in caminho else None,
         json=corpo,
-        headers=cabecalho,
+        headers={**cabecalho, "Idempotency-Key": "autor-0001"},
     )
 
     assert resposta.is_success, resposta.text

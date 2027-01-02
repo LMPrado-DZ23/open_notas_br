@@ -4811,7 +4811,10 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "tests/test_consumidores_isolamento.py",
             "inventário: toda rota multiconsumidor com identificador tem ataque (e entra no inventário BOLA); "
             "recurso de A e inexistente dão o mesmo 404 e o mesmo corpo, também com o tenant de B no caminho e o "
-            "recurso de A no fim; listagens de B sem nenhum id de A",
+            "recurso de A no fim; listagens de B sem nenhum id de A. As rotas da empresa, inclusive as fora do OpenAPI, vêm "
+            "do roteador: rota sem classe ou campo do pedido (caminho, query, cabeçalho e corpo) sem decisão reprova, e "
+            "status, corpo e cabeçalhos são comparados (tests/test_seguranca_bola.py). Circuito do autorizador por empresa ("
+            "tests/test_circuito_consulta_status.py)",
         ),
         CAPACIDADES_UNIVERSAIS[24]: (
             Implementacao.IMPLEMENTED,
@@ -5000,7 +5003,8 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "os escopos da credencial alcançam e tools/call fora do escopo para no MCP. A escrita tem duas "
             "etapas (token de uso único, 5 minutos, amarrado à credencial e aos argumentos no Redis), é "
             "idempotente pela chave da rota e entra na trilha de auditoria encadeada com tenant e consumidor; "
-            "isolamento entre tenants provado em tests/test_mcp_operacional.py. Contrato versionado em "
+            "isolamento entre consumidores provado ferramenta a ferramenta (tests/test_mcp_operacional.py)."
+            " Ferramenta sem linha na tabela reprova. Contrato versionado em "
             "docs/MCP-CONTRATO.json (gerar_contrato_mcp --check no gate). Sem SSE, sessão nem lote",
         ),
         CAPACIDADES_UNIVERSAIS[32]: (

@@ -76,6 +76,11 @@ class StatusConsumidor(enum.StrEnum):
     SUSPENSO = "suspenso"
 
 
+class AutorDaSuspensao(enum.StrEnum):
+    PLATAFORMA = "plataforma"
+    CHAVE_DE_SERVICO = "servico"
+
+
 class Consumidor(Base, MixinId, MixinTimestamps):
     """Produto integrador. Dono de tenants, credenciais próprias e vínculos autorizados."""
 
@@ -86,6 +91,12 @@ class Consumidor(Base, MixinId, MixinTimestamps):
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default=StatusConsumidor.ATIVO.value
     )
+    #: Quem suspendeu. Nulo no suspenso = de antes deste registro: vale como da plataforma.
+    suspenso_por: Mapped[str | None] = mapped_column(String(16))
+    #: O serviço que o administra (`app/db/models/servico.py`). Nulo = só a plataforma.
+    servico_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("servicos.id", ondelete="RESTRICT"), index=True
+    )
     #: Cota de requisições autenticadas por minuto, somada em todos os tenants que o consumidor opera (dono ou
     #: vinculado). Nula = padrão da configuração (`RATE_LIMIT_POR_MINUTO`, só com `RATE_LIMIT_HABILITADO`);
     #: preenchida vale mesmo com o limitador global desligado. Definida pela plataforma, nunca pelo consumidor.
@@ -94,6 +105,8 @@ class Consumidor(Base, MixinId, MixinTimestamps):
     #: do tenant continua recebendo tudo no webhook do tenant. Segredo selado como o do tenant (AES-256-GCM, AAD
     #: `consumidor:<id>:webhook`), com o anterior valendo na janela de rotação.
     webhook_url: Mapped[str | None] = mapped_column(String(500))
+    #: A credencial que o configurou por último (`app/consumidores/origem.py`).
+    webhook_origem: Mapped[str | None] = mapped_column(String(60))
     webhook_secret_selado: Mapped[bytes | None] = mapped_column(LargeBinary)
     webhook_secret_anterior_selado: Mapped[bytes | None] = mapped_column(LargeBinary)
     webhook_secret_rotacionado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -104,6 +117,7 @@ class Consumidor(Base, MixinId, MixinTimestamps):
             "limite_requisicoes_por_minuto IS NULL OR limite_requisicoes_por_minuto > 0",
             name="limite_positivo",
         ),
+        CheckConstraint("suspenso_por IN ('plataforma', 'servico')", name="suspenso_por"),
     )
 
 
@@ -125,6 +139,10 @@ class CredencialConsumidor(Base, MixinId, MixinTimestamps):
     escopos: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
     expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revogada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: O que a emitiu (`app/consumidores/origem.py`).
+    origem: Mapped[str | None] = mapped_column(String(60))
+    #: Quando autenticou pela primeira vez, mesmo que a requisição tenha sido recusada depois.
+    primeiro_uso_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (Index("ix_credenciais_consumidor_consumidor", "consumidor_id"),)
 
@@ -201,10 +219,14 @@ class VinculoConsumidor(Base, MixinId, MixinTimestamps):
     escopos: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
     #: Prefixo da credencial do tenant que autorizou (quem consentiu), para a trilha.
     autorizado_por: Mapped[str] = mapped_column(String(16), nullable=False)
+    #: O que emitiu a chave que autorizou (`app/consumidores/origem.py`).
+    autorizacao_origem: Mapped[str | None] = mapped_column(String(60))
     revogado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     chave_prefixo: Mapped[str | None] = mapped_column(String(16))
     chave_hash: Mapped[str | None] = mapped_column(String(64))
     chave_emitida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: O que emitiu a chave (`app/consumidores/origem.py`).
+    chave_origem: Mapped[str | None] = mapped_column(String(60))
     #: Prazo do vínculo (ADR 0025): vencido, a credencial deixa de autenticar como se tivesse sido revogada.
     expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Acesso delegado (o "módulo do contador", ADR 0025): `{"documentos", "direcoes", "inicio", "fim"}`. Com ela,
@@ -289,6 +311,32 @@ class CriacaoIdempotente(Base, MixinId, MixinTimestamps):
     )
 
 
+class EncerramentoDeCredenciais(Base, MixinId, MixinTimestamps):
+    """Troca de todas as credenciais do consumidor por uma, pedida com `Idempotency-Key` (`app/consumidores/encerramento.py`).
+
+    Da chave de idempotência e do corpo, só o resumo; do resultado, só ids e prefixos.
+    """
+
+    __tablename__ = "encerramentos_credenciais"
+
+    consumidor_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("consumidores.id", ondelete="CASCADE"), nullable=False
+    )
+    chave_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    impressao: Mapped[str] = mapped_column(String(64), nullable=False)
+    #: A última que este pedido emitiu.
+    credencial_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("credenciais_consumidor.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    resultado: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("consumidor_id", "chave_hash", name="uq_encerramentos_credenciais_chave"),
+    )
+
+
 class UsoConsumidor(Base, MixinId):
     """Contador diário de requisições autenticadas, por consumidor e tenant (relatório de uso).
 
@@ -328,10 +376,12 @@ class UsoConsumidor(Base, MixinId):
 __all__ = [
     "CONSUMIDOR_PADRAO_ID",
     "CONSUMIDOR_PADRAO_SLUG",
+    "AutorDaSuspensao",
     "Consumidor",
     "CredencialConsumidor",
     "CriacaoIdempotente",
     "Empresa",
+    "EncerramentoDeCredenciais",
     "Estabelecimento",
     "StatusConsumidor",
     "UsoConsumidor",
