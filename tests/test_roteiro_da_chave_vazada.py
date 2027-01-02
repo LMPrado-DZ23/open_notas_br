@@ -63,6 +63,8 @@ NADA_A_CONFERIR = (
     r"POST /v1/(nfe|nfce)/gerar",
     r"POST /v1/nfce/\{chave\}/((regularizacao|cancelamento|recibo)/simular|cancelamento/preparar)",
     r"POST /v1/representacoes",
+    # Papel de treino: desenha e devolve, sem número, sem registro e sem rede.
+    r"POST /v2/[^/]+/previa",
     r"POST /v1/(nfe/dfe|transportes/mdfe/distribuicao)/consultar",
     r"POST /v2/webhooks/entregas/\{entrega_id\}/reprocessar",
     # Cada ferramenta chama uma das outras rotas.
