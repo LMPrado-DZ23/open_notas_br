@@ -18556,11 +18556,17 @@
           "200": {
             "description": "Evento já processado (idempotente)"
           },
+          "403": {
+            "description": "Com `ambiente=producao`: `AMBIENTE_PRODUCAO_NAO_HABILITADO` ou `ESCOPO_INSUFICIENTE` (chave sem `producao`); recusado antes de qualquer envio"
+          },
           "409": {
-            "description": "`IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento"
+            "description": "`IDEMPOTENCIA_CONFLITO` (o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento), `IDEMPOTENCIA_EM_ANDAMENTO` (o envio deste evento ainda espera resposta; nada é reenviado) ou outra falha num evento cuja nota já existe. Com a nota gravada ou em dúvida: `invoice_id` e `pode_ter_sido_processada`"
           },
           "422": {
-            "description": "Payload inválido"
+            "description": "Payload inválido ou recusa certa: nenhuma nota existe. Com `invoice_id` quando a fatura existe"
+          },
+          "504": {
+            "description": "Desfecho desconhecido (`AUTORIZADOR_TIMEOUT`, ou o código da falha que impediu a consulta), com `invoice_id` e `pode_ter_sido_processada`; reenvie o mesmo `evento_id` ou reconcilie, nunca emita outra nota"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
@@ -18621,11 +18627,17 @@
           "200": {
             "description": "Evento já processado (idempotente)"
           },
+          "403": {
+            "description": "Com `ambiente=producao`: `AMBIENTE_PRODUCAO_NAO_HABILITADO` ou `ESCOPO_INSUFICIENTE` (chave sem `producao`); recusado antes de qualquer envio"
+          },
           "409": {
-            "description": "`IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento"
+            "description": "`IDEMPOTENCIA_CONFLITO` (o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento), `IDEMPOTENCIA_EM_ANDAMENTO` (o envio deste evento ainda espera resposta; nada é reenviado) ou outra falha num evento cuja nota já existe. Com a nota gravada ou em dúvida: `invoice_id` e `pode_ter_sido_processada`"
           },
           "422": {
-            "description": "Payload inválido"
+            "description": "Payload inválido ou recusa certa: nenhuma nota existe. Com `invoice_id` quando a fatura existe"
+          },
+          "504": {
+            "description": "Desfecho desconhecido (`AUTORIZADOR_TIMEOUT`, ou o código da falha que impediu a consulta), com `invoice_id` e `pode_ter_sido_processada`; reenvie o mesmo `evento_id` ou reconcilie, nunca emita outra nota"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
@@ -61880,6 +61892,18 @@
             ],
             "title": "Serie"
           },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id",
+            "description": "só na NFS-e: o id das rotas `/v1/emissoes/{invoice_id}` (PDF, substituição, cancelamento)"
+          },
           "avisos": {
             "items": {
               "$ref": "#/components/schemas/AvisoOut"
@@ -70790,6 +70814,11 @@
               }
             ],
             "title": "Chave"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente",
+            "description": "em que a nota saiu: `homologacao` (sem efeito fiscal) ou `producao`"
           }
         },
         "type": "object",
@@ -70799,7 +70828,8 @@
           "idempotency_key",
           "status",
           "ja_existia",
-          "invoice_id"
+          "invoice_id",
+          "ambiente"
         ],
         "title": "EventoParceiroOut",
         "description": "Resultado da integração."

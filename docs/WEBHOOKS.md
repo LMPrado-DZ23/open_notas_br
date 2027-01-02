@@ -17,7 +17,8 @@ esse padrão, não precisa escrever verificador.
 
 **Mensagem assinada:** `"{webhook-id}.{webhook-timestamp}.{corpo}"` — exatamente os bytes do corpo recebido.
 
-**Chave:** o segredo tem o formato `whsec_<base64>`; a chave HMAC é o base64 decodificado.
+**Chave:** o `segredo` que a API devolve é um texto hexadecimal, e a chave HMAC são os bytes desse texto (não
+decodifique o hexadecimal). Biblioteca do padrão pede `whsec_<base64>`: informe `whsec_` seguido do base64 desses bytes.
 
 ```
 assinatura = base64( HMAC-SHA256( chave, f"{id}.{timestamp}.{corpo}" ) )
@@ -73,6 +74,20 @@ o protocolo da autorização está na prova do documento. `documento.autorizacao
 nenhuma tentativa da venda assinou (o `409 AUTORIZACAO_DE_OUTRO_XML` da reconsulta). A lista dos tipos está em
 [`integrations/contrato-v2.md`](integrations/contrato-v2.md).
 
+## Avisos da NFS-e (`/v1`)
+
+| `webhook-event` | Fato | Campos |
+|---|---|---|
+| `nfse.autorizada` | nota autorizada, inclusive a substituta (com `substitui`) | `invoice_id`, `idempotency_key`, `chave`, `valor`, `competencia`, `tipo_documento` |
+| `nfse.cancelada` | nota cancelada | `invoice_id`, `idempotency_key`, `chave`, `tipo_documento` |
+| `nfse.substituida` | a nota antiga foi substituída; não sai `nfse.cancelada` para ela | `invoice_id` e o vínculo com a substituta |
+| `nfse.rejeitada` | recusa do município ou da SEFIN | `invoice_id`, `idempotency_key`, `tipo_documento`, `codigos` |
+
+Nacional e municipal. Cada fato avisa uma vez, na mesma transação que grava o desfecho, também quando ele vem da
+reconciliação ou da varredura. A nota emitida pelo `/v2` não repete estes avisos: avisa o `documento.estado_alterado` dela,
+mesmo cancelada pela `/v1`. Na substituição, a nota antiga do `/v2` avisa `estado: cancelado`, igual a um cancelamento:
+para saber se foi substituída, consulte a nota.
+
 ## Aviso de serviço (`servico.degradado`)
 
 O corpo traz `servico` (o circuito), `estado` (`degradado` ou `normalizado`), `sequencia_aviso` e `ocorrido_em`. Sai no
@@ -96,7 +111,7 @@ import base64, hashlib, hmac, time
 def confere(
     segredo: str, corpo: bytes, cabecalho: dict[str, str], agora: int | None = None
 ) -> bool:
-    chave = base64.b64decode(segredo.removeprefix("whsec_"))
+    chave = segredo.encode()
     momento = int(cabecalho["webhook-timestamp"])
     if abs((agora or int(time.time())) - momento) > 300:
         return False

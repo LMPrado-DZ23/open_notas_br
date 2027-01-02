@@ -55,6 +55,7 @@ from app.nfse.evento import (
     id_pedido_evento,
 )
 from app.nfse.eventos_tipos import ErroDeEventoCatalogo, conferir_no_xsd
+from app.nfse.servico import avisar_cancelamento
 from app.nfse.simulada import adapter_da_nota, transporte_da_nota
 
 logger = logging.getLogger(__name__)
@@ -114,6 +115,10 @@ class FalhaLocalDeCancelamento(ErroDeCancelamento):
 
 class DocumentoNaoAutorizado(ErroDeCancelamento):
     """Só é possível cancelar NFS-e autorizada."""
+
+
+class CertificadoAusenteNoCancelamento(ErroDeCancelamento):
+    """Sem A1 ativo: nada foi assinado nem enviado. A rota responde `CERTIFICADO_AUSENTE`."""
 
 
 class MotivoInvalido(ErroDeCancelamento):
@@ -212,7 +217,7 @@ async def cancelar(
 
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:
-        raise ErroDeCancelamento(
+        raise CertificadoAusenteNoCancelamento(
             "nenhum certificado A1 ativo: o pedido de cancelamento precisa ser "
             "assinado por quem responde pela nota"
         )
@@ -294,6 +299,7 @@ async def cancelar(
         sessao, invoice, documento, requisicao=requisicao, resposta=resposta
     )
     await sessao.flush()
+    await avisar_cancelamento(sessao, tenant, invoice, documento)
     logger.info(
         "nfse_cancelada",
         extra={"invoice_id": str(invoice.id), "chave": chave},

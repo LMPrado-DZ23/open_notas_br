@@ -19,7 +19,7 @@ from app.api.v1 import emissoes, integracoes
 from app.batches import service as batches
 from app.batches.csv import LinhaLote
 from app.certificates.service import _sobrescrever_envelope
-from app.db.models.enums import StatusFatura, TipoDocumento
+from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import Invoice
 
 from tests.test_emissoes_ramos import SessaoFalsa, entrada, settings_mock, tenant_falso
@@ -141,6 +141,7 @@ def _fatura_pendente(tenant_id: uuid.UUID, *, competencia: str = "2026-11") -> I
         idempotency_key="dz23:venda-ramo",
         status=StatusFatura.PENDENTE,
         tipo_documento=TipoDocumento.NFSE,
+        ambiente=AmbienteFiscal.HOMOLOGACAO,  # o padrão da coluna, que sem banco não se aplica
         valor_servico="150.50",
         descricao_servico="Corte + barba",
         competencia=competencia,
@@ -176,6 +177,7 @@ class TestIntegracaoReaproveita:
             tenant,
             db,  # type: ignore[arg-type]
             settings_mock(),
+            {},
         )
 
         assert db.adicionados == [] and db.flushes == 0

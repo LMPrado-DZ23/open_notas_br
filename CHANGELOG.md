@@ -25,6 +25,58 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   separando construído, simulador e prefeitura.
 * Runbook da primeira emissão em produção reescrito e `docs/ONBOARDING-HOSPEDADO.md` corrigido.
 
+### Certificado na simulação
+
+* **Mudança de comportamento:** sem A1 ativo, a emissão, a reconciliação e a substituição da `/v1` respondem `422` com
+  `codigo: CERTIFICADO_AUSENTE` e `proxima_acao`, e o cancelamento deixa de responder `409` e passa a esse mesmo `422`.
+* `python -m scripts.gerar_a1_de_teste --cnpj <CNPJ>` gera o A1 de teste da simulação. A documentação que dizia que o
+  mock dispensa certificado foi corrigida, e `scripts/demo_e2e.py` passa a usar o arquivo gerado.
+
+### O que a integração de um parceiro precisava
+
+* **Mudança de comportamento:** nos atalhos `/v1/integracoes/*`, desfecho desconhecido passa de `422` para `504`
+  (`AUTORIZADOR_TIMEOUT`, com `invoice_id` e `pode_ter_sido_processada`). Recusa certa continua `422`, agora com o
+  `invoice_id` quando a fatura existe. O mesmo `evento_id` concilia e nunca emite outra nota.
+* **Mudança de comportamento:** nos atalhos, com a nota do evento em dúvida, toda falha (certificado, cadastro,
+  município, permissão, banco) sai com `invoice_id`, `pode_ter_sido_processada` e a ação de repetir o mesmo evento; o
+  que seria `422` ou `500` passa a `504`. Com a nota já gravada, o que seria `422` ou `500` passa a `409`, com a mesma
+  marca. Código e motivo são os da falha. **O sinal confiável é `pode_ter_sido_processada`, não o status nem o `codigo`.**
+* **Mudança de comportamento:** com a nota em dúvida, repetir nos primeiros 10 minutos deixa de ser sempre `409
+  IDEMPOTENCIA_EM_ANDAMENTO`: a consulta pode devolver `200` com a nota ou `504`. Os `409` (`EM_ANDAMENTO` e `CONFLITO`)
+  ganham `invoice_id`, a marca e outra `proxima_acao`.
+* **Mudança de comportamento:** com a nota já autorizada, repetir o evento com campo inválido responde `409` marcado (era
+  `422`, `500` ou, no `ambiente`, `200`); o conflito de conteúdo só troca a `proxima_acao`.
+* **Mudança de comportamento:** o mesmo `evento_id` com outro `ambiente` é `409 IDEMPOTENCIA_CONFLITO` (era `200`).
+  `producao` em empresa sem cadastro fiscal de produção é `422 tenant_sem_pre_requisito`; o `403` vem depois do cadastro.
+* A resposta de sucesso dos atalhos traz `ambiente`, aquele em que a nota saiu. `evento_id` longo demais, `valor`
+  booleano, fora da faixa ou `NaN`, campo longo demais e número no lugar de texto passam de `500` a `422`.
+  `valor` que arredonda para zero (menos de meio centavo) é `422`: saía nota de valor zero.
+* **Mudança de comportamento:** nas respostas com `pode_ter_sido_processada`, `retryable` é `true` enquanto há dúvida
+  (inclusive no conflito de conteúdo, que era `false`) e `false` com a nota já gravada. Falha do motor depois do envio
+  era `500` e é `504` sem `codigo`.
+* `tests/test_contrato_atalho.py` congela as respostas dos atalhos, situação por situação; mudança não declarada reprova.
+* `scripts/demo_e2e.py` termina sem falha na simulação: o aviso é conferido na fila de entregas, porque o motor recusa
+  webhook para endereço interno; com `DEMO_WEBHOOK_URL` público, a assinatura também é conferida.
+* **Mudança de comportamento, atenção:** os atalhos passam a ler `ambiente`. **Quem já mandava
+  `"ambiente": "producao"` e recebia nota de teste passa a emitir nota de verdade**, se a empresa tiver a produção
+  habilitada e a chave o escopo `producao` (sem isso, `403`). Sem o campo é homologação; outro texto é `422`. O reenvio
+  de um evento antigo, emitido em teste com esse campo, continua devolvendo a nota de teste.
+* Webhooks novos `nfse.cancelada` e `nfse.rejeitada`; `nfse.substituida` também na substituição municipal. Um aviso por
+  fato, na transação do desfecho.
+* **Mudança de comportamento:** a substituição de nota emitida pelo `/v2` avisa só `documento.estado_alterado`, sem o
+  `nfse.substituida` a mais.
+* `/v2/vendas` devolve o `invoice_id` da NFS-e, e o `409` de chave reutilizada em `/v1/emissoes` traz
+  `codigo: IDEMPOTENCIA_CONFLITO`.
+
+### Guia do Brizu: nota de serviço e de produto
+
+* `docs/integrations/brizu.md` cobre NFS-e, NFC-e, NF-e, o atendimento com os dois (duas notas), consulta, cancelamento,
+  substituição, queda de rede, webhooks e erros comuns; todo bloco é executado nos testes.
+* A NFC-e sem o grupo `nfce` diz que `{}` basta, e o conector do Brizu, com desfecho desconhecido, manda reconciliar em vez
+  de emitir outra nota. Só mudou o texto.
+* `docs/WEBHOOKS.md`: o segredo devolvido pela API é hexadecimal, e a chave do HMAC são os bytes desse texto; o exemplo
+  de verificação decodificava base64 e não conferia.
+
 ### Cupom da NFC-e em 58 mm
 
 * `Cliente.pdf_v2(..., largura="58")` (Python), `pdfV2` e `representacaoContingencia` (TypeScript) aceitam a largura da

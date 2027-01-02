@@ -3,14 +3,21 @@
 Percorre o caminho completo que o critério de go-live exige:
 
     criar tenant -> configuração fiscal -> upload do A1 -> emitir NFS-e
-    -> DANFSe local -> webhook assinado recebido e validado -> apuração -> guia
+    -> DANFSe local -> aviso (webhook) da nota -> apuração -> guia
 
-Uso (com `docker compose up` já rodando e `NFSE_ADAPTER=mock`)::
+Uso: gere o A1 de teste, suba a API confiando na raiz dele e rode::
 
+    python -m scripts.gerar_a1_de_teste --cnpj 11222333000181
+    export CERTIFICADO_RAIZES_SINTETICAS_PEM="$(cat a1-de-teste/raiz.pem)"
+    export NFSE_ADAPTER=mock SIMULACAO_FISCAL_HABILITADA=true    # a guia do passo 10 só existe na simulação
+    export ADMIN_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"    # cria a empresa
+    docker compose up -d --build
     python -m scripts.demo_e2e
 
-O certificado usado é **gerado no próprio script**, autoassinado, e existe só em
-memória. Serve para exercitar o fluxo; não é o seu certificado A1.
+O motor recusa webhook para endereço interno, então um receptor nesta máquina não recebe nada. Sem
+`DEMO_WEBHOOK_URL`, a demo confere que o aviso da nota entrou na fila de entregas, para um endereço reservado que não
+existe (`.invalid`): nada sai para fora. Com um endereço público que chegue a este computador na porta
+`DEMO_WEBHOOK_PORT`, informe-o em `DEMO_WEBHOOK_URL`: ela recebe o aviso e confere a assinatura e o corpo.
 """
 
 from __future__ import annotations
@@ -19,6 +26,7 @@ import hashlib
 import hmac
 import json
 import os
+import pathlib
 import sys
 import threading
 import time
@@ -29,9 +37,9 @@ import httpx
 
 BASE = os.environ.get("DEMO_API_URL", "http://127.0.0.1:8081")
 PORTA_RECEPTOR = int(os.environ.get("DEMO_WEBHOOK_PORT", "8899"))
-#: Como o worker (no container) alcança este receptor no host. `127.0.0.1` dentro
-#: do container é o próprio container, então o padrão é o alias do Docker Desktop.
-HOST_VISTO_PELO_WORKER = os.environ.get("DEMO_WEBHOOK_HOST", "host.docker.internal")
+#: Endereço público que chega ao receptor desta máquina. Vazio, a entrega é só conferida na fila.
+URL_PUBLICA_DO_RECEPTOR = os.environ.get("DEMO_WEBHOOK_URL", "")
+URL_SEM_RECEPTOR = "https://receptor.invalid/hook"
 VERDE, VERMELHO, AMARELO, ZERAR = "\033[32m", "\033[31m", "\033[33m", "\033[0m"
 
 
@@ -47,54 +55,10 @@ def passo(titulo: str) -> None:
     print(f"\n{AMARELO}== {titulo}{ZERAR}")
 
 
-def gerar_pfx_autoassinado() -> tuple[bytes, str]:
-    """Certificado autoassinado com CNPJ no SAN, apenas para demonstração."""
-    import datetime
-
-    from cryptography import x509
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import rsa
-    from cryptography.hazmat.primitives.serialization import pkcs12
-    from cryptography.x509.oid import NameOID
-
-    chave = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    titular = x509.Name(
-        [
-            x509.NameAttribute(NameOID.COUNTRY_NAME, "BR"),
-            x509.NameAttribute(NameOID.ORGANIZATION_NAME, "DEMO E2E LTDA"),
-            x509.NameAttribute(NameOID.COMMON_NAME, "DEMO E2E LTDA:11222333000181"),
-        ]
-    )
-    agora = datetime.datetime.now(datetime.UTC)
-    certificado = (
-        x509.CertificateBuilder()
-        .subject_name(titular)
-        .issuer_name(titular)
-        .public_key(chave.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(agora - datetime.timedelta(days=1))
-        .not_valid_after(agora + datetime.timedelta(days=365))
-        .add_extension(
-            x509.SubjectAlternativeName(
-                [
-                    x509.DirectoryName(
-                        x509.Name([x509.NameAttribute(NameOID.SERIAL_NUMBER, "11222333000181")])
-                    )
-                ]
-            ),
-            critical=False,
-        )
-        .sign(chave, hashes.SHA256())
-    )
-    senha = "senha-demo-e2e"
-    pfx = pkcs12.serialize_key_and_certificates(
-        name=b"demo",
-        key=chave,
-        cert=certificado,
-        cas=None,
-        encryption_algorithm=serialization.BestAvailableEncryption(senha.encode()),
-    )
-    return pfx, senha
+def ler_a1_de_teste() -> tuple[bytes, str]:
+    """O A1 do CNPJ da demo, gerado antes por `scripts/gerar_a1_de_teste.py` (a API precisa confiar na raiz dele)."""
+    pasta = pathlib.Path(os.environ.get("A1_DE_TESTE", "a1-de-teste"))
+    return (pasta / "11222333000181.pfx").read_bytes(), (pasta / "senha.txt").read_text("ascii")
 
 
 class Receptor:
@@ -138,7 +102,7 @@ class Receptor:
             def log_message(self, formato: str, *args: object) -> None:
                 return
 
-        # 0.0.0.0 para aceitar a conexão vinda do container.
+        # 0.0.0.0 para aceitar a conexão que chega de fora.
         self._servidor = HTTPServer(("0.0.0.0", PORTA_RECEPTOR), Handler)
         self._thread = threading.Thread(target=self._servidor.serve_forever, daemon=True)
         self._thread.start()
@@ -178,7 +142,12 @@ def main() -> int:
 
         passo("1. Criar tenant")
         slug = f"demo-e2e-{int(time.time())}"
-        criado = http.post("/v1/tenants", json={"slug": slug, "nome": "Demo E2E LTDA"})
+        token = os.environ.get("ADMIN_API_TOKEN")
+        criado = http.post(
+            "/v1/tenants",
+            json={"slug": slug, "nome": "Demo E2E LTDA"},
+            headers={"X-Admin-Token": token} if token else {},
+        )
         checar(criado.status_code == 201, f"POST /v1/tenants -> {criado.status_code}")
         if criado.status_code != 201:
             print(criado.text)
@@ -206,8 +175,8 @@ def main() -> int:
         )
         checar(config.status_code == 200, f"PUT /v1/me/config-fiscal -> {config.status_code}")
 
-        passo("3. Upload do certificado A1 (autoassinado, gerado agora)")
-        pfx, senha = gerar_pfx_autoassinado()
+        passo("3. Upload do certificado A1 de teste")
+        pfx, senha = ler_a1_de_teste()
         certificado = http.post(
             "/v1/me/certificados",
             headers=cabecalho,
@@ -225,13 +194,15 @@ def main() -> int:
             )
 
         passo("4. Webhook configurado com segredo")
+        url_do_webhook = URL_PUBLICA_DO_RECEPTOR or URL_SEM_RECEPTOR
         receptor = Receptor()
-        receptor.iniciar()
+        if URL_PUBLICA_DO_RECEPTOR:
+            receptor.iniciar()
         try:
             webhook = http.post(
                 "/v1/me/webhook",
                 headers=cabecalho,
-                json={"url": f"http://{HOST_VISTO_PELO_WORKER}:{PORTA_RECEPTOR}/hook"},
+                json={"url": url_do_webhook},
             )
             checar(webhook.status_code == 200, f"POST /v1/me/webhook -> {webhook.status_code}")
             if webhook.json().get("segredo"):
@@ -283,23 +254,34 @@ def main() -> int:
                 f"GET .../danfse -> {danfse.status_code}, {len(danfse.content)} bytes, PDF válido",
             )
 
-            passo("8. Webhook assinado (aguardando o worker)")
-            prazo = time.time() + 40
-            while time.time() < prazo and not receptor.recebidos:
-                time.sleep(2)
-            checar(bool(receptor.recebidos), f"webhook recebido: {len(receptor.recebidos)}")
-            if receptor.recebidos:
-                primeiro = receptor.recebidos[0]
+            if URL_PUBLICA_DO_RECEPTOR:
+                passo("8. Webhook assinado (aguardando o worker)")
+                prazo = time.time() + 40
+                while time.time() < prazo and not receptor.recebidos:
+                    time.sleep(2)
+                checar(bool(receptor.recebidos), f"webhook recebido: {len(receptor.recebidos)}")
+                if receptor.recebidos:
+                    primeiro = receptor.recebidos[0]
+                    checar(
+                        primeiro["assinatura_valida"],
+                        f"assinatura HMAC válida: {primeiro['assinatura_valida']}",
+                    )
+                    checar(
+                        primeiro["payload"].get("chave") == nota["chave"],
+                        "payload corresponde à nota emitida",
+                    )
+            else:
+                passo("8. Aviso da nota na fila (assinatura e corpo só com DEMO_WEBHOOK_URL)")
+                fila = http.get("/v1/me/webhook/entregas", headers=cabecalho)
+                entregas = fila.json() if fila.status_code == 200 else []
                 checar(
-                    primeiro["assinatura_valida"],
-                    f"assinatura HMAC válida: {primeiro['assinatura_valida']}",
-                )
-                checar(
-                    primeiro["payload"].get("chave") == nota["chave"],
-                    "payload corresponde à nota emitida",
+                    [(e["tipo_evento"], e["url_destino"]) for e in entregas]
+                    == [("nfse.autorizada", url_do_webhook)],
+                    f"um aviso `nfse.autorizada` na fila de entregas ({len(entregas)} entrega)",
                 )
         finally:
-            receptor.parar()
+            if URL_PUBLICA_DO_RECEPTOR:
+                receptor.parar()
 
         passo("9. Apuração da competência")
         apuracao = http.post(

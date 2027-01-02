@@ -58,6 +58,7 @@ from app.nfse.grupos_nt009 import SEM_GRUPOS_NO_RPS
 from app.nfse.rastro_emissao import registrar_laudo
 from app.nfse.schemas import SubstituicaoIn
 from app.nfse.servico import (
+    CertificadoAusente,
     ErroDeEmissao,
     RepresentacaoNaoAutorizada,
     _config_do_tenant,
@@ -225,7 +226,7 @@ async def substituir(
 
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:
-        raise ErroDeEmissao(
+        raise CertificadoAusente(
             "nenhum certificado A1 ativo: o pedido de substituição precisa ser assinado "
             "por quem responde pela nota"
         )

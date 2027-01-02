@@ -4160,8 +4160,10 @@ Corpo: `application/json`: object
 
 - `201`: Successful Response
 - `200`: Evento já processado (idempotente)
-- `409`: `IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento
-- `422`: Payload inválido
+- `403`: Com `ambiente=producao`: `AMBIENTE_PRODUCAO_NAO_HABILITADO` ou `ESCOPO_INSUFICIENTE` (chave sem `producao`); recusado antes de qualquer envio
+- `409`: `IDEMPOTENCIA_CONFLITO` (o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento), `IDEMPOTENCIA_EM_ANDAMENTO` (o envio deste evento ainda espera resposta; nada é reenviado) ou outra falha num evento cuja nota já existe. Com a nota gravada ou em dúvida: `invoice_id` e `pode_ter_sido_processada`
+- `422`: Payload inválido ou recusa certa: nenhuma nota existe. Com `invoice_id` quando a fatura existe
+- `504`: Desfecho desconhecido (`AUTORIZADOR_TIMEOUT`, ou o código da falha que impediu a consulta), com `invoice_id` e `pode_ter_sido_processada`; reenvie o mesmo `evento_id` ou reconcilie, nunca emita outra nota
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ### `POST /v1/integracoes/brizu/atendimentos`
@@ -4172,8 +4174,10 @@ Corpo: `application/json`: object
 
 - `201`: Successful Response
 - `200`: Evento já processado (idempotente)
-- `409`: `IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento
-- `422`: Payload inválido
+- `403`: Com `ambiente=producao`: `AMBIENTE_PRODUCAO_NAO_HABILITADO` ou `ESCOPO_INSUFICIENTE` (chave sem `producao`); recusado antes de qualquer envio
+- `409`: `IDEMPOTENCIA_CONFLITO` (o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento), `IDEMPOTENCIA_EM_ANDAMENTO` (o envio deste evento ainda espera resposta; nada é reenviado) ou outra falha num evento cuja nota já existe. Com a nota gravada ou em dúvida: `invoice_id` e `pode_ter_sido_processada`
+- `422`: Payload inválido ou recusa certa: nenhuma nota existe. Com `invoice_id` quando a fatura existe
+- `504`: Desfecho desconhecido (`AUTORIZADOR_TIMEOUT`, ou o código da falha que impediu a consulta), com `invoice_id` e `pode_ter_sido_processada`; reenvie o mesmo `evento_id` ou reconcilie, nunca emita outra nota
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
 ## logos

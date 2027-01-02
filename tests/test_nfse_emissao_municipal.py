@@ -694,8 +694,8 @@ class TestCancelamento:
 
         resposta = await self._cancelar(cliente, prestador, invoice_id)
 
-        assert resposta.status_code == 409, resposta.text
-        assert "certificado" in resposta.json()["detail"]
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
 
 
 class TestOperacoesDoLeiauteNacional:

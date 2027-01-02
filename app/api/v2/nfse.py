@@ -622,7 +622,9 @@ async def _acompanhar_substituida(db: AsyncSession, tenant: Tenant, fatura: Invo
     await _gravar_estado(db, tenant, registro)
 
 
-async def acompanhar_fatura(db: AsyncSession, tenant: Tenant, fatura: Invoice) -> bool:
+async def acompanhar_fatura(
+    db: AsyncSession, tenant: Tenant, fatura: Invoice, recusa: dict[str, Any] | None = None
+) -> bool:
     """A fatura que nasceu aqui foi concluída (pela emissão, pela v1 ou pelo varredor): o registro segue, com o aviso do
     contrato v2. `False` quando a fatura não é do v2."""
     chave = fatura.idempotency_key or ""
@@ -634,7 +636,7 @@ async def acompanhar_fatura(db: AsyncSession, tenant: Tenant, fatura: Invoice) -
     if registro is None:
         return False
     await db.flush()
-    await _gravar_estado(db, tenant, registro)
+    await _gravar_estado(db, tenant, registro, _recusa(recusa))
     return True
 
 
@@ -1412,6 +1414,8 @@ async def pedir_evento(
     settings: Settings,
     transporte_municipal: TransporteSoapAbrasf,
 ) -> EventoTransporteV2Out:
+    # O cancelamento que este pedido gravar é avisado aqui, depois do `evento.registrado`.
+    db.info[nfse.AVISO_PELO_V2] = True
     exigir_escopo_de_transmissao(tenant)
     evento_implementado(via.modelo, pedido.tipo)
     definicao = MODELOS[via.modelo].evento(pedido.tipo)
@@ -1655,6 +1659,8 @@ async def reconsultar_evento(
     settings: Settings,
     transporte_municipal: TransporteSoapAbrasf | None = None,
 ) -> EventoTransporteV2Out:
+    # O cancelamento que este pedido gravar é avisado aqui, depois do `evento.registrado`.
+    db.info[nfse.AVISO_PELO_V2] = True
     registro = await registro_obrigatorio(db, tenant, via.modelo, referencia)
     await travar(db, tenant.id, f"v2ev:{registro.id}:{idempotencia}")
     evento = await evento_obrigatorio(db, registro, idempotencia)
