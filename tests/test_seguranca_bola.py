@@ -961,6 +961,7 @@ PARA_NO_COMECO: dict[str, str] = {
     "POST /v1/tributario/regime/calcular": "test_motor_tributario_regimes",
     "POST /v1/tributario/simples/apuracao": "test_simples_apuracao_rota",
     "POST /v1/tributario/simples/previa": "test_tributario_simples_rota",
+    "POST /v1/tributario/venda/calcular": "test_mcp_operacional",
     "POST /v2/recebidos/sincronizar": "test_seguranca_bola",
     "POST /v2/{modelo}/importacoes": "test_importacao_previa",
     "PUT /v1/me/integra-contador/credencial": "test_integra_contador_rotas",

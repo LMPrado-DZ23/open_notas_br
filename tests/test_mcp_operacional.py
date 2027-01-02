@@ -28,6 +28,7 @@ from typing import Any
 
 import pytest
 from app.api import mcp as rota_mcp
+from app.api.v1.tributario_venda import venda_em_json
 from app.core import auditoria_cadeia
 from app.core.config import Settings
 from app.core.resiliencia import registro_padrao
@@ -349,24 +350,16 @@ class TestOperacaoPeloMcp:
         erro, previa = await _chamar(cliente, mundo["a"], "previa_ibs_cbs_nfse", pedido=_IBS_CBS)
         direto = await cliente.post("/v1/tax/simular", json=_IBS_CBS, headers=mundo["a"])
         assert direto.status_code == 200 and (erro, previa) == (False, direto.json())
-        da_loja = venda()
-        erro, previa = await _chamar(
-            cliente, mundo["a"], "calcular_tributos_da_venda", pedido=da_loja
-        )
-        direto = await cliente.post(
-            "/v1/tributario/venda/calcular", json=da_loja, headers=mundo["a"]
-        )
-        assert direto.status_code == 200 and (erro, previa) == (False, direto.json())
-        assert previa["situacao"] == "calculado"
-        volta = devolucao(pedido_v2(da_loja, direto.json()))
-        erro, previa = await _chamar(
-            cliente, mundo["a"], "calcular_tributos_da_devolucao", pedido=volta
-        )
-        direto = await cliente.post(
-            "/v1/tributario/devolucao/calcular", json=volta, headers=mundo["a"]
-        )
-        assert direto.status_code == 200 and (erro, previa) == (False, direto.json())
-        assert previa["situacao"] == "calculado"
+        for nome, rota, pedido in (
+            ("calcular_tributos_da_venda", "venda", _VENDA),
+            ("calcular_tributos_da_devolucao", "devolucao", _DEVOLUCAO),
+        ):
+            erro, previa = await _chamar(cliente, mundo["a"], nome, pedido=pedido)
+            direto = await cliente.post(
+                f"/v1/tributario/{rota}/calcular", json=pedido, headers=mundo["a"]
+            )
+            assert direto.status_code == 200 and (erro, previa) == (False, direto.json())
+            assert previa["situacao"] == "calculado"
         assert await _trilha(sessao_db) == []
 
     @pytest.mark.parametrize(
@@ -790,6 +783,8 @@ class NoTeste:
 Linha = Catalogo | DeUmRecurso | Lista | Emite | NoTeste
 _CANCELAR = {"dados": {"justificativa": "Cancelamento por erro de digitacao no pedido"}}
 _EVENTO = {"idempotencia": "mcp-isolamento-1"}
+_VENDA = venda()
+_DEVOLUCAO = devolucao(pedido_v2(_VENDA, json.loads(venda_em_json(json.dumps(_VENDA).encode()))))
 #: Toda ferramenta tem a sua linha: a nova sem linha reprova.
 ISOLAMENTO: dict[str, Linha] = {
     "consultar_capacidades": Catalogo({}),
@@ -797,6 +792,8 @@ ISOLAMENTO: dict[str, Linha] = {
     "consultar_rejeicao": Catalogo({"modelo": "55", "codigo": "204"}),
     "previa_tributos": Catalogo({"pedido": _SIMULACAO}),
     "previa_ibs_cbs_nfse": Catalogo({"pedido": _IBS_CBS}),
+    "calcular_tributos_da_venda": Catalogo({"pedido": _VENDA}),
+    "calcular_tributos_da_devolucao": Catalogo({"pedido": _DEVOLUCAO}),
     "listar_recebidos": Lista("recebido", {"modelo": "nfe", "ambiente": "homologacao"}),
     "listar_contingencia": Lista("nfce", {}),
     "listar_pendentes": Lista("referencia_pendente", {}),

@@ -395,7 +395,7 @@ Camada HTTP.
 Rotas versionadas da API REST.
 
 - Tabelas que usa: `batch_jobs`, `certificado_usos`, `chaves_servico`, `consumidores`, `credenciais_municipais`, `csrt_tenant`, `dfe_controle`, `dlq`, `documentos_contingencia`, `exportacao_partes`, `exportacoes`, `fiscal_documents`, `integra_contador_credenciais`, `integra_contador_limites`, `integra_contador_operacoes`, `invoices`, `logos_emitente`, `municipios_nfse`, `nfe_eventos`, `nfse_lotes_municipais`, `produtores_rurais`, `regras_documento`, `responsaveis_tecnicos`, `tenant_aliquotas_ibscbs`, `tenant_certificates`, `tenant_fiscal_configs`, `tenants`, `vinculos_consumidor`, `webhook_deliveries`, `webservices_sefaz`
-- Arquivos de teste que o importam: 139
+- Arquivos de teste que o importam: 140
 
 - [__init__.py](../app/api/v1/__init__.py) — Rotas versionadas da API REST.
 - [admin.py](../app/api/v1/admin.py) — Operações de plataforma (admin): DLQ, chave e produção do tenant, papéis da DC-e e auditoria.
