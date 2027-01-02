@@ -67,7 +67,7 @@ def chave_de_previa(chave: str) -> str:
 
 def para_impresso(assinado: bytes) -> bytes:
     """O XML de NF-e, NFC-e, CT-e ou MDF-e que vai ao gerador do PDF: sem assinatura, com a chave e o QR da prévia."""
-    achada = re.search(rb'Id="(?:NFe|CTe|MDFe)([0-9A-Z]{44})"', assinado)
+    achada = re.search(rb'Id="(?:NFe|CTe|MDFe)([^"]+)"', assinado)
     assert achada is not None  # validado no XSD
     antiga = achada[1].decode()
     nova = chave_de_previa(antiga)

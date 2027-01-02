@@ -17,6 +17,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.danfse.localidades import municipio
 from app.db.models.consumidor import Empresa, Estabelecimento
 from app.nfse.nota_simulada import EmitenteImpresso
+from notasbr.cadastros import raiz_cnpj
 
 
 class EmitenteDoPapelIn(Estrito):
@@ -42,7 +43,9 @@ async def _nome_cadastrado(db: AsyncSession, tenant_id: uuid.UUID, cnpj: str) ->
         )
     )
     return do_estabelecimento or await db.scalar(
-        select(Empresa.nome).where(Empresa.tenant_id == tenant_id, Empresa.cnpj_raiz == cnpj[:8])
+        select(Empresa.nome).where(
+            Empresa.tenant_id == tenant_id, Empresa.cnpj_raiz == raiz_cnpj(cnpj)
+        )
     )
 
 
